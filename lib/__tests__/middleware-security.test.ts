@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { credentialStamp, signToken } from '../auth';
 
-const { findUnique, revokedFindUnique } = vi.hoisted(() => ({ findUnique: vi.fn(), revokedFindUnique: vi.fn(async () => null) }));
+const { findUnique, revokedFindUnique } = vi.hoisted(() => ({ findUnique: vi.fn(), revokedFindUnique: vi.fn(async (_args?: unknown): Promise<unknown> => null) }));
 vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique }, revokedSession: { findUnique: revokedFindUnique } } }));
 vi.mock('../prisma', () => ({ prisma: { user: { findUnique }, revokedSession: { findUnique: revokedFindUnique } } }));
 import { middleware } from '../../src/middleware';
@@ -122,7 +122,7 @@ describe('signed-out sessions (SEC-07)', () => {
 
   it('refuses a token whose session was signed out, by its jti', async () => {
     const req = await request('/api/v1/customers', { 'x-active-org': 'o1' });
-    revokedFindUnique.mockImplementation(async (args: { where: { jti: string } }) => ({ jti: args.where.jti }) as never);
+    revokedFindUnique.mockImplementation(async (args?: unknown) => ({ jti: (args as { where: { jti: string } }).where.jti }));
     const res = await middleware(req);
     expect(res.status).toBe(401);
     expect((await res.json()).error).toMatch(/Signed out/);

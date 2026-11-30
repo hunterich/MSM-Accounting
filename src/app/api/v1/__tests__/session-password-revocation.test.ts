@@ -3,8 +3,8 @@ import { NextRequest } from 'next/server';
 import { credentialStamp, signToken } from '@/lib/auth';
 
 const { findUnique, findMany, revokedFindUnique, revokedUpsert, revokedDeleteMany } = vi.hoisted(() => ({
-  findUnique: vi.fn(), findMany: vi.fn(), revokedFindUnique: vi.fn(async () => null),
-  revokedUpsert: vi.fn(async () => ({})), revokedDeleteMany: vi.fn(async () => ({ count: 0 })),
+  findUnique: vi.fn(), findMany: vi.fn(), revokedFindUnique: vi.fn(async (_args?: unknown): Promise<unknown> => null),
+  revokedUpsert: vi.fn(async (_args?: unknown) => ({})), revokedDeleteMany: vi.fn(async (_args?: unknown) => ({ count: 0 })),
 }));
 vi.mock('@/lib/prisma', () => ({ prisma: {
   user: { findUnique }, userOrganization: { findMany },
@@ -42,13 +42,13 @@ describe('password change revokes authentication endpoints', () => {
 });
 
 describe('signing out ends the session on the server (SEC-07)', () => {
-  const signedOut = async (args: { where: { jti: string } }) => ({ jti: args.where.jti }) as never;
+  const signedOut = async (args?: unknown): Promise<unknown> => ({ jti: (args as { where: { jti: string } }).where.jti });
 
   it('records the token id until the token would have expired, and clears the cookie', async () => {
     const res = await logout(await request('logout'));
     expect(res.status).toBe(200);
     expect(revokedUpsert).toHaveBeenCalledTimes(1);
-    const args = revokedUpsert.mock.calls[0][0] as { create: { jti: string; userId: string; expiresAt: Date } };
+    const args = revokedUpsert.mock.calls[0][0] as unknown as { create: { jti: string; userId: string; expiresAt: Date } };
     expect(args.create.userId).toBe('u1');
     expect(args.create.jti).toMatch(/^[0-9a-f-]{36}$/);
     const hours = (args.create.expiresAt.getTime() - Date.now()) / 3_600_000;
