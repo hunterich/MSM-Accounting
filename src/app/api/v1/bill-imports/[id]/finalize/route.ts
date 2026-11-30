@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit } from '@/lib/api-utils';
+import { logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
 import { billImportReviewDataSchema, finalizeBillImportInputSchema } from '@/types/api';
 import { createBillRecord } from '@/lib/bills';
 import { normalizeSupplierLabel, summarizeBillImportReview } from '@/lib/bill-imports';
@@ -236,7 +236,6 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
       sessionId: session.id,
     }, { status: 201 }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to finalize bill import';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

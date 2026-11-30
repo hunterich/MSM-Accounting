@@ -381,9 +381,13 @@ const EmailTemplates: React.FC = () => {
               </div>
             </div>
             <div className="text-xs font-semibold text-neutral-500 mb-1">Body</div>
-            <div
-              className="border border-neutral-200 rounded-lg bg-white p-4 overflow-auto max-h-[500px]"
-              dangerouslySetInnerHTML={{ __html: previewHtml }}
+            {/* Stored template HTML is shown in an empty sandbox: no scripts,
+                forms or access to this page or its session (SEC-07). */}
+            <iframe
+              title="Email body preview"
+              sandbox=""
+              srcDoc={previewHtml}
+              className="w-full h-[500px] border border-neutral-200 rounded-lg bg-white"
             />
             <div className="flex justify-end mt-4">
               <Button text="Close" variant="secondary" onClick={() => setPreviewOpen(false)} />

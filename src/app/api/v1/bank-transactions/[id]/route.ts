@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, ok, err, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, ok, err, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { updateBankTransactionInputSchema } from '@/types/api';
 import { postBankTransactionIfNeeded, reverseBankTransactionPosting } from '@/lib/bank-transaction-posting';
@@ -105,8 +105,7 @@ export const PUT = withPermission({ module: 'BANKING', action: 'edit' }, async (
     return ok(txn);
   } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
-    const message = error instanceof Error ? error.message : 'Failed to update bank transaction';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -151,7 +150,6 @@ export const DELETE = withPermission({ module: 'BANKING', action: 'delete' }, as
   return ok({ deleted: true });
   } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
-    const message = error instanceof Error ? error.message : 'Failed to delete bank transaction';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
 });

@@ -84,6 +84,39 @@ export function duplicateRecordMessage(error: { meta?: Record<string, unknown> |
   return `Duplicate record: ${columns.join(' + ')} already exists`;
 }
 
+/**
+ * Errors whose message is internal detail rather than something written for a
+ * user (SEC-07): database client errors can name tables, columns and query
+ * shapes, and runtime errors (TypeError, ReferenceError, ...) describe code.
+ * Plain `Error`s thrown by our own posting/import logic are deliberate, readable
+ * messages (e.g. "Configure the account for … in the shop connection") and are
+ * still returned as before.
+ */
+export function isInternalError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError ||
+    error instanceof Prisma.PrismaClientUnknownRequestError ||
+    error instanceof Prisma.PrismaClientValidationError ||
+    error instanceof Prisma.PrismaClientInitializationError ||
+    error instanceof Prisma.PrismaClientRustPanicError ||
+    error instanceof TypeError ||
+    error instanceof ReferenceError ||
+    error instanceof RangeError ||
+    error instanceof SyntaxError ||
+    !(error instanceof Error)
+  );
+}
+
+/** 500 response: the full error goes to the server log under a short reference. */
+export function unexpectedErrorResponse(error: unknown) {
+  const reference = Math.random().toString(36).slice(2, 10).toUpperCase();
+  console.error(`[api] unhandled error ref=${reference}`, error);
+  if (isInternalError(error)) {
+    return err(`Something went wrong on the server. If it keeps happening, report reference ${reference}.`, 500);
+  }
+  return err((error as Error).message, 500);
+}
+
 export function err(message: string, status: number) {
   return withCors(NextResponse.json({ error: message }, { status }));
 }
@@ -281,8 +314,7 @@ export function withHandler<TContext = unknown>(
         return err(`${field}${issue?.message ?? 'Invalid input'}`, 400);
       }
 
-      const message = error instanceof Error ? error.message : 'Internal error';
-      return err(message, 500);
+      return unexpectedErrorResponse(error);
     }
   }) as {
     (req: NextRequest): Promise<NextResponse>;

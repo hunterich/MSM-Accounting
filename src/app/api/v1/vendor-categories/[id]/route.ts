@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, softDelete, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, softDelete, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { updateVendorCategoryInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
 
@@ -22,8 +22,7 @@ export const GET = withPermission({ module: 'AP_VENDORS', action: 'view' }, asyn
     if (!category) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(category));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -85,8 +84,7 @@ export const PUT = withPermission({ module: 'AP_VENDORS', action: 'edit' }, asyn
     if (error instanceof ApiError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -121,7 +119,6 @@ export const DELETE = withPermission({ module: 'AP_VENDORS', action: 'delete' },
     });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

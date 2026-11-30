@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit } from '@/lib/api-utils';
+import { ApiError, logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { AccessError, applyInvoiceAccessScope, getInvoiceAccessContext } from '@/lib/document-access';
@@ -54,8 +54,7 @@ export const GET = withPermission(readScope('invoices'), async function GET(_req
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
 
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -323,8 +322,7 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
 
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -359,7 +357,6 @@ export const DELETE = withPermission({ module: 'AR_INVOICES', action: 'delete' }
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
 
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

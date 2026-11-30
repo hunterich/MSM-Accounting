@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 
 export const COOKIE_NAME = 'msm_token';
 const EXPIRY = '8h';
@@ -14,6 +14,10 @@ export interface TokenPayload {
   email: string;
   memberships: OrgMembershipClaim[];
   credentialStamp?: string;
+  /** Unique token id, so one session can be signed out server-side (SEC-07). */
+  jti?: string;
+  /** Expiry (seconds since epoch), set by the signer. */
+  exp?: number;
 }
 
 /**
@@ -115,8 +119,12 @@ function getSecret(): Uint8Array {
 }
 
 export async function signToken(payload: TokenPayload): Promise<string> {
-  return new SignJWT({ ...payload })
+  // A refreshed payload carries the old token's jti/exp/iat; never copy them.
+  const { jti: _jti, exp: _exp, ...claims } = payload as TokenPayload & { iat?: number };
+  delete (claims as { iat?: number }).iat;
+  return new SignJWT({ ...claims })
     .setProtectedHeader({ alg: 'HS256' })
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime(EXPIRY)
     .sign(getSecret());

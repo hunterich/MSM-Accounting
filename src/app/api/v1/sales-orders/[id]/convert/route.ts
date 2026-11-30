@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, requireAuth, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, requireAuth, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { nextInvoiceNumber } from '@/lib/invoice-number';
 import { calculateInvoiceTotals } from '@/lib/invoice-totals';
@@ -82,6 +82,7 @@ export const POST = withPermission({ module: 'AR_SALES_ORDERS', action: 'create'
     logAudit({ orgId, actorId: userId, entityType: 'SalesInvoice', entityId: result.id, action: 'CREATE', payload: { fromSO: id } });
     return withCors(NextResponse.json({ invoice: result, salesOrderId: id }, { status: 201 }));
   } catch (error) {
+    if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed to convert sales order';
     return withCors(NextResponse.json({ error: message }, { status: error instanceof ApiError ? error.status : 500 }));
   }

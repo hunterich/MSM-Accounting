@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx, validateForeignKey } from '@/lib/api-utils';
+import { logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { updateCreditNoteInputSchema } from '@/types/api';
@@ -40,8 +40,7 @@ export const GET = withPermission({ module: 'AR_CREDITS', action: 'view' }, asyn
     if (!cn) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(cn));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -177,6 +176,7 @@ export const PUT = withPermission({ module: 'AR_CREDITS', action: 'edit' }, asyn
     logAudit({ orgId, actorId: userId, entityType: 'CreditNote', entityId: id, action: 'UPDATE', payload: d });
     return withCors(NextResponse.json(cn));
   } catch (error) {
+    if ((error as { status?: number }).status === undefined) return unexpectedErrorResponse(error);
     const status = (error as { status?: number }).status ?? 500;
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status }));
@@ -199,6 +199,7 @@ export const DELETE = withPermission({ module: 'AR_CREDITS', action: 'delete' },
     });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
+    if ((error as { status?: number }).status === undefined) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status: (error as { status?: number }).status ?? 500 }));
   }

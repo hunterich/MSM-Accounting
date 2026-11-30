@@ -153,6 +153,19 @@ model AutomationCheckpoint {
   @@unique([organizationId, job])
 }
 
+/// Sessions ended by signing out before their token expired (SEC-07). The
+/// middleware, /auth/me and /auth/refresh refuse a token whose `jti` is here.
+/// Rows are pruned on sign-out once `expiresAt` (the token's own expiry) passes.
+model RevokedSession {
+  jti       String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
 model User {
   id             String   @id @default(cuid())
   email          String   @unique
