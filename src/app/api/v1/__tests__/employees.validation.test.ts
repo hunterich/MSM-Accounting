@@ -190,7 +190,7 @@ describe('employees route validation', () => {
     expect(res.status).toBe(200);
     expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({
       entityType: 'Employee', entityId: 'emp-1', action: 'UPDATE',
-      payload: { changedFields: expect.arrayContaining(['departmentId', 'positionId', 'ktp', 'address', 'basicSalary', 'allowances', 'deductions']) },
+      payload: { submittedFields: expect.arrayContaining(['departmentId', 'positionId', 'ktp', 'address', 'basicSalary', 'allowances', 'deductions']) },
     }));
     const audit = JSON.stringify(vi.mocked(logAudit).mock.calls);
     expect(audit).not.toContain('1234567890123456');
