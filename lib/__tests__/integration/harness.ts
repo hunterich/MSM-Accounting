@@ -77,6 +77,8 @@ type AccountRole =
   | 'salesRevenue'
   | 'arReturn'
   | 'arDiscount'
+  | 'apReturn'
+  | 'apReturnVariance'
   | 'cogsExpense'
   | 'inventoryAdjustment';
 
@@ -91,6 +93,9 @@ const CHART_OF_ACCOUNTS: Array<{
   { role: 'arControl', code: '1210', name: 'Accounts Receivable', type: 'ASSET', normalSide: 'DEBIT' },
   { role: 'inventoryAsset', code: '1310', name: 'Inventory', type: 'ASSET', normalSide: 'DEBIT' },
   { role: 'apTax', code: '1610', name: 'Input Tax (PPN Masukan)', type: 'ASSET', normalSide: 'DEBIT' },
+  // Purchase returns clear here at the agreed value (#220). Without it, returns
+  // used to fall back silently to the first asset account: Cash & Bank.
+  { role: 'apReturn', code: '1510', name: 'Purchase Returns Clearing', type: 'ASSET', normalSide: 'DEBIT' },
   { role: 'apControl', code: '2100', name: 'Accounts Payable', type: 'LIABILITY', normalSide: 'CREDIT' },
   { role: 'grIrClearing', code: '2150', name: 'GR/IR Clearing', type: 'LIABILITY', normalSide: 'CREDIT' },
   { role: 'openingBalanceEquity', code: '3900', name: 'Opening Balance Equity', type: 'EQUITY', normalSide: 'CREDIT' },
@@ -102,6 +107,7 @@ const CHART_OF_ACCOUNTS: Array<{
   { role: 'arDiscount', code: '4120', name: 'Sales Discount', type: 'REVENUE', normalSide: 'CREDIT' },
   { role: 'cogsExpense', code: '5100', name: 'Cost of Goods Sold', type: 'EXPENSE', normalSide: 'DEBIT' },
   { role: 'inventoryAdjustment', code: '5190', name: 'Inventory Variance', type: 'EXPENSE', normalSide: 'DEBIT' },
+  { role: 'apReturnVariance', code: '5195', name: 'Purchase Return Variance', type: 'EXPENSE', normalSide: 'DEBIT' },
 ];
 
 export interface TestOrg {

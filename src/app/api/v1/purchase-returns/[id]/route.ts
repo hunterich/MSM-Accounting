@@ -117,11 +117,12 @@ export const PUT = withPermission({ module: 'AP_DEBITS', action: 'edit' }, async
         include: { lines: { orderBy: { lineNo: 'asc' } } },
       });
 
-      // Post on DRAFT → APPROVED transition (idempotent via journalEntryId),
-      // unless the approval engine routes the finalize for approval first. The update
-      // above may have already stamped status='APPROVED'; if approval is required,
-      // hold the return at PENDING_APPROVAL and post NO GL.
-      if (prior.status === 'DRAFT' && updated.status === 'APPROVED' && !prior.journalEntryId) {
+      // Post on DRAFT → APPROVED / PENDING_DEBIT_NOTE (idempotent via
+      // journalEntryId/postedAt), unless the approval engine routes the finalize
+      // for approval first. The update above may have already stamped the new
+      // status; if approval is required, hold the return at PENDING_APPROVAL and
+      // post NO GL.
+      if (prior.status === 'DRAFT' && ['APPROVED', 'PENDING_DEBIT_NOTE'].includes(updated.status) && !prior.journalEntryId && !prior.postedAt) {
         const routed = await routeForApproval(tx, {
           orgId,
           userId,

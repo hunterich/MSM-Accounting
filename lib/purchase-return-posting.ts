@@ -1,18 +1,21 @@
 /**
  * GL + inventory posting for PurchaseReturn approval.
  *
- * Design (per locked plan, Option B, with refinement noted in implementation):
- *   - PurchaseReturn handles the inventory side: consumes FIFO/WA layers to
- *     remove returned stock and posts DR apReturn / CR Inventory at the
- *     total consumed cost.
- *   - The linked DebitNote (when issued) handles the AP-side reversal
- *     (DR apControl / CR apReturn) — already implemented elsewhere. The
- *     apReturn account thus acts as a clearing line: debited here, credited
- *     by the DebitNote, netting to zero when both documents settle.
- *   - If `consumeFIFO totalCost` differs from `subtotal`, the variance lives
- *     temporarily in the apReturn balance and is settled by the DN amount
- *     (which uses the agreed return price). Tax handling is out of scope
- *     here (item #3, separate PR).
+ * The return is booked at its AGREED value, the amount the supplier will credit
+ * (net of tax, from the source bill's price), not at stock cost (#220):
+ *
+ *   DR apReturn (clearing)       agreed net of every returned line
+ *   CR Inventory                 carrying cost of returned stock (FIFO/WA)
+ *   CR original bill account     agreed net of non-stock lines (service, expense)
+ *   DR/CR apReturnVariance       agreed net − carrying cost of stock lines
+ *
+ * The linked DebitNote then posts DR A/P (gross) / CR apReturn (net) / CR input
+ * tax, so the clearing account nets to zero exactly when the supplier credits
+ * the agreed amount. Whatever remains in it is a real open claim: goods sent
+ * back, credit not yet (fully) received. Tax lives entirely on the debit note.
+ *
+ * Voiding reverses this whole entry (see return-void.ts) and is blocked while
+ * an applied debit note exists.
  *
  * Idempotent: short-circuits when purchaseReturn.journalEntryId is already set.
  */
@@ -22,7 +25,7 @@ import { postJournalEntry } from './journal-posting';
 import { resolveAccountDefaultId, loadOrgAccountDefaults } from './account-defaults';
 import { calculateAndPostCOGS, lockInventoryItems } from './inventory-costing';
 import { toNumber } from './money';
-import { MoneyDecimal } from './money-decimal';
+import { MoneyDecimal, allocateRoundedAmount, roundMoneyDecimal } from './money-decimal';
 import { lockPurchaseReturns } from './purchase-return-amounts';
 import { ApiError } from './errors';
 import { lotsWithBookValue } from './item-posting-accounts';
@@ -69,11 +72,33 @@ export async function postPurchaseReturnOnApproval(
   // global order before consuming any line, regardless of document line order.
   await lockInventoryItems(tx, pr.organizationId, [...inventoryItemIds]);
 
-  let totalConsumedCost = new MoneyDecimal(0);
+  const zero = new MoneyDecimal(0);
+  // Agreed net per line, as recorded when the return was valued. Legacy rows
+  // without a per-line tax share the header tax by line total, as elsewhere.
+  const legacyTaxes = pr.lines.some(line => line.taxAmount == null)
+    ? allocateRoundedAmount(pr.applyTax ? pr.taxAmount : zero, pr.lines.map(line => line.lineTotal))
+    : [];
+  const agreedNet = (index: number) => {
+    const line = pr.lines[index];
+    const tax = line.taxAmount ?? legacyTaxes[index] ?? zero;
+    return MoneyDecimal.max(0, pr.taxIncluded ? new MoneyDecimal(line.lineTotal).minus(tax) : new MoneyDecimal(line.lineTotal));
+  };
+
+  let totalConsumedCost = zero;
+  let agreedStock = zero;
+  let agreedTotal = zero;
   const inventoryByAccount = new Map<string, Prisma.Decimal>();
-  for (const line of pr.lines) {
+  const nonStockLines: Array<{ index: number; amount: Prisma.Decimal }> = [];
+  for (const [index, line] of pr.lines.entries()) {
     const qty = toNumber(line.qtyReturn);
-    if (qty <= 0 || !line.itemId || !inventoryItemIds.has(line.itemId)) continue;
+    if (qty <= 0) continue;
+    const agreed = agreedNet(index);
+    agreedTotal = agreedTotal.plus(agreed);
+    if (!line.itemId || !inventoryItemIds.has(line.itemId)) {
+      if (agreed.gt(0)) nonStockLines.push({ index, amount: agreed });
+      continue;
+    }
+    agreedStock = agreedStock.plus(agreed);
     // A return removes stock already on the books. Do not infer its account
     // from today's item settings or company defaults. Refuse an ambiguous pool.
     const lots = await tx.inventoryLot.findMany({
@@ -103,10 +128,13 @@ export async function postPurchaseReturnOnApproval(
     if (cost > 0 && inventoryAccountId) inventoryByAccount.set(inventoryAccountId, new MoneyDecimal(inventoryByAccount.get(inventoryAccountId) ?? 0).plus(cost));
     totalConsumedCost = totalConsumedCost.plus(cost);
   }
+  // Post-precision amounts per inventory account; the total is their sum, so
+  // the inventory credits and the variance below always agree to the cent.
+  for (const [accountId, amount] of inventoryByAccount) inventoryByAccount.set(accountId, roundMoneyDecimal(amount));
+  totalConsumedCost = [...inventoryByAccount.values()].reduce((sum, amount) => sum.plus(amount), zero);
 
-  if (totalConsumedCost.lte(0)) {
-    // Services-only return, or no inventory items. Mark posted; DN handles
-    // the financial side independently.
+  if (totalConsumedCost.lte(0) && agreedTotal.lte(0)) {
+    // Nothing of value moved (e.g. a zero-price return of zero-cost stock).
     await tx.purchaseReturn.update({
       where: { id: pr.id },
       data: { postedAt: new Date() },
@@ -119,33 +147,69 @@ export async function postPurchaseReturnOnApproval(
     select: { id: true, code: true, name: true, type: true, isActive: true, isPostable: true },
   });
   const settings = await loadOrgAccountDefaults(tx, pr.organizationId);
-  const apReturnAccountId =
-    pr.returnAccountId ?? resolveAccountDefaultId(accounts, settings, 'apReturn');
+  const lines: Array<{ accountId: string; description: string; debit: Prisma.Decimal; credit: Prisma.Decimal }> = [];
 
-  if (!apReturnAccountId) {
-    throw new Error(
-      `PurchaseReturn ${pr.number}: missing inventoryAsset/apReturn account defaults`,
-    );
+  if (agreedTotal.gt(0)) {
+    const apReturnAccountId = pr.returnAccountId ?? resolveAccountDefaultId(accounts, settings, 'apReturn');
+    if (!apReturnAccountId) {
+      throw new ApiError('Choose a purchase returns clearing account in Settings before posting this return.', 422);
+    }
+    lines.push({ accountId: apReturnAccountId, description: `Purchase return clearing - ${pr.number}`, debit: agreedTotal, credit: zero });
+  }
+  for (const [accountId, amount] of inventoryByAccount) {
+    lines.push({ accountId, description: `Inventory removal - ${pr.number}`, debit: zero, credit: amount });
+  }
+
+  // Non-stock lines reverse the account their bill line was charged to, with
+  // the same fallback the bill used for an uncoded line.
+  if (nonStockLines.length) {
+    const billLines = await tx.billLine.findMany({
+      where: { billId: pr.billId, bill: { organizationId: pr.organizationId } },
+      select: { id: true, lineNo: true, itemId: true, description: true, unit: true, accountId: true, assetId: true, bill: { select: { id: true, number: true } } },
+    });
+    const postable = new Set(accounts.filter(a => a.isPostable).map(a => a.id));
+    const fallbackExpenseId = resolveAccountDefaultId(accounts, settings, 'cogsExpense');
+    const byAccount = new Map<string, Prisma.Decimal>();
+    for (const { index, amount } of nonStockLines) {
+      const line = pr.lines[index];
+      const source = billLines.find(b => b.id === line.lineKey
+          || `${b.bill.number}-${b.lineNo}` === line.lineKey || `${b.bill.id}-${b.lineNo}` === line.lineKey)
+        ?? (() => {
+          const matches = billLines.filter(b => (!line.itemId || line.itemId === b.itemId)
+            && b.description === line.description && b.unit === line.unit);
+          return matches.length === 1 ? matches[0] : undefined;
+        })();
+      if (!source) throw new ApiError(`Return line "${line.description}" does not match a line on its bill. Review the return before posting.`, 422);
+      if (source.assetId) throw new ApiError(`"${line.description}" was purchased as a fixed asset. Record its disposal instead of a purchase return.`, 422);
+      const accountId = source.accountId && postable.has(source.accountId) ? source.accountId : fallbackExpenseId;
+      if (!accountId) throw new ApiError('Configure an account for every returned non-stock line before posting.', 422);
+      byAccount.set(accountId, new MoneyDecimal(byAccount.get(accountId) ?? 0).plus(amount));
+    }
+    for (const [accountId, amount] of byAccount) {
+      lines.push({ accountId, description: `Purchase return - ${pr.number}`, debit: zero, credit: amount });
+    }
+  }
+
+  // Agreed (supplier) value vs. carrying cost of the stock that left.
+  const variance = agreedStock.minus(totalConsumedCost);
+  if (!variance.isZero()) {
+    const varianceAccountId = resolveAccountDefaultId(accounts, settings, 'apReturnVariance');
+    if (!varianceAccountId) {
+      throw new ApiError('Choose a purchase return variance account in Settings: the supplier credit differs from the stock cost of this return.', 422);
+    }
+    lines.push({
+      accountId: varianceAccountId,
+      description: `Purchase return cost difference - ${pr.number}`,
+      debit: variance.lt(0) ? variance.neg() : zero,
+      credit: variance.gt(0) ? variance : zero,
+    });
   }
 
   const je = await postJournalEntry(tx, {
     organizationId: pr.organizationId,
     date: pr.returnDate,
     memo: `Purchase return inventory: ${pr.number}`,
-    lines: [
-      {
-        accountId: apReturnAccountId,
-        description: `Purchase return clearing - ${pr.number}`,
-        debit: totalConsumedCost,
-        credit: 0,
-      },
-      ...[...inventoryByAccount].map(([accountId, amount]) => ({
-        accountId,
-        description: `Inventory removal - ${pr.number}`,
-        debit: 0,
-        credit: amount,
-      })),
-    ],
+    lines,
   });
 
   await tx.purchaseReturn.update({
