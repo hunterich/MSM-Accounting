@@ -175,6 +175,7 @@ export interface MarketplaceImportPreviewPayload extends MarketplaceImportPayloa
 }
 
 export interface MarketplaceImportPreviewResult {
+  reviewContext: string;
   create: number;
   logisticsUpdates: number;
   alreadyImported: number;

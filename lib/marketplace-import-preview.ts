@@ -19,6 +19,7 @@ export interface PreviewOrderResult {
 }
 
 export interface MarketplaceImportPreview {
+  reviewContext: string;
   create: number;
   logisticsUpdates: number;
   alreadyImported: number;
@@ -78,6 +79,9 @@ export async function previewMarketplaceOrders(
   if (paymentAccountMissing) setupErrors.push('Choose a settlement/holding account for this shop, or import as Unpaid.');
 
   const result: MarketplaceImportPreview = {
+    // Detect changes between review requests before combining their amounts.
+    reviewContext: JSON.stringify([conn.customerId, conn.holdingAccountId, taxInclusive,
+      org.taxEnabled, String(org.taxDefaultRate), org.taxInclusiveByDefault]),
     create: 0,
     logisticsUpdates: 0,
     alreadyImported: 0,

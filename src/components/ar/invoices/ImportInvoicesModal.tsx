@@ -32,6 +32,7 @@ import { useAuthStore } from '../../../stores/useAuthStore';
 import { DRAFT_FLUSH_EVENT, useAccessScheduleStore } from '../../../stores/useAccessScheduleStore';
 import { importRecoveryKey, readImportRecovery, writeImportRecovery } from '../../../lib/importRecovery';
 import { importMarketplaceBatches, MarketplaceBatchError } from '../../../utils/marketplaceImportBatches';
+import { previewMarketplaceBatches } from '../../../utils/marketplacePreviewBatches';
 
 // ── Wizard step discriminated union ──────────────────────────────────────────
 
@@ -497,7 +498,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         setReviewLoading(true);
         setReviewError('');
         setAmountsReviewed(false);
-        void previewOrders(previewRequest)
+        void previewMarketplaceBatches(previewRequest, previewOrders, () => active)
             .then((result) => {
                 if (!active) return;
                 setReviewLoading(false);
@@ -635,7 +636,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         try {
             // Recheck immediately before posting. Another user may have imported
             // an order or changed an item while this review was open.
-            const freshReview = await previewOrders(previewRequest);
+            const freshReview = await previewMarketplaceBatches(previewRequest, previewOrders);
             if (JSON.stringify(freshReview) !== JSON.stringify(currentReview)) {
                 setReviewState({ key: reviewKey, result: freshReview });
                 setAmountsReviewed(false);

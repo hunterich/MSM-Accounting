@@ -29,7 +29,7 @@ test('rechecks after a batch response is lost before allowing another import', a
         taxAmount: index < acknowledged ? null : 0, difference: index < acknowledged ? null : 0,
       }));
       const create = rows.length - acknowledged;
-      return route.fulfill({ json: { create, logisticsUpdates: 0, alreadyImported: acknowledged, blocked: 0,
+      return route.fulfill({ json: { reviewContext: 'test-settings', create, logisticsUpdates: 0, alreadyImported: acknowledged, blocked: 0,
         amountDifferences: 0, sourceTotal: create * 2000, invoiceTotal: create * 2000, taxAmount: 0,
         paymentAccountMissing: false, setupErrors: [], orders: rows }, headers });
     }
