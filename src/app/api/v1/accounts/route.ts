@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, listResponse, parsePaginationParams } from '@/lib/api-utils';
+import { ok, err, logAudit, listResponse, parsePaginationParams, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { createAccountInputSchema } from '@/types/api';
@@ -149,7 +149,6 @@ export const POST = withPermission({ module: 'GL_COA', action: 'create' }, async
       return err('Account code must be unique.', 409);
     }
 
-    const message = error instanceof Error ? error.message : 'Failed to create account';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
 });

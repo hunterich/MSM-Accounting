@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, softDelete, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, softDelete, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { updateCustomerInputSchema } from '@/types/api';
@@ -45,8 +45,7 @@ export const GET = withPermission(readScope('customers'), async function GET(req
     if (!customer) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(customer));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -113,8 +112,7 @@ export const PUT = withPermission({ module: 'AR_CUSTOMERS', action: 'edit' }, as
     if (error instanceof ApiError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -131,7 +129,6 @@ export const DELETE = withPermission({ module: 'AR_CUSTOMERS', action: 'delete' 
     logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Customer', entityId: id, action: 'DELETE', payload: null });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

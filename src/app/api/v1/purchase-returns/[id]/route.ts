@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx, validateForeignKey } from '@/lib/api-utils';
+import { logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { postPurchaseReturnOnApproval } from '@/lib/purchase-return-posting';
 import { routeForApproval } from '@/lib/approval/engine';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
@@ -32,8 +32,7 @@ export const GET = withPermission({ module: 'AP_DEBITS', action: 'view' }, async
     if (!pr) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(pr));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -147,6 +146,7 @@ export const PUT = withPermission({ module: 'AP_DEBITS', action: 'edit' }, async
     logAudit({ orgId, actorId: userId, entityType: 'PurchaseReturn', entityId: id, action: 'UPDATE', payload: parsed.data });
     return withCors(NextResponse.json(pr));
   } catch (error) {
+    if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status: error instanceof ApiError ? error.status : 500 }));
   }
@@ -171,6 +171,7 @@ export const DELETE = withPermission({ module: 'AP_DEBITS', action: 'delete' }, 
     });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
+    if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status: error instanceof ApiError ? error.status : 500 }));
   }

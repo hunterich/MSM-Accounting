@@ -52,6 +52,16 @@ function renderTemplate(template: string, variables: Record<string, string>): st
 }
 
 /**
+ * The same for an HTML body: every value is escaped, because names, numbers and
+ * dates come from records anyone with data-entry rights can edit (SEC-07). A
+ * customer named `<a href=…>` must arrive as text, not as a link in our email.
+ */
+export function renderHtmlTemplate(template: string, variables: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key) =>
+    key in variables ? escapeHtml(variables[key] ?? '') : `{{${key}}}`)
+}
+
+/**
  * Look up org's email template by type. Falls back to null if none found.
  */
 async function getOrgTemplate(
@@ -111,7 +121,7 @@ export async function sendInvoiceEmail(opts: SendInvoiceEmailOpts & { orgId?: st
         companyPhone: '',
       }
       const subject = renderTemplate(template.subject, vars)
-      let html = renderTemplate(template.bodyHtml, vars)
+      let html = renderHtmlTemplate(template.bodyHtml, vars)
       // The sender's personal note goes ahead of the templated body.
       if (opts.message) html = `<p>${messageHtml(opts.message)}</p>${html}`
 
@@ -145,20 +155,20 @@ export async function sendInvoiceEmail(opts: SendInvoiceEmailOpts & { orgId?: st
     p{color:#374151;font-size:14px;line-height:1.6}
   </style></head><body>
   <div class="container">
-    <div class="header"><h1>${opts.orgName}</h1><div style="font-size:13px;opacity:0.8;margin-top:4px">Invoice Notification</div></div>
+    <div class="header"><h1>${escapeHtml(opts.orgName)}</h1><div style="font-size:13px;opacity:0.8;margin-top:4px">Invoice Notification</div></div>
     <div class="body">
-      <p>Dear ${opts.customerName},</p>
+      <p>Dear ${escapeHtml(opts.customerName)},</p>
       ${opts.message ? `<p>${messageHtml(opts.message)}</p>` : `<p>Please find below the details of your invoice. Kindly arrange payment before the due date.</p>`}
       <table class="info-table">
-        <tr><td>Invoice Number</td><td>${opts.invoiceNumber}</td></tr>
-        <tr><td>Due Date</td><td>${opts.dueDate}</td></tr>
-        <tr class="amount-row"><td>Amount Due</td><td>${amountFormatted}</td></tr>
+        <tr><td>Invoice Number</td><td>${escapeHtml(opts.invoiceNumber)}</td></tr>
+        <tr><td>Due Date</td><td>${escapeHtml(opts.dueDate)}</td></tr>
+        <tr class="amount-row"><td>Amount Due</td><td>${escapeHtml(amountFormatted)}</td></tr>
       </table>
-      ${opts.invoiceUrl ? `<a class="cta" href="${opts.invoiceUrl}">View Invoice</a>` : ''}
+      ${opts.invoiceUrl ? `<a class="cta" href="${escapeHtml(opts.invoiceUrl)}">View Invoice</a>` : ''}
       <p>If you have any questions, please contact us.</p>
       <p>Thank you for your business.</p>
     </div>
-    <div class="footer">${opts.orgName} · This is an automated email, please do not reply.</div>
+    <div class="footer">${escapeHtml(opts.orgName)} · This is an automated email, please do not reply.</div>
   </div></body></html>`
 
   const result = await resend.emails.send({
@@ -202,7 +212,7 @@ export async function sendPaymentReminderEmail(opts: SendPaymentReminderEmailOpt
         dueDate: '',
       }
       const subject = renderTemplate(template.subject, vars)
-      const html = renderTemplate(template.bodyHtml, vars)
+      const html = renderHtmlTemplate(template.bodyHtml, vars)
 
       const result = await resend.emails.send({
         from: formatFrom(opts.emailFromName),
@@ -231,19 +241,19 @@ export async function sendPaymentReminderEmail(opts: SendPaymentReminderEmailOpt
     p{color:#374151;font-size:14px;line-height:1.6}
   </style></head><body>
   <div class="container">
-    <div class="header"><h1>${opts.orgName}</h1><div style="font-size:13px;opacity:0.8;margin-top:4px">Payment Reminder</div></div>
+    <div class="header"><h1>${escapeHtml(opts.orgName)}</h1><div style="font-size:13px;opacity:0.8;margin-top:4px">Payment Reminder</div></div>
     <div class="body">
-      <div class="overdue-badge">⚠ ${opts.daysOverdue} Day${opts.daysOverdue !== 1 ? 's' : ''} Overdue</div>
-      <p>Dear ${opts.customerName},</p>
+      <div class="overdue-badge">⚠ ${escapeHtml(String(opts.daysOverdue))} Day${opts.daysOverdue !== 1 ? 's' : ''} Overdue</div>
+      <p>Dear ${escapeHtml(opts.customerName)},</p>
       <p>This is a friendly reminder that the following invoice is overdue. Please arrange payment as soon as possible to avoid any late fees.</p>
       <table class="info-table">
-        <tr><td>Invoice Number</td><td>${opts.invoiceNumber}</td></tr>
-        <tr><td>Days Overdue</td><td style="color:#dc2626">${opts.daysOverdue} days</td></tr>
-        <tr><td>Amount Outstanding</td><td style="color:#dc2626;font-size:18px">${amountFormatted}</td></tr>
+        <tr><td>Invoice Number</td><td>${escapeHtml(opts.invoiceNumber)}</td></tr>
+        <tr><td>Days Overdue</td><td style="color:#dc2626">${escapeHtml(String(opts.daysOverdue))} days</td></tr>
+        <tr><td>Amount Outstanding</td><td style="color:#dc2626;font-size:18px">${escapeHtml(amountFormatted)}</td></tr>
       </table>
       <p>If payment has already been made, please disregard this notice. If you have any questions, please contact us immediately.</p>
     </div>
-    <div class="footer">${opts.orgName} · This is an automated reminder.</div>
+    <div class="footer">${escapeHtml(opts.orgName)} · This is an automated reminder.</div>
   </div></body></html>`
 
   const result = await resend.emails.send({
@@ -285,7 +295,7 @@ export async function sendPurchaseOrderEmail(opts: SendPurchaseOrderEmailOpts & 
         expectedDate: opts.expectedDate || '',
       }
       const subject = renderTemplate(template.subject, vars)
-      const html = renderTemplate(template.bodyHtml, vars)
+      const html = renderHtmlTemplate(template.bodyHtml, vars)
 
       const result = await resend.emails.send({
         from: formatFrom(opts.emailFromName),
@@ -313,19 +323,19 @@ export async function sendPurchaseOrderEmail(opts: SendPurchaseOrderEmailOpts & 
     p{color:#374151;font-size:14px;line-height:1.6}
   </style></head><body>
   <div class="container">
-    <div class="header"><h1>${opts.orgName}</h1><div style="font-size:13px;opacity:0.8;margin-top:4px">Purchase Order</div></div>
+    <div class="header"><h1>${escapeHtml(opts.orgName)}</h1><div style="font-size:13px;opacity:0.8;margin-top:4px">Purchase Order</div></div>
     <div class="body">
-      <p>Dear ${opts.vendorName},</p>
-      ${opts.message ? `<p>${opts.message}</p>` : `<p>Please find below our purchase order details. Kindly confirm receipt and expected delivery date.</p>`}
+      <p>Dear ${escapeHtml(opts.vendorName)},</p>
+      ${opts.message ? `<p>${messageHtml(opts.message)}</p>` : `<p>Please find below our purchase order details. Kindly confirm receipt and expected delivery date.</p>`}
       <table class="info-table">
-        <tr><td>PO Number</td><td>${opts.poNumber}</td></tr>
-        ${opts.expectedDate ? `<tr><td>Expected Delivery</td><td>${opts.expectedDate}</td></tr>` : ''}
-        <tr><td>Order Value</td><td>${amountFormatted}</td></tr>
+        <tr><td>PO Number</td><td>${escapeHtml(opts.poNumber)}</td></tr>
+        ${opts.expectedDate ? `<tr><td>Expected Delivery</td><td>${escapeHtml(opts.expectedDate)}</td></tr>` : ''}
+        <tr><td>Order Value</td><td>${escapeHtml(amountFormatted)}</td></tr>
       </table>
       <p>Please confirm this order and advise if there are any issues with fulfillment.</p>
       <p>Thank you for your continued partnership.</p>
     </div>
-    <div class="footer">${opts.orgName} · This is an automated notification.</div>
+    <div class="footer">${escapeHtml(opts.orgName)} · This is an automated notification.</div>
   </div></body></html>`
 
   const result = await resend.emails.send({

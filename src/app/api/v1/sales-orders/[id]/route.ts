@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { calculateSalesOrderTotal, CreditLimitError, enforceCustomerCreditLimit } from '@/lib/credit-limit';
 import { updateSalesOrderInputSchema } from '@/types/api';
@@ -32,8 +32,7 @@ export const GET = withPermission({ module: 'AR_SALES_ORDERS', action: 'view' },
     if (!so) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(so));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to get sales order';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -140,8 +139,7 @@ export const PUT = withPermission({ module: 'AR_SALES_ORDERS', action: 'edit' },
     if (error instanceof CreditLimitError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed to update sales order';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -157,7 +155,6 @@ export const DELETE = withPermission({ module: 'AR_SALES_ORDERS', action: 'delet
     logAudit({ orgId, actorId: userId, entityType: 'SalesOrder', entityId: id, action: 'DELETE' });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to delete sales order';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

@@ -3,6 +3,7 @@ import { verifyToken, resolveActiveOrg, isOrgOptionalPath, credentialStamp, COOK
 import { CORS_HEADERS } from '../lib/cors';
 import { prisma } from '../lib/prisma';
 import { accessScheduleStatus } from '../lib/access-schedule';
+import { isSessionRevoked } from '../lib/session-revocation';
 
 const AUTH_PATHS = new Set([
   '/api/v1/auth/login', '/api/v1/auth/google', '/api/v1/auth/me',
@@ -35,6 +36,9 @@ export async function middleware(req: NextRequest) {
   const payload = await verifyToken(token);
   if (!payload) {
     return withCors(NextResponse.json({ error: 'Invalid or expired token' }, { status: 401 }));
+  }
+  if (await isSessionRevoked(payload)) {
+    return withCors(NextResponse.json({ error: 'Signed out; sign in again' }, { status: 401 }));
   }
 
   // Tokens identify the user; current database state decides access. Never let

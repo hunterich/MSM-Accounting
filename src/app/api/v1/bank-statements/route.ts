@@ -4,6 +4,7 @@ import { corsPreflightResponse } from '@/lib/cors';
 import { requireOrg, ok, err, ApiError } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { parseStatement } from '@/lib/bank-statement-parser';
+import { MAX_BANK_STATEMENT_BYTES, declaredBodyTooLarge, fileTooLarge } from '@/lib/upload-limits';
 
 export const runtime = 'nodejs';
 
@@ -100,6 +101,9 @@ export const GET = withPermission({ module: 'BANKING', action: 'view' }, async f
 export const POST = withPermission({ module: 'BANKING', action: 'create' }, async function POST(req: NextRequest) {
   const orgId = requireOrg(req);
 
+  const declaredTooLarge = declaredBodyTooLarge(req.headers, MAX_BANK_STATEMENT_BYTES);
+  if (declaredTooLarge) return err(declaredTooLarge, 413);
+
   const formData = await req.formData();
   const file = formData.get('file') as File | null;
   const bankAccountId = formData.get('bankAccountId') as string | null;
@@ -107,6 +111,8 @@ export const POST = withPermission({ module: 'BANKING', action: 'create' }, asyn
   if (!file) {
     return err('file is required', 400);
   }
+  const tooLarge = fileTooLarge(file, MAX_BANK_STATEMENT_BYTES);
+  if (tooLarge) return err(tooLarge, 413);
   if (!bankAccountId) {
     return err('bankAccountId is required', 400);
   }

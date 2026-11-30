@@ -5,6 +5,7 @@ import { AccessError, applyInvoiceAccessScope, getInvoiceAccessContext } from '@
 import { computeSettlement } from '@/lib/document-settlement';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
+import { unexpectedErrorResponse } from '@/lib/api-utils';
 
 export const runtime = 'nodejs';
 
@@ -68,7 +69,6 @@ export const GET = withPermission(readScope('invoices'), async function GET(req:
     if (error instanceof AccessError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

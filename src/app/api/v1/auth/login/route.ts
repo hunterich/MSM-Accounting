@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { findUserForSignIn, spendPasswordCheckTime } from '@/lib/user-lookup';
 import { signToken, credentialStamp, COOKIE_NAME } from '@/lib/auth';
 import { comparePassword } from '@/lib/password';
 import { demoPasswordsAllowed, isDemoPassword } from '@/lib/demo-credentials';
@@ -66,9 +67,7 @@ export async function POST(req: NextRequest) {
       return withCors(response);
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-      include: {
+    const user = await findUserForSignIn(email, {
         memberships: {
           where: { isActive: true },
           orderBy: [{ joinedAt: 'asc' as const }, { id: 'asc' as const }],
@@ -81,10 +80,10 @@ export async function POST(req: NextRequest) {
             organization: true,
           },
         },
-      },
     });
 
     if (!user || !user.passwordHash) {
+      await spendPasswordCheckTime(password);
       loginThrottle.recordFailure(email, ip);
       return withCors(NextResponse.json({ error: 'Invalid email or password' }, { status: 401 }));
     }

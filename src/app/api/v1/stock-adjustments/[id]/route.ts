@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, ok, err, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, ok, err, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { updateStockAdjustmentInputSchema } from '@/types/api';
 import { assertDocumentOffsetAccounts } from '@/lib/document-offset-accounts';
@@ -91,8 +91,7 @@ export const PUT = withPermission({ module: 'INV_ADJ', action: 'edit' }, async (
     return ok(updated);
   } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
-    const message = error instanceof Error ? error.message : 'Failed to update stock adjustment';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
 });
 

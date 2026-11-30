@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx } from '@/lib/api-utils';
+import { logAudit, logAuditTx, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { postSalesReturnOnApproval } from '@/lib/sales-return-posting';
 import { routeForApproval } from '@/lib/approval/engine';
@@ -33,8 +33,7 @@ export const GET = withPermission({ module: 'AR_CREDITS', action: 'view' }, asyn
     if (!sr) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(sr));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -163,6 +162,7 @@ export const PUT = withPermission({ module: 'AR_CREDITS', action: 'edit' }, asyn
     logAudit({ orgId, actorId: userId, entityType: 'SalesReturn', entityId: id, action: 'UPDATE', payload: parsed.data });
     return withCors(NextResponse.json(sr));
   } catch (error) {
+    if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status: error instanceof ApiError ? error.status : 500 }));
   }
@@ -192,6 +192,7 @@ export const DELETE = withPermission({ module: 'AR_CREDITS', action: 'delete' },
     });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
+    if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status: error instanceof ApiError ? error.status : 500 }));
   }

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { Prisma, type AccountType, type NormalSide } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit } from '@/lib/api-utils';
+import { ok, err, logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { updateAccountInputSchema } from '@/types/api';
@@ -157,8 +157,7 @@ export const PUT = withPermission({ module: 'GL_COA', action: 'edit' }, async (r
       return err('Account code must be unique.', 409);
     }
 
-    const message = error instanceof Error ? error.message : 'Failed to update account';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
 });
 

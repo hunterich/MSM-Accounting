@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit } from '@/lib/api-utils';
+import { logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
 import { updateBillImportSessionInputSchema } from '@/types/api';
 import { summarizeBillImportReview } from '@/lib/bill-imports';
 import { withPermission } from '@/lib/authz';
@@ -39,8 +39,7 @@ export const GET = withPermission({ module: 'AP_BILLS', action: 'view' }, async 
 
     return withCors(NextResponse.json(session));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to load bill import';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -113,7 +112,6 @@ export const PUT = withPermission({ module: 'AP_BILLS', action: 'edit' }, async 
     const session = await findSession(id, orgId);
     return withCors(NextResponse.json(session));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to update bill import';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

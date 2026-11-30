@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { vendorCategoryInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
 
@@ -35,8 +35,7 @@ export const GET = withPermission({ module: 'AP_VENDORS', action: 'view' }, asyn
 
     return withCors(NextResponse.json(categories));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to list vendor categories';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -76,7 +75,6 @@ export const POST = withPermission({ module: 'AP_VENDORS', action: 'create' }, a
     if (error instanceof ApiError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed to create vendor category';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

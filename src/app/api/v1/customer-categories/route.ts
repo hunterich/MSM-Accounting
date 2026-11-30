@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit } from '@/lib/api-utils';
+import { logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { customerCategoryInputSchema } from '@/types/api';
 
@@ -28,8 +28,7 @@ export const GET = withPermission({ module: 'AR_CUSTOMERS', action: 'view' }, as
 
     return withCors(NextResponse.json(data));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to list customer categories';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -56,7 +55,6 @@ export const POST = withPermission({ module: 'AR_CUSTOMERS', action: 'create' },
     logAudit({ orgId: orgId!, actorId: req.headers.get('x-user-id'), entityType: 'CustomerCategory', entityId: category.id, action: 'CREATE', payload: { name: category.name } });
     return withCors(NextResponse.json(category, { status: 201 }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to create category';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

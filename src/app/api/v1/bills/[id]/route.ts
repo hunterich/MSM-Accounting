@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { updateBillInputSchema } from '@/types/api';
 import { postBillToLedger } from '@/lib/bill-posting';
 import { assertStoredDocumentOffsets } from '@/lib/document-offset-accounts';
@@ -42,8 +42,7 @@ export const GET = withPermission(readScope('bills'), async function GET(req: Ne
     if (!bill) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(bill));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -298,8 +297,7 @@ export const PUT = withPermission({ module: 'AP_BILLS', action: 'edit' }, async 
     if (isFakturDuplicate(error)) {
       return withCors(NextResponse.json({ error: 'Supplier invoice # is already recorded for this vendor.' }, { status: 409 }));
     }
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -324,7 +322,6 @@ export const DELETE = withPermission({ module: 'AP_BILLS', action: 'delete' }, a
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
     if (error instanceof ApiError) return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken, resolveActiveOrg, credentialStamp, COOKIE_NAME } from '@/lib/auth';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
+import { isSessionRevoked } from '@/lib/session-revocation';
 
 export const runtime = 'nodejs';
 
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest) {
     }
 
     const payload = await verifyToken(token);
-    if (!payload) {
+    if (!payload || await isSessionRevoked(payload)) {
       return withCors(NextResponse.json({ error: 'Invalid token' }, { status: 401 }));
     }
 

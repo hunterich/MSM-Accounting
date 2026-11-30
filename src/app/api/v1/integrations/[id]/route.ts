@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { updateIntegrationInputSchema } from '@/types/api';
 
@@ -67,8 +67,7 @@ export const GET = withPermission({ module: 'INTEGRATIONS', action: 'view' }, as
 
     return withCors(NextResponse.json(connection));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to load integration';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -167,8 +166,7 @@ export const PUT = withPermission({ module: 'INTEGRATIONS', action: 'edit' }, as
     if (error instanceof ApiError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed to update integration';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -203,8 +201,7 @@ export const DELETE = withPermission({ module: 'INTEGRATIONS', action: 'delete' 
 
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to delete integration';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 

@@ -73,7 +73,7 @@ Then bring it up (start the DB first, create tables, seed, then the rest):
 docker compose pull              # build-from-source mode: use `docker compose build` instead
 docker compose up -d db
 docker compose run --rm backend npx prisma migrate deploy   # create all tables (runs migrations)
-docker compose run --rm backend npm run db:seed             # seed demo admin + defaults + indexes; prints one-time passwords
+docker compose run --rm -e SEED_ADMIN_EMAIL=you@yourcompany.com backend npm run db:seed   # first admin + indexes; prints a one-time password
 docker compose up -d             # bring up backend + web
 ```
 
@@ -117,20 +117,24 @@ New-NetFirewallRule -DisplayName "MSM Accounting HTTPS" -Direction Inbound -Prot
 New-NetFirewallRule -DisplayName "MSM Accounting HTTP"  -Direction Inbound -Protocol TCP -LocalPort 80  -Action Allow
 ```
 
-## 6. First login — then lock it down
+## 6. First login
 
-Visit **https://accounting.msm** and sign in as `admin@demo.com` with the
-**one-time password the seed printed** in step 3 (it is shown once only). To
-choose it yourself instead, run the seed as
-`docker compose run --rm -e SEED_ADMIN_PASSWORD=... backend npm run db:seed`.
-Either way you must set a new password at first sign-in.
+Visit **https://accounting.msm** and sign in with the `SEED_ADMIN_EMAIL` from step 3
+and the **one-time password the seed printed** (it is shown once only). To choose
+it yourself instead, add `-e SEED_ADMIN_PASSWORD=...` to the seed command. Either
+way you must set a new password at first sign-in. Then **create your company**: it
+gets the standard chart of accounts and roles automatically. Create your staff
+users under Settings, then confirm Backup & Restore writes to your
+`BACKUP_DIR_HOST` folder.
 
-Re-running the seed never changes an existing user's password, status or role.
-If you lost the one-time password before signing in, deactivate or delete the
-user in the database and re-run the seed to issue a new one.
+On the server the seed creates **no demo company, demo customers, vendors or items,
+and no demo logins**. Re-running it never changes an existing user's password,
+status or role. If you lost the one-time password before signing in, re-run the
+seed with a different `SEED_ADMIN_EMAIL`, or have another administrator reset it.
 
-**Immediately** create your real users and deactivate the demo admin and cashier. Then
-confirm Backup & Restore writes to your `BACKUP_DIR_HOST` folder.
+`SEED_DEMO_DATA=true` loads the demo company on a production image anyway. Use it
+only for a throwaway benchmark or demo install (the performance and RAM test
+scripts do), never on a server with real books.
 
 ---
 

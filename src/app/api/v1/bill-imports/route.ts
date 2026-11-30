@@ -11,6 +11,7 @@ import {
   validateImageUpload,
 } from '@/lib/faktur-ocr';
 import { withPermission } from '@/lib/authz';
+import { MAX_BILL_IMPORT_BYTES, declaredBodyTooLarge, fileTooLarge } from '@/lib/upload-limits';
 
 export const runtime = 'nodejs';
 
@@ -31,12 +32,17 @@ export async function OPTIONS() {
 export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, async function POST(request: NextRequest) {
   const { orgId, userId } = requireAuth(request);
 
+  const declaredTooLarge = declaredBodyTooLarge(request.headers, MAX_BILL_IMPORT_BYTES);
+  if (declaredTooLarge) return err(declaredTooLarge, 413);
+
   const formData = await request.formData();
   const file = formData.get('file');
 
   if (!(file instanceof File)) {
     return err('A file (PDF or image) is required', 400);
   }
+  const tooLarge = fileTooLarge(file, MAX_BILL_IMPORT_BYTES);
+  if (tooLarge) return err(tooLarge, 413);
 
   const fileName = file.name?.trim() || 'supplier-bill.pdf';
   const mimeType = file.type?.trim() || 'application/pdf';
