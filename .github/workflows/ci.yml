@@ -7,8 +7,8 @@ on:
   pull_request:
 
 jobs:
-  # Its own job, so a known advisory without a fix stays visible as a failed
-  # check without stopping type-check, unit tests and builds from running.
+  # Separate job: moderate findings are visible warnings; high/critical
+  # findings fail this audit without stopping independent test/build jobs.
   audit:
     name: Dependency security audit
     runs-on: ubuntu-24.04
@@ -26,8 +26,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test audit report formatting and severity handling
+        run: node --test scripts/lib/npm-audit-summary.check.mjs
+
       - name: Check dependency security advisories
-        run: npm audit --audit-level=high
+        run: |
+          audit_status=0
+          npm audit --json --audit-level=high > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node scripts/lib/npm-audit-summary.mjs "$RUNNER_TEMP/npm-audit.json"
+          exit "$audit_status"
 
   ci:
     name: Lint, Type-check & Test
