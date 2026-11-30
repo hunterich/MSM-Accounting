@@ -95,8 +95,10 @@ export async function runPgDump(args: {
   });
 }
 
-export function buildPgDumpArgs(databaseUrl: string, outFile: string): string[] {
-  return ['--dbname', pgDatabaseName(databaseUrl), '--format=custom', '--file', outFile];
+export function buildPgDumpArgs(databaseUrl: string, outFile?: string): string[] {
+  // PostgreSQL custom archives take a filename literally, including "-".
+  // Omit --file entirely to send the archive to stdout.
+  return ['--dbname', pgDatabaseName(databaseUrl), '--format=custom', ...(outFile ? ['--file', outFile] : [])];
 }
 
 export async function runPgRestore(args: {

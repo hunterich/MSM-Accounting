@@ -27,6 +27,8 @@ jobs:
             pg_restore --version | grep -E " 16\\."
             openssl version
             aws --version
+            ssh -V
+            command -v sftp
           '
       - name: Validate both Compose configurations without starting them
         env:

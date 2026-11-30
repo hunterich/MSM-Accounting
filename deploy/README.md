@@ -182,7 +182,8 @@ for off-site copies. The Postgres data itself lives in the `pgdata` Docker volum
 ### Production backup protection
 
 Production Compose requires encrypted backups and an offsite object copy. Set
-up the public recovery certificate, AWS destination and independent alerting
+up the public recovery certificate, approved S3 or Linux M8 destination,
+and independent alerting
 before upgrading both the Compose file and the images. For setup, legacy
 plaintext handling and the monthly restore checklist, see
 [Protected backup operations](../docs/BACKUP-OPERATIONS.md).

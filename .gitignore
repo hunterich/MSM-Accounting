@@ -45,3 +45,9 @@ test-results/
 artifacts/
 deploy/backups/
 deploy/backup-before-upgrade.sql
+
+# Server-only backup mounts and private recovery artifacts
+deploy/backup-m8-ssh/
+deploy/backup-public-key/
+recovery-private.pem
+*.dump.cms

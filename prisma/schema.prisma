@@ -2679,6 +2679,7 @@ model BackupSettings {
   retentionMonthlyCount Int             @default(12)
   canonicalDir          String?
   folderDestinations    Json            @default("[]")
+  offsiteTarget         String?
   downloadEnabled       Boolean         @default(true)
   pgToolsPathOverride   String?
   updatedAt             DateTime        @updatedAt

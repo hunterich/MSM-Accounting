@@ -7,8 +7,8 @@ import Modal from '../../components/UI/Modal';
 import StatusTag from '../../components/UI/StatusTag';
 import {
   useBackupSettings, useUpdateBackupSettings, useBackupHistory,
-  useRunBackup, useRestoreBackup, downloadBackupFile,
-  type FolderDestination, type BackupRecord,
+  useRunBackup, useRestoreBackup, useTestBackupDestination, downloadBackupFile,
+  type FolderDestination, type BackupRecord, type OffsiteTarget,
 } from '../../hooks/useBackup';
 
 function formatBytes(n: number): string {
@@ -22,6 +22,7 @@ export default function BackupPanel() {
   const updateSettings = useUpdateBackupSettings();
   const runBackup = useRunBackup();
   const restore = useRestoreBackup();
+  const testDestination = useTestBackupDestination();
   const { data: history } = useBackupHistory(1);
 
   const [restoreTarget, setRestoreTarget] = useState<BackupRecord | null>(null);
@@ -98,10 +99,33 @@ export default function BackupPanel() {
         {runBackup.isError && <p className="text-sm text-danger-600 mt-2">{(runBackup.error as Error).message}</p>}
       </Card>
 
+      {settings.protectedBackups && <Card title="Offsite backup destination">
+        <div className="flex flex-wrap gap-3 items-center">
+          <label className="flex gap-2 items-center text-sm">
+            Destination
+            <select value={settings.effectiveOffsiteTarget ?? ''} disabled={updateSettings.isPending}
+              onChange={(e) => { testDestination.reset(); updateSettings.mutate({ offsiteTarget: e.target.value as OffsiteTarget }); }}
+              className="h-9 px-2 rounded-md border border-neutral-300 bg-neutral-0">
+              {!settings.offsiteTargets.some(target => target.id === settings.effectiveOffsiteTarget) &&
+                <option value={settings.effectiveOffsiteTarget ?? ''} disabled>Not configured</option>}
+              {settings.offsiteTargets.map(target => <option key={target.id} value={target.id}>{target.label}</option>)}
+            </select>
+          </label>
+          <Button text="Test destination" variant="secondary" loading={testDestination.isPending}
+            disabled={updateSettings.isPending || !settings.protectionConfigured}
+            onClick={() => { if (settings.effectiveOffsiteTarget) testDestination.mutate(settings.effectiveOffsiteTarget); }} />
+        </div>
+        <p className="text-xs mt-2">This test sends an encrypted sample, not your accounting data. An operator provisions hosts and keys outside the app.</p>
+        {testDestination.isSuccess && <p role="status" className="text-sm mt-2">Destination test passed.</p>}
+        {(testDestination.error || updateSettings.error) && <p role="alert" className="text-sm text-danger-600 mt-2">
+          {(testDestination.error || updateSettings.error)?.message}
+        </p>}
+      </Card>}
+
       <Card title="Where to save" actions={<Button text="Add folder" variant="secondary" icon={<Plus size={16} />} onClick={addDest} />}>
         {settings.folderDestinations.length === 0 && (
           <p className="text-sm opacity-70">{settings.protectedBackups
-            ? 'No optional folders. Protected backups use the offsite storage configured on the server.'
+            ? 'No optional folders. Protected backups use the offsite destination selected above.'
             : 'No folders yet. Add an optional destination folder.'}</p>
         )}
         {settings.folderDestinations.map((d, i) => (

@@ -22,8 +22,8 @@ export function protectionConfig() {
   const fingerprint = process.env.BACKUP_CERT_SHA256?.trim().replace(/:/g, '').toUpperCase();
   const target = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/([a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)\/?$/
     .exec(process.env.BACKUP_OFFSITE_S3_URI?.trim() ?? '');
-  if (!publicCertFile || !fingerprint || !/^[A-F0-9]{64}$/.test(fingerprint) || !target) return null;
-  return { publicCertFile, fingerprint, bucket: target[1]!, prefix: target[2]! };
+  if (!publicCertFile || !fingerprint || !/^[A-F0-9]{64}$/.test(fingerprint)) return null;
+  return { publicCertFile, fingerprint, bucket: target?.[1], prefix: target?.[2] };
 }
 
 type Config = NonNullable<ReturnType<typeof protectionConfig>>;
@@ -36,13 +36,24 @@ function waitForChild(child: ReturnType<typeof spawn>, failure: string): Promise
 }
 
 /** No plaintext dump file. Only a ciphertext temporary file is exposed to disk. */
+type Recipient = Pick<Config, 'publicCertFile' | 'fingerprint'>;
+
 export async function createEncryptedDump(
-  config: Pick<Config, 'publicCertFile' | 'fingerprint'>,
-  args: { toolPath: string; databaseUrl: string; outFile: string },
+  config: Recipient, args: { toolPath: string; databaseUrl: string; outFile: string },
 ): Promise<void> {
+  await encryptStream(config, args.outFile, args.toolPath,
+    buildPgDumpArgs(args.databaseUrl), pgEnvFromUrl(args.databaseUrl));
+}
+
+export async function createEncryptedProbe(config: Recipient, outFile: string): Promise<void> {
+  await encryptStream(config, outFile, process.execPath,
+    ['-e', 'process.stdout.write("MSM Accounting synthetic backup destination check\\n")'], { NODE_ENV: process.env.NODE_ENV });
+}
+
+async function encryptStream(config: Recipient, outFile: string, command: string, commandArgs: string[], env: NodeJS.ProcessEnv): Promise<void> {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msm-backup-recipient-'));
   const certPath = path.join(home, 'recipient.pem');
-  const tmp = args.outFile + '.partial';
+  const tmp = outFile + '.partial';
   try {
     try {
       const pem = (await fs.readFile(config.publicCertFile, 'utf8')).trim();
@@ -60,8 +71,8 @@ export async function createEncryptedDump(
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), backupTimeoutMs);
     try {
-      const dump = spawn(args.toolPath, buildPgDumpArgs(args.databaseUrl, '-'), {
-        stdio: ['ignore', 'pipe', 'ignore'], env: pgEnvFromUrl(args.databaseUrl), signal: ctrl.signal,
+      const dump = spawn(command, commandArgs, {
+        stdio: ['ignore', 'pipe', 'ignore'], env, signal: ctrl.signal,
       });
       const encrypt = spawn('openssl', ['cms', '-encrypt', '-binary', '-stream', '-aes-256-gcm',
         '-outform', 'DER', '-out', tmp, '-recip', certPath,
@@ -82,7 +93,7 @@ export async function createEncryptedDump(
       const stat = await fs.stat(tmp);
       if (!stat.size) throw new Error('Backup encryption produced an empty file.');
       await fs.chmod(tmp, 0o600);
-      await fs.rename(tmp, args.outFile);
+      await fs.rename(tmp, outFile);
     } finally {
       clearTimeout(timer);
     }
@@ -92,16 +103,16 @@ export async function createEncryptedDump(
 }
 
 /** An upload is successful only after the remote service confirms the object length. */
-export async function uploadEncryptedDump(config: Config, file: string, bytes: number): Promise<void> {
+export async function uploadEncryptedDump(config: Pick<Config, 'publicCertFile' | 'fingerprint'> & { bucket: string; prefix: string }, file: string, bytes: number, timeoutMs = backupTimeoutMs): Promise<void> {
   if (!file.endsWith(ENCRYPTED_SUFFIX) || bytes <= 0) throw new Error('Only nonempty encrypted backups can be sent offsite.');
   const key = `${config.prefix}/${path.basename(file)}`;
   const env = { ...process.env, AWS_PAGER: '', AWS_RETRY_MODE: 'standard', AWS_MAX_ATTEMPTS: '3' };
   const options = { ...toolOptions, env };
   try {
     await execFile('aws', ['s3', 'cp', file, `s3://${config.bucket}/${key}`, '--only-show-errors',
-      '--cli-connect-timeout', '10', '--cli-read-timeout', '60'], { ...options, timeout: backupTimeoutMs });
+      '--cli-connect-timeout', '10', '--cli-read-timeout', '60'], { ...options, timeout: timeoutMs });
     const { stdout } = await execFile('aws', ['s3api', 'head-object', '--bucket', config.bucket, '--key', key,
-      '--query', 'ContentLength', '--output', 'text'], options);
+      '--query', 'ContentLength', '--output', 'text'], { ...options, timeout: Math.min(timeoutMs, toolOptions.timeout) });
     if (Number(stdout.trim()) !== bytes) throw new Error('Unexpected remote size');
   } catch {
     throw new Error('Encrypted offsite upload or verification failed. Check storage credentials, bucket, and connectivity.');

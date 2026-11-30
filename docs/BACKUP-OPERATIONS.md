@@ -8,7 +8,7 @@ shared drives or send copies/private keys in chat, email or tickets.
 
 ## Production rollout gate (one-time; Operations and Finance)
 
-1. Approve a separate AWS account or restricted offsite S3 bucket in an approved
+1. For an S3 destination, approve a separate AWS account or restricted offsite S3 bucket in an approved
    region, with public access blocked, versioning, Object Lock/default retention
    if available, and a lifecycle agreed by Finance. Suggested starting policy:
    immutable recent copies, thirty daily recovery points, twelve monthly points;
@@ -17,7 +17,8 @@ shared drives or send copies/private keys in chat, email or tickets.
    for size verification, and only necessary multipart permissions (including abort
    on failure). No DeleteObject, policy change or lock bypass. Keep independent
    recovery access outside the office machine and audit access. Do not share
-   unrelated app credentials with this identity.
+   unrelated app credentials with this identity. For the Linux M8 trial, use
+   the separate SFTP procedure below instead of provisioning S3.
 2. On an encrypted **recovery workstation**, generate a passphrase-protected
    RSA recovery key; use your approved vault and two named custodians. Example for
    a fresh private working directory and OpenSSL 3 (the command prompts for a
@@ -37,7 +38,8 @@ shared drives or send copies/private keys in chat, email or tickets.
    production host. Keep previous keys/certificates for as long as their archives
    exist. Track the certificate expiry and test key rotation before relying on it.
 3. Configure the updated Compose files and backup variables in
-   [deploy/.env.example](../deploy/.env.example). Use a Healthchecks-compatible
+   [deploy/.env.example](../deploy/.env.example). Apply approved database migrations
+   before starting the new backend. Use a Healthchecks-compatible
    endpoint on a different machine/service with an actual on-call destination.
    Set the backup check to match the configured Jakarta cron (default 13:00 and
    20:00), with grace shorter than the recovery-point target (e.g. 90 minutes).
@@ -50,7 +52,7 @@ shared drives or send copies/private keys in chat, email or tickets.
    errors. Never commit monitor URLs or storage credentials.
 4. Confirm the running stack uses the **updated Compose file**, not just a new
    image tag. On an isolated environment, then on production after approval,
-   run a manual backup and verify the encrypted object in the independent bucket.
+   run a manual backup and verify its encrypted archive on the independent destination.
    Verify successful **scheduled** pings and test failure/missed-run alerts with
    a disposable deployment and monitoring check. Confirm the operator actually
    received them. Only then retire any older office or macOS backup job and
@@ -64,6 +66,41 @@ shared drives or send copies/private keys in chat, email or tickets.
    Record an UPS size, batteries, runtime and safe shutdown test for the office
    PC, network and any local storage. Confirm alternate recovery hardware and
    connectivity. Document which person acknowledges alerts and who backs them up.
+
+## Linux M8 trial and the Settings menu
+
+Use Linux M8 as the receiving machine, not both source and destination.
+Run the source app with a disposable PostgreSQL database containing synthetic
+records. The connection needs private network access from the backend
+(e.g. office LAN or a verified private VPN).
+
+- On M8, provide a dedicated SFTP-only account with no shell, forwarding,
+  sudo, or access to other files. Restrict it to the source host where practical.
+  Pre-create its dedicated incoming directory and a writable `probes`
+  subdirectory. Keep completed archives in a separately managed snapshot/vault
+  inaccessible to this writer for any production use. The transfer account can
+  write to its inbox; this is not a ransomware-proof retention policy on its own.
+- Provision the SSH key and independently verify the receiver's SSH host-key
+  fingerprint before installing `known_hosts`. Prefer a dedicated automation
+  credential, scoped to this intake only. Mount the transport credential and
+  pinned host key read-only in the backend. The **archive private recovery
+  key is different** and must not be placed in this mount or on the backup
+  source. The recovery operator needs both the public cert and its private key.
+- Set the Linux M8 values in `deploy/.env`. In **Settings → Backup & Restore**,
+  a platform admin selects **Linux M8 (SFTP)** and clicks **Test destination**.
+  The test sends only a small encrypted synthetic sample to `probes/` and
+  compares readback bytes. It does not read the accounts database or refresh
+  the successful backup time. Give probes a short independent retention policy.
+  Provisioned S3 can also be selected here. The menu never edits host, path,
+  endpoint, SSH trust, or private-key details; those are operator-managed.
+- Next, run **Back up now** in the isolated source app. On M8 verify the
+  published `.dump.cms` arrives and its hash matches. A mismatch or interrupted
+  upload leaves only a `.partial` in the intake, not a published archive.
+  Clean stale partials from the receiving side after checking no run is active.
+  Retrieve it with the recovery account and complete the isolated restore below.
+- A second machine on the same premises is useful for this trial, but is not
+  physical offsite disaster recovery. Use another location or a separate
+  immutable copy before declaring the production design complete.
 
 ## Monthly drill checklist (and after material infrastructure/key changes)
 
@@ -80,8 +117,8 @@ Finance reviewer. Document evidence privately, without customer/employee data.
    verify success and its exact offsite object key/timestamp, then resume
    writes/jobs. If writes could have occurred, repeat or acquire an equivalent
    same-snapshot baseline; never compare against a newer live database.
-2. On independent hardware, download that offsite object with **recovery**
-   credentials and record its version, size and checksum. Use a separate clean
+2. On independent hardware, retrieve that offsite archive with **recovery**
+   credentials and record its version (if available), size and checksum. Use a separate clean
    PostgreSQL 16 recovery instance, unique database name, no production volumes,
    no email, no live integrations, and `BACKGROUND_JOBS_ENABLED=false`,
    `BUSINESS_AUTOMATION_ENABLED=false`. Pin the app version to the snapshot.

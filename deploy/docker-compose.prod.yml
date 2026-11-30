@@ -51,6 +51,12 @@ services:
       BACKUP_PUBLIC_CERT_FILE: /run/backup-keys/recipient.pem
       BACKUP_CERT_SHA256: ${BACKUP_CERT_SHA256:-}
       BACKUP_OFFSITE_S3_URI: ${BACKUP_OFFSITE_S3_URI:-}
+      BACKUP_M8_HOST: ${BACKUP_M8_HOST:-}
+      BACKUP_M8_PORT: ${BACKUP_M8_PORT:-22}
+      BACKUP_M8_USER: ${BACKUP_M8_USER:-}
+      BACKUP_M8_DIRECTORY: ${BACKUP_M8_DIRECTORY:-}
+      BACKUP_M8_IDENTITY_FILE: /run/backup-m8/id_ed25519
+      BACKUP_M8_KNOWN_HOSTS_FILE: /run/backup-m8/known_hosts
       AWS_REGION: ${BACKUP_AWS_REGION:-}
       AWS_DEFAULT_REGION: ${BACKUP_AWS_REGION:-}
       AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
@@ -67,6 +73,7 @@ services:
     volumes:
       - ${BACKUP_DIR_HOST:-./backups}:/data/backups
       - ${BACKUP_PUBLIC_KEY_DIR_HOST:-./backup-public-key}:/run/backup-keys:ro
+      - ${BACKUP_M8_SSH_DIR_HOST:-./backup-m8-ssh}:/run/backup-m8:ro
 
   web:
     image: ${IMAGE_BASE:-ghcr.io/hunterich/msm-accounting}-web:${IMAGE_TAG:-latest}

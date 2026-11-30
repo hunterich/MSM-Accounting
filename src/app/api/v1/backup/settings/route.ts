@@ -8,6 +8,7 @@ import { backupFreshness, getSettings, updateSettings } from '@/lib/backup/backu
 import { resolvePgToolPath, assertPgToolAvailable } from '@/lib/backup/pg-tools';
 import { backupMonitoringConfigured } from '@/lib/backup/monitoring';
 import { protectedBackupsRequired, protectionConfig } from '@/lib/backup/protection';
+import { availableOffsiteTargets, resolveOffsiteTarget } from '@/lib/backup/offsite';
 import { updateBackupSettingsInputSchema } from '@/types/api';
 
 export const runtime = 'nodejs';
@@ -40,7 +41,9 @@ async function settingsResponsePayload() {
     ...settings, pgToolsOk, pgToolsMessage, folderChecks,
     freshness: await backupFreshness(),
     protectedBackups: protectedBackupsRequired() || !!protectionConfig(),
-    protectionConfigured: !!protectionConfig(),
+    protectionConfigured: !!protectionConfig() && availableOffsiteTargets().some(target => target.id === resolveOffsiteTarget(settings.offsiteTarget)),
+    offsiteTargets: availableOffsiteTargets(),
+    effectiveOffsiteTarget: resolveOffsiteTarget(settings.offsiteTarget),
     monitoringConfigured: backupMonitoringConfigured(),
     timeZone: process.env.BACKUP_TIME_ZONE || null,
   };
@@ -59,6 +62,9 @@ export const PUT = withPlatformAdmin(async function PUT(req: NextRequest) {
   const parsed = updateBackupSettingsInputSchema.safeParse(body);
   if (!parsed.success) return err(parsed.error.issues[0]?.message || 'Invalid backup settings', 400);
 
+  if (parsed.data.offsiteTarget && !availableOffsiteTargets().some(target => target.id === parsed.data.offsiteTarget)) {
+    return err('This offsite destination has not been configured on the server.', 400);
+  }
   await updateSettings(parsed.data);
 
   const { rescheduleBackups } = await import('@/lib/backup/scheduler');

@@ -3,7 +3,11 @@ import { api } from '../api/apiClient';
 import { resolveApiBase } from '../lib/apiBase';
 
 export type FolderDestination = { label: string; path: string; enabled: boolean };
+export type OffsiteTarget = 'S3' | 'LINUX_M8';
 export type BackupSettings = {
+  offsiteTarget: OffsiteTarget | null;
+  effectiveOffsiteTarget: OffsiteTarget | null;
+  offsiteTargets: { id: OffsiteTarget; label: string }[];
   enabled: boolean;
   frequency: 'DAILY' | 'TWICE_DAILY' | 'WEEKLY';
   times: string[];
@@ -51,6 +55,12 @@ export function useUpdateBackupSettings() {
   return useMutation({
     mutationFn: (body: Partial<BackupSettings>) => api.put<BackupSettings>('/api/v1/backup/settings', body),
     onSuccess: (data) => qc.setQueryData(BACKUP_KEYS.settings, data),
+  });
+}
+
+export function useTestBackupDestination() {
+  return useMutation({
+    mutationFn: (target: OffsiteTarget) => api.post('/api/v1/backup/destination-test', { target }),
   });
 }
 

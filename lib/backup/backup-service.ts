@@ -7,7 +7,8 @@ import { resolvePgToolPath, assertPgToolAvailable, runPgDump, runPgRestore, scru
 import { copyToFolder, pruneFolder } from './destinations';
 import { aggregateDestinationStatus } from './retention';
 
-import { createEncryptedDump, ENCRYPTED_SUFFIX, protectedBackupsRequired, protectionConfig, uploadEncryptedDump } from './protection';
+import { createEncryptedDump, ENCRYPTED_SUFFIX, protectedBackupsRequired, protectionConfig } from './protection';
+import { availableOffsiteTargets, resolveOffsiteTarget, uploadOffsite } from './offsite';
 import { isBackupStale, signalBackupOutcome } from './monitoring';
 
 const SINGLETON_ID = 'singleton';
@@ -23,6 +24,7 @@ export async function getSettings(): Promise<BackupSettingsShape & { canonicalDi
     create: { id: SINGLETON_ID },
   });
   return {
+    offsiteTarget: row.offsiteTarget === 'S3' || row.offsiteTarget === 'LINUX_M8' ? row.offsiteTarget : null,
     enabled: row.enabled,
     frequency: row.frequency,
     times: row.times as string[],
@@ -67,8 +69,10 @@ export async function createBackup(opts: {
 
     const requiresProtection = protectedBackupsRequired();
     const config = protectionConfig();
-    if (requiresProtection && !config) {
-      throw new Error('Protected backup is not configured. Set the public certificate, SHA-256 fingerprint, and offsite S3 destination.');
+    const target = resolveOffsiteTarget(settings.offsiteTarget);
+    if ((requiresProtection || config) &&
+        (!config || !target || !availableOffsiteTargets().some(option => option.id === target))) {
+      throw new Error('Protected backup is not configured. Set the public certificate and select an available offsite destination.');
     }
     const fileName = `msm_accounting_${stamp(new Date())}_${randomUUID()}${config ? ENCRYPTED_SUFFIX : '.dump'}`;
     const canonicalFile = path.join(canonicalDir, fileName);
@@ -87,10 +91,10 @@ export async function createBackup(opts: {
 
     const results: DestinationResult[] = [];
     const sizeBytes = (await fs.stat(canonicalFile)).size;
-    if (config) {
-      const offsite = { label: 'Encrypted offsite storage', path: 'offsite-object-storage' };
+    if (config && target) {
+      const offsite = { label: target === 'LINUX_M8' ? 'Linux M8 (encrypted)' : 'Offsite S3 (encrypted)', path: target };
       try {
-        await uploadEncryptedDump(config, canonicalFile, sizeBytes);
+        await uploadOffsite(target, canonicalFile, sizeBytes);
         results.push({ ...offsite, status: 'OK' });
       } catch (e) {
         results.push({ ...offsite, status: 'FAILED', error: (e as Error).message });

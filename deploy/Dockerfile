@@ -48,7 +48,7 @@ RUN apt-get update \
  && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/postgresql-pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main' \
       > /etc/apt/sources.list.d/pgdg.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends postgresql-client-16 awscli \
+ && apt-get install -y --no-install-recommends postgresql-client-16 awscli openssh-client \
  && rm -rf /var/lib/apt/lists/* \
  && pg_dump --version && pg_restore --version && openssl version && aws --version
 

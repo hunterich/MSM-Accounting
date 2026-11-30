@@ -23,11 +23,11 @@ describe('protected backups', () => {
     vi.stubEnv('BACKUP_PUBLIC_CERT_FILE', '/key/pub.asc');
     vi.stubEnv('BACKUP_CERT_SHA256', 'a'.repeat(64));
     vi.stubEnv('BACKUP_OFFSITE_S3_URI', 's3://my-bucket');
-    expect(protectionConfig()).toBeNull();
+    expect(protectionConfig()?.bucket).toBeUndefined();
     vi.stubEnv('BACKUP_OFFSITE_S3_URI', 's3://my-bucket/deployment/accounting/');
     expect(protectionConfig()).toEqual({ publicCertFile: '/key/pub.asc', fingerprint: 'A'.repeat(64), bucket: 'my-bucket', prefix: 'deployment/accounting' });
     vi.stubEnv('BACKUP_OFFSITE_S3_URI', 's3://my-bucket/deployment/../escape');
-    expect(protectionConfig()).toBeNull();
+    expect(protectionConfig()?.bucket).toBeUndefined();
   });
 
   it.skipIf(process.platform === 'win32' || spawnSync('openssl', ['version']).status !== 0)(
@@ -40,7 +40,7 @@ describe('protected backups', () => {
       const { stdout } = await execFile('openssl', ['x509', '-in', publicCertFile, '-noout', '-sha256', '-fingerprint']);
       const fingerprint = stdout.trim().split('=')[1]!.replace(/:/g, '');
       const toolPath = path.join(dir, 'fake-pg-dump');
-      await fs.writeFile(toolPath, `#!/bin/sh\nprintf '%s' '${synthetic}'\n`, { mode: 0o700 });
+      await fs.writeFile(toolPath, `#!/bin/sh\nfor arg do [ "$arg" != --file ] || exit 8; done\nprintf '%s' '${synthetic}'\n`, { mode: 0o700 });
       const databaseUrl = 'postgresql://backup:synthetic@localhost/test';
       const outFile = path.join(dir, 'archive.dump.cms');
       await createEncryptedDump({ publicCertFile, fingerprint }, { toolPath, databaseUrl, outFile });
@@ -60,7 +60,7 @@ describe('protected backups', () => {
         { toolPath, databaseUrl, outFile: failedFile })).rejects.toThrow(/could not be verified/);
       await expect(createEncryptedDump({ publicCertFile: privateKeyFile, fingerprint },
         { toolPath, databaseUrl, outFile: failedFile })).rejects.toThrow(/could not be verified/);
-      await fs.writeFile(toolPath, `#!/bin/sh\nprintf '%s' '${synthetic}'\nexit 7\n`, { mode: 0o700 });
+      await fs.writeFile(toolPath, `#!/bin/sh\nfor arg do [ "$arg" != --file ] || exit 8; done\nprintf '%s' '${synthetic}'\nexit 7\n`, { mode: 0o700 });
       await expect(createEncryptedDump({ publicCertFile, fingerprint }, { toolPath, databaseUrl, outFile: failedFile })).rejects.toThrow();
       expect((await fs.readdir(dir)).filter((name) => /failed|partial/.test(name))).toEqual([]);
     }, 20_000);

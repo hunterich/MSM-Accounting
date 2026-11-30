@@ -14,6 +14,7 @@ export type DestinationResult = {
 };
 
 export type BackupSettingsShape = {
+  offsiteTarget: 'S3' | 'LINUX_M8' | null;
   enabled: boolean;
   frequency: 'DAILY' | 'TWICE_DAILY' | 'WEEKLY';
   times: string[];               // "HH:MM"
