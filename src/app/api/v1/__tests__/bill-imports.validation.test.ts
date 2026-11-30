@@ -97,6 +97,15 @@ beforeEach(() => {
 });
 
 describe('bill import route validation', () => {
+  it('rejects malformed multipart data without saving', async () => {
+    const request = new NextRequest('http://localhost/api/v1/bill-imports', {
+      method: 'POST', headers: { 'x-org-id': 'org-a', 'x-user-id': 'user-1', 'x-role-type': 'ADMIN', 'content-type': 'multipart/form-data; boundary=missing' },
+      body: 'not a multipart body',
+    });
+    expect((await createBillImport(request)).status).toBe(400);
+    expect(persistBillImportFile).not.toHaveBeenCalled();
+  });
+
   it('rejects an oversized multipart body without Content-Length before saving a file', async () => {
     const form = new FormData();
     form.append('file', new File([new Uint8Array(MAX_BILL_IMPORT_BYTES + 70_000)], 'supplier.pdf', { type: 'application/pdf' }));
