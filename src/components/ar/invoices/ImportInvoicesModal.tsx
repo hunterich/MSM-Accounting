@@ -671,7 +671,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
             if (err instanceof MarketplaceBatchError) {
                 setReviewState(null);
                 setAmountsReviewed(false);
-                setImportError(`Responses received for ${err.confirmed} of ${err.total} orders. The last request may have partially completed: ${err.message} Recheck the updated review before retrying; already imported orders will be skipped.`);
+                setImportError(`Responses received for ${err.confirmed} of ${err.total} orders. The last request may have partially completed: ${err.message} Recheck the updated review before retrying; existing orders will be checked for duplicates and missing logistics details.`);
             } else {
                 setImportError((err as Error).message || 'Import failed.');
             }
