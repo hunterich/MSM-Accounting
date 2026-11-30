@@ -16,6 +16,7 @@
  * (holdingAccountId is constant), then reused for every order's receipt.
  */
 import { prisma } from './prisma';
+import { assertSupportedOrderImportPlatform } from './marketplace-platform';
 import { calculateInvoiceTotals } from './invoice-totals';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { nextInvoiceNumber } from './invoice-number';
@@ -106,11 +107,12 @@ export async function importMarketplaceOrders(
   // Load the connection ONCE up front; it is constant across the batch.
   const conn = await prisma.ecommerceConnection.findFirst({
     where: { id: connectionId, organizationId: orgId },
-    select: { id: true, customerId: true, holdingAccountId: true, mappings: true, salesTypeId: true },
+    select: { id: true, platform: true, customerId: true, holdingAccountId: true, mappings: true, salesTypeId: true },
   });
   if (!conn) {
     throw new Error(`Ecommerce connection not found: ${connectionId}`);
   }
+  assertSupportedOrderImportPlatform(conn.platform);
 
   if (options.recordPayment && !conn.holdingAccountId) {
     throw new Error('Choose a settlement/holding account for this shop before recording payments');

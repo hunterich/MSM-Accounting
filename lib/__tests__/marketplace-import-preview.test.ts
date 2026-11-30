@@ -11,6 +11,7 @@ vi.mock('../prisma', () => ({
 
 import { prisma } from '../prisma';
 import { previewMarketplaceOrders, type PreviewOrder } from '../marketplace-import-preview';
+import { importMarketplaceOrders } from '../marketplace-import';
 
 const order = (orderNo: string, itemId = 'active', missingDate = false): PreviewOrder => ({
   orderNo,
@@ -23,7 +24,7 @@ const order = (orderNo: string, itemId = 'active', missingDate = false): Preview
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValue({
-    customerId: 'customer-1', holdingAccountId: 'wallet-1', mappings: null,
+    platform: 'SHOPEE', customerId: 'customer-1', holdingAccountId: 'wallet-1', mappings: null,
   } as never);
   vi.mocked(prisma.organization.findUnique).mockResolvedValue({
     taxEnabled: true, taxDefaultRate: 11, taxInclusiveByDefault: false,
@@ -36,6 +37,14 @@ beforeEach(() => {
 });
 
 describe('marketplace import review', () => {
+  it('rejects unsupported existing shops in both preview and posting', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValue({
+      platform: 'TOKOPEDIA', customerId: 'customer-1', holdingAccountId: 'wallet-1', mappings: null,
+    } as never);
+    await expect(previewMarketplaceOrders('org-1', 'connection-1', [order('new')], { recordPayment: true })).rejects.toThrow('not supported');
+    await expect(importMarketplaceOrders('org-1', 'user-1', 'connection-1', [order('new')], { recordPayment: true })).rejects.toThrow('not supported');
+    expect(prisma.salesInvoice.findMany).not.toHaveBeenCalled();
+  });
   it('blocks reversals, including previously imported orders, and unshipped statuses', async () => {
     const result = await previewMarketplaceOrders('org-1', 'connection-1', [
       { ...order('existing'), orderStatus: 'Cancelled' },
@@ -99,7 +108,7 @@ describe('marketplace import review', () => {
 
   it('flags missing customer and payment account before import', async () => {
     vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValue({
-      customerId: null, holdingAccountId: null, mappings: null,
+      platform: 'SHOPEE', customerId: null, holdingAccountId: null, mappings: null,
     } as never);
 
     const paid = await previewMarketplaceOrders('org-1', 'connection-1', [order('new')], { recordPayment: true });
