@@ -330,8 +330,11 @@ They also create a user through the API, sign in with its temporary password,
 verify business APIs are blocked, fill the real password-change form, and check
 PostgreSQL and API access before disabling the account.
 
-Run `npm audit` after dependency changes. CI rejects high/critical dependency
-advisories. The lockfile is reviewed and committed with package.json; patched
+Run `npm audit` after dependency changes. The separate Dependency security audit
+check lists findings in the GitHub Actions run summary and adds a warning when
+moderate findings are present. Moderate findings do not fail the audit check;
+high or critical findings and an unavailable report do. The lockfile is reviewed
+and committed with package.json; patched
 transitive overrides must be checked against the frontend/backend builds.
 SheetJS is pinned to the maintainer's CE 0.20.3 tarball because npm's old `xlsx`
 release is vulnerable. A clean audit covers known dependency advisories, not
