@@ -31,6 +31,7 @@ import type { EcommerceConnection } from '../../../types';
 import { useAuthStore } from '../../../stores/useAuthStore';
 import { DRAFT_FLUSH_EVENT, useAccessScheduleStore } from '../../../stores/useAccessScheduleStore';
 import { importRecoveryKey, readImportRecovery, writeImportRecovery } from '../../../lib/importRecovery';
+import { importMarketplaceBatches, MarketplaceBatchError } from '../../../utils/marketplaceImportBatches';
 
 // ── Wizard step discriminated union ──────────────────────────────────────────
 
@@ -136,6 +137,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     // Import state
     const [importResult, setImportResult] = useState<MarketplaceImportResult | null>(recovered?.importResult || null);
     const [importError, setImportError] = useState<string>('');
+    const [importProgress, setImportProgress] = useState<{ confirmed: number; total: number } | null>(null);
     const [recoveryFailed, setRecoveryFailed] = useState(false);
     useEffect(() => {
         if (!parseResult) return;
@@ -197,6 +199,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         setAlreadyImportedOrderNos(new Set());
         setImportResult(null);
         setImportError('');
+        setImportProgress(null);
     }, []);
 
     const handleClose = (): void => {
@@ -626,6 +629,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
             (currentReview.amountDifferences > 0 && !amountsReviewed)) return;
 
         setImportError('');
+        setImportProgress(null);
         setStep('importing');
 
         try {
@@ -650,11 +654,11 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                 .mutateAsync({ id: previewRequest.connectionId, itemMappings: resolvedMappings })
                 .catch((error) => console.error('Failed to persist item mappings', error));
 
-            const res = await importMutation.mutateAsync({
+            const res = await importMarketplaceBatches({
                 connectionId: previewRequest.connectionId,
                 orders,
                 options: previewRequest.options,
-            });
+            }, importMutation.mutateAsync, (confirmed, total) => setImportProgress({ confirmed, total }));
 
             setImportResult({
                 ...res,
@@ -664,7 +668,13 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
             });
             setStep('done');
         } catch (err) {
-            setImportError((err as Error).message || 'Import failed.');
+            if (err instanceof MarketplaceBatchError) {
+                setReviewState(null);
+                setAmountsReviewed(false);
+                setImportError(`Responses received for ${err.confirmed} of ${err.total} orders. The last request may have partially completed: ${err.message} Recheck the updated review before retrying; already imported orders will be skipped.`);
+            } else {
+                setImportError((err as Error).message || 'Import failed.');
+            }
             setStep('configure');
         }
     };
@@ -1082,7 +1092,9 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     const renderImporting = (): React.ReactElement => (
         <div className="flex flex-col items-center justify-center py-12 gap-4">
             <Loader size={40} className="animate-spin text-primary-500" />
-            <p className="text-sm text-neutral-600">Uploading orders to the server...</p>
+            <p className="text-sm text-neutral-600">{importProgress
+                ? `Server responses received for ${importProgress.confirmed.toLocaleString()} of ${importProgress.total.toLocaleString()} orders.`
+                : 'Rechecking orders before import...'}</p>
             <p className="text-xs text-neutral-400">Do not close this window.</p>
         </div>
     );
