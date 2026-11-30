@@ -61,7 +61,8 @@ vi.mock('@/lib/bill-imports', () => ({
 }));
 
 import { prisma } from '@/lib/prisma';
-import { extractPdfText } from '@/lib/bill-imports';
+import { extractPdfText, persistBillImportFile } from '@/lib/bill-imports';
+import { MAX_BILL_IMPORT_BYTES } from '@/lib/upload-limits';
 import { POST as createBillImport } from '../bill-imports/route';
 import { PUT as updateBillImport } from '../bill-imports/[id]/route';
 import { POST as finalizeBillImport } from '../bill-imports/[id]/finalize/route';
@@ -96,6 +97,17 @@ beforeEach(() => {
 });
 
 describe('bill import route validation', () => {
+  it('rejects an oversized multipart body without Content-Length before saving a file', async () => {
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array(MAX_BILL_IMPORT_BYTES + 70_000)], 'supplier.pdf', { type: 'application/pdf' }));
+    const request = makeFormReq('/api/v1/bill-imports', form);
+    expect(request.headers.has('content-length')).toBe(false);
+    const res = await createBillImport(request);
+    expect(res.status).toBe(413);
+    expect(persistBillImportFile).not.toHaveBeenCalled();
+    expect(prisma.billImportSession.create).not.toHaveBeenCalled();
+  });
+
   it('rejects malformed PDFs before creating an import session', async () => {
     vi.mocked(extractPdfText).mockRejectedValue(new Error('Corrupt PDF stream'));
 
