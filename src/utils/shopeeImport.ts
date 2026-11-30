@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { normalizeHeader as _normalizeHeader } from './headerUtils';
-import { preferredSheetFor } from './marketplaceFormat';
+import { detectPlatformFromHeaders, preferredSheetFor } from './marketplaceFormat';
 import { isMarketplaceCancelledStatus, isMarketplaceReversalStatus, isMarketplaceShippedStatus } from './marketplaceLifecycle';
 import { MoneyDecimal, roundMoneyDecimal } from '@/lib/money-decimal';
 import { readMarketplaceDecimal } from './marketplaceMoney';
@@ -460,13 +460,16 @@ export function inventorySkuFor(item: Pick<ShopeeLineItem, 'parentSKU' | 'skuRef
  * @param importStatusFilter - 'Selesai' or 'All'
  * @param platform - Optional platform name ('Shopee' | 'TikTok') — used to
  *   select the preferred sheet by name; falls back to the first sheet when
- *   the platform is unknown or the named sheet is not present.
+ *   the named sheet is not present. Unsupported platforms are rejected.
  */
 export async function parseShopeeExcel(
     file: File,
     importStatusFilter = 'Selesai',
     platform?: string,
 ): Promise<ShopeeParseResult> {
+    if (platform && !preferredSheetFor(platform)) {
+        throw new Error(`Order imports for ${platform} are not supported. Use a Shopee or TikTok shop.`);
+    }
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: 'array' });
     const preferred = platform ? preferredSheetFor(platform) : undefined;
@@ -493,6 +496,10 @@ export async function parseShopeeExcel(
 
     // Resolve headers via fuzzy matching + alias list.
     const actualHeaders = Object.keys(rawRows[0]);
+    const detected = detectPlatformFromHeaders(actualHeaders);
+    if (platform && detected && detected !== platform) {
+        throw new Error(`This looks like a ${detected} export, but the selected shop is ${platform}. Upload the matching file.`);
+    }
     const headerReport = resolveHeaders(actualHeaders);
 
     if (headerReport.missingRequired.length > 0) {

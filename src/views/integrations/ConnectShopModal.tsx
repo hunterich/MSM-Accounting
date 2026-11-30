@@ -32,8 +32,6 @@ type Tab = 'general' | 'shipping' | 'others';
 const platformOptions: SelectOption[] = [
     { value: 'Shopee', label: 'Shopee Indonesia' },
     { value: 'TikTok', label: 'TikTok Shop' },
-    { value: 'Tokopedia', label: 'Tokopedia' },
-    { value: 'Lazada', label: 'Lazada' },
 ];
 
 const emptyMappings = (): ShopMappings => ({
@@ -272,6 +270,9 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                 value={platform}
                                 onChange={(e) => setPlatform(e.target.value as EcommercePlatform)}
                             >
+                                {editShop && !platformOptions.some((opt) => opt.value === editShop.platform) && (
+                                    <option value={editShop.platform} disabled>{editShop.platform} (import not supported)</option>
+                                )}
                                 {platformOptions.map((opt) => (
                                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                                 ))}
