@@ -321,6 +321,25 @@ describe('marketplace import orchestrator', () => {
     await cleanupOrg(s.org.orgId);
   });
 
+  it('stops before posting when tax settings change after review', async () => {
+    const s = await seedScenario();
+    const itemId = await createStockedItem(s.org.orgId, 25_000, 10);
+    const order: PreviewOrder = { orderNo: 'REVIEW-STALE', issueDate: '2026-06-01', sourceTotal: 100_000,
+      missingDate: false, lines: [{ itemId, description: 'Stocked Product', sku: 'STK', quantity: 1, unitPrice: 100_000 }] };
+    const preview = await previewMarketplaceOrders(s.org.orgId, s.connectionId, [order], { recordPayment: false });
+    const beforeJournals = await prisma.journalEntry.count({ where: { organizationId: s.org.orgId } });
+    await prisma.organization.update({ where: { id: s.org.orgId }, data: { taxEnabled: false } });
+    await expect(importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [order],
+      { recordPayment: false }, preview.reviewContext)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.salesInvoice.count({ where: { organizationId: s.org.orgId } })).toBe(0);
+    expect(await prisma.journalEntry.count({ where: { organizationId: s.org.orgId } })).toBe(beforeJournals);
+    const refreshed = await previewMarketplaceOrders(s.org.orgId, s.connectionId, [order], { recordPayment: false });
+    const result = await importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [order],
+      { recordPayment: false }, refreshed.reviewContext);
+    expect(result.created).toBe(1);
+    await cleanupOrg(s.org.orgId);
+  });
+
   it('happy path: imports an order to a PAID, GL-balanced invoice', async () => {
     const s = await seedScenario();
     const itemId = await createStockedItem(s.org.orgId, 100_000, 10);

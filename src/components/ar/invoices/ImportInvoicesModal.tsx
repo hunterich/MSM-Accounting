@@ -659,6 +659,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                 connectionId: previewRequest.connectionId,
                 orders,
                 options: previewRequest.options,
+                expectedReviewContext: freshReview.reviewContext,
             }, importMutation.mutateAsync, (confirmed, total) => setImportProgress({ confirmed, total }));
 
             setImportResult({

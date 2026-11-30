@@ -700,6 +700,7 @@ export const marketplaceImportOrderSchema = z.object({
 
 export const marketplaceImportInputSchema = z.object({
   orders: z.array(marketplaceImportOrderSchema).min(1).max(MARKETPLACE_IMPORT_BATCH_SIZE, `Import at most ${MARKETPLACE_IMPORT_BATCH_SIZE} orders per request`),
+  expectedReviewContext: z.string().max(2048).optional(),
   options: z.object({
     customerId: z.string().trim().optional(),
     recordPayment: z.boolean().default(true),

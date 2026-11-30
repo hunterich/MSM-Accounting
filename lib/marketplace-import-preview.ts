@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { marketplaceReviewContext } from './marketplace-review-context';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { calculateMarketplaceOrderTotals, marketplaceReturnReviewReason, type ImportOrder } from './marketplace-import';
 import { isMarketplaceReversalStatus, isMarketplaceShippedStatus } from '@/src/utils/marketplaceLifecycle';
@@ -43,7 +44,7 @@ export async function previewMarketplaceOrders(
   const [conn, org] = await Promise.all([
     prisma.ecommerceConnection.findFirst({
       where: { id: connectionId, organizationId: orgId },
-      select: { customerId: true, holdingAccountId: true, mappings: true },
+      select: { customerId: true, holdingAccountId: true, salesTypeId: true, mappings: true },
     }),
     prisma.organization.findUnique({
       where: { id: orgId },
@@ -80,8 +81,7 @@ export async function previewMarketplaceOrders(
 
   const result: MarketplaceImportPreview = {
     // Detect changes between review requests before combining their amounts.
-    reviewContext: JSON.stringify([conn.customerId, conn.holdingAccountId, taxInclusive,
-      org.taxEnabled, String(org.taxDefaultRate), org.taxInclusiveByDefault]),
+    reviewContext: marketplaceReviewContext(conn, org, taxInclusive),
     create: 0,
     logisticsUpdates: 0,
     alreadyImported: 0,

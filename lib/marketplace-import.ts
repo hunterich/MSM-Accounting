@@ -16,6 +16,8 @@
  * (holdingAccountId is constant), then reused for every order's receipt.
  */
 import { prisma } from './prisma';
+import { ApiError } from './errors';
+import { marketplaceReviewContext } from './marketplace-review-context';
 import { calculateInvoiceTotals } from './invoice-totals';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { nextInvoiceNumber } from './invoice-number';
@@ -100,6 +102,7 @@ export async function importMarketplaceOrders(
   connectionId: string,
   orders: ImportOrder[],
   options: ImportOptions,
+  expectedReviewContext?: string,
 ): Promise<ImportResult> {
   const result: ImportResult = { created: 0, logisticsUpdated: 0, skipped: 0, failed: [] };
 
@@ -135,6 +138,9 @@ export async function importMarketplaceOrders(
       ? (conn.mappings as Record<string, unknown>).vatInclusive
       : false,
   );
+  if (expectedReviewContext !== undefined && expectedReviewContext !== marketplaceReviewContext(conn, org, taxInclusive)) {
+    throw new ApiError('Shop or tax settings changed since the review. Review the import again before posting.', 409);
+  }
 
   // Resolve the connection's holding BankAccount to its GL asset account ONCE —
   // holdingAccountId is constant for the whole batch. `EcommerceConnection.holdingAccountId`
