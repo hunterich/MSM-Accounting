@@ -268,6 +268,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                             <select
                                 className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                                 value={platform}
+                                disabled={!!editShop}
                                 onChange={(e) => setPlatform(e.target.value as EcommercePlatform)}
                             >
                                 {editShop && !platformOptions.some((opt) => opt.value === editShop.platform) && (
