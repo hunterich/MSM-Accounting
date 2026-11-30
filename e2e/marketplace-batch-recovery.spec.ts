@@ -50,7 +50,7 @@ test('rechecks after a batch response is lost before allowing another import', a
 
   await page.goto('/ar/invoices');
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.locator('.fixed.inset-0').filter({ has: page.getByRole('heading', { name: /Import .* Invoices/ }) });
   await choose(page, 'Select shop...', 'Batch test shop');
   await dialog.locator('input[type=file]').setInputFiles({ name: 'orders.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
   await expect(dialog.getByText('Total Rows')).toBeVisible();
