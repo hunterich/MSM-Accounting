@@ -27,7 +27,7 @@ jobs:
         run: npm ci
 
       - name: Test audit report formatting and severity handling
-        run: node --test scripts/lib/npm-audit-summary.test.mjs
+        run: node --test scripts/lib/npm-audit-summary.check.mjs
 
       - name: Check dependency security advisories
         run: |
