@@ -7,12 +7,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed — sales returns and discounts reduce revenue instead of appearing as expenses (#220)
+- New companies post sales returns and credit notes to `4-1100 Sales Returns`, and customer payment discounts to `4-1200 Sales Discount`. Both are contra-revenue accounts (revenue type, credit normal side), so the P&L revenue section shows net sales: sales revenue less returns and discounts. The standard chart no longer creates `5-2000 Sales Returns` or `5-3000 Sales Discount Expense`.
+- The return and discount roles never guess any more. They used to fall back to the first expense account (in the test chart, Cost of Goods Sold) and matched loose keywords such as "allowance", "beban administrasi" and "discount", which also match purchase-return, admin-expense and purchase-discount accounts. With no matching account, posting now stops with a clear error.
+- Existing companies keep their current accounts: an expense-type returns or discount account still resolves, and any account set in Settings is used as before. When both a revenue-type and an expense-type match exist, the revenue one is preferred. Posted journals are not changed.
+- The sales return, credit note and customer payment forms now offer revenue-type accounts for the return and discount fields (they were limited to expense accounts).
+- `npm run db:backfill-accounts` now lists, in its dry run, every role whose account would change once the missing standard accounts are added (for example `arReturn: 5-2000 Sales Returns -> 4-1100 Sales Returns`), so the switch can be reviewed or pinned in Settings before `--apply`.
+- Purchase-return clearing (the second half of #220) is not part of this change.
+
 ### Added — review gate for AI-written changes (SEC-08)
 - Every pull request now gets a plain-language review comment for the owner: verdict, what changes in business terms, risks, whether the finance reviewer must sign off, and steps before merging, with technical notes collapsed (`.github/workflows/claude-review.yml`, using `anthropics/claude-code-action@v1`). It is advisory, never a required check, and skips with a notice until a repository admin adds the `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` secret. It runs only for authors with write access, refuses bots and skips forks; it can read and comment, not push, approve or merge.
 - New pull request template: plain-language summary, "does this touch money" (finance sign-off when yes), steps after merging, and how it was tested.
 - New `docs/REVIEW-PROCESS.md`: how to turn on the `main` branch ruleset (required unit, integration and browser checks; branches up to date before merging, so two pull requests cannot reach `main` untested together as #278 and #279 did; no bypass, no force pushes), how to add the review secret, and the owner's merge checklist.
 - No application code change. Branch protection itself is a GitHub setting and still has to be turned on by a repository admin.
-
 
 ### Security — weak session secrets are refused in production (SEC-02)
 - In production the backend refuses to start, and refuses sign-in and session checks, when `JWT_SECRET` is an example value from the env templates, contains a placeholder marker, is shorter than 32 characters or is too repetitive. Before, any non-empty value was accepted, and whoever knew it could sign a session for any user. Development and tests still accept any non-empty value.
