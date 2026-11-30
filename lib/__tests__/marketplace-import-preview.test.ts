@@ -41,8 +41,8 @@ describe('marketplace import review', () => {
     vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValue({
       platform: 'TOKOPEDIA', customerId: 'customer-1', holdingAccountId: 'wallet-1', mappings: null,
     } as never);
-    await expect(previewMarketplaceOrders('org-1', 'connection-1', [order('new')], { recordPayment: true })).rejects.toThrow('not supported');
-    await expect(importMarketplaceOrders('org-1', 'user-1', 'connection-1', [order('new')], { recordPayment: true })).rejects.toThrow('not supported');
+    await expect(previewMarketplaceOrders('org-1', 'connection-1', [order('new')], { recordPayment: true })).rejects.toMatchObject({ status: 400, message: expect.stringContaining('not supported') });
+    await expect(importMarketplaceOrders('org-1', 'user-1', 'connection-1', [order('new')], { recordPayment: true })).rejects.toMatchObject({ status: 400, message: expect.stringContaining('not supported') });
     expect(prisma.salesInvoice.findMany).not.toHaveBeenCalled();
   });
   it('blocks reversals, including previously imported orders, and unshipped statuses', async () => {
