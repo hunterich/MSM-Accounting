@@ -50,6 +50,7 @@ vi.mock('@/lib/api-utils', async (importOriginal) => {
 });
 
 import { prisma } from '@/lib/prisma';
+import { logAudit } from '@/lib/api-utils';
 import { POST as createEmployee } from '../employees/route';
 import { PUT as updateEmployee } from '../employees/[id]/route';
 
@@ -177,6 +178,9 @@ describe('employees route validation', () => {
       makeReq('org-a', 'PUT', {
         departmentId: 'dep-existing',
         positionId: 'pos-existing',
+        ktp: '1234567890123456',
+        address: 'Private employee address',
+        basicSalary: 5000000,
         allowances: [{ name: 'Meal', amount: 100000 }],
         deductions: [{ name: 'Tax', amount: 25000 }],
       }),
@@ -184,6 +188,15 @@ describe('employees route validation', () => {
     );
 
     expect(res.status).toBe(200);
+    expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({
+      entityType: 'Employee', entityId: 'emp-1', action: 'UPDATE',
+      payload: { changedFields: expect.arrayContaining(['departmentId', 'positionId', 'ktp', 'address', 'basicSalary', 'allowances', 'deductions']) },
+    }));
+    const audit = JSON.stringify(vi.mocked(logAudit).mock.calls);
+    expect(audit).not.toContain('1234567890123456');
+    expect(audit).not.toContain('Private employee address');
+    expect(audit).not.toContain('5000000');
+    expect(audit).not.toContain('100000');
     expect(prisma.employeeCompensationItem.deleteMany).toHaveBeenCalledWith({
       where: { employeeId: 'emp-1', type: { in: ['ALLOWANCE', 'DEDUCTION'] } },
     });
