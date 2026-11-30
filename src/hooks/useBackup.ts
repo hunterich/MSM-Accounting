@@ -15,6 +15,11 @@ export type BackupSettings = {
   pgToolsPathOverride: string | null;
   pgToolsOk: boolean;
   pgToolsMessage: string;
+  freshness: { lastSuccess: string | null; stale: boolean };
+  protectedBackups: boolean;
+  protectionConfigured: boolean;
+  monitoringConfigured: boolean;
+  timeZone: string | null;
   folderChecks?: { label: string; path: string; enabled: boolean; writable: boolean; message: string }[];
 };
 export type BackupRecord = {
@@ -37,6 +42,7 @@ export function useBackupSettings() {
   return useQuery({
     queryKey: BACKUP_KEYS.settings,
     queryFn: () => api.get<BackupSettings>('/api/v1/backup/settings'),
+    refetchInterval: 60_000,
   });
 }
 
@@ -58,8 +64,8 @@ export function useBackupHistory(page = 1) {
 export function useRunBackup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post('/api/v1/backup/run', {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['backup', 'history'] }),
+    mutationFn: () => api.post<{ status: 'SUCCESS' | 'PARTIAL' | 'FAILED' }>('/api/v1/backup/run', {}),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['backup'] }),
   });
 }
 
@@ -67,7 +73,7 @@ export function useRestoreBackup() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/api/v1/backup/${id}/restore`, { confirm: 'RESTORE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['backup', 'history'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['backup'] }),
   });
 }
 

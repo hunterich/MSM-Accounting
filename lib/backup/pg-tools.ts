@@ -58,7 +58,7 @@ export function toLibpqUrl(databaseUrl: string): string {
   return q === -1 ? databaseUrl : databaseUrl.slice(0, q);
 }
 
-function pgEnvFromUrl(databaseUrl: string): NodeJS.ProcessEnv {
+export function pgEnvFromUrl(databaseUrl: string): NodeJS.ProcessEnv {
   const u = new URL(toLibpqUrl(databaseUrl));
   const env: NodeJS.ProcessEnv = { ...process.env };
   if (u.hostname) env.PGHOST = u.hostname;

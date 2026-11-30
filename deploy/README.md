@@ -178,3 +178,11 @@ for off-site copies. The Postgres data itself lives in the `pgdata` Docker volum
   same-site.
 - **Debian-based images** (`node:20-slim`) avoid Prisma/sharp/tesseract native
   build issues you'd hit on Alpine.
+
+### Production backup protection
+
+Production Compose requires encrypted backups and an offsite object copy. Set
+up the public recovery certificate, AWS destination and independent alerting
+before upgrading both the Compose file and the images. For setup, legacy
+plaintext handling and the monthly restore checklist, see
+[Protected backup operations](../docs/BACKUP-OPERATIONS.md).

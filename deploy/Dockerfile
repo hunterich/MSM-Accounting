@@ -9,7 +9,7 @@
 # all ship native binaries that fight musl/Alpine.
 
 ########################  Build stage (shared)  ########################
-FROM node:20-slim AS build
+FROM node:20-bookworm-slim AS build
 WORKDIR /app
 
 RUN apt-get update \
@@ -37,12 +37,20 @@ RUN npm run build \
  && npm run backend:build
 
 ########################  Backend runtime (Next.js API)  ########################
-FROM node:20-slim AS backend
+FROM node:20-bookworm-slim AS backend
 WORKDIR /app
 
+# Use the PostgreSQL project's signed repository for tools matching postgres:16.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssl ca-certificates \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends openssl ca-certificates curl \
+ && curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+      --output /usr/share/keyrings/postgresql-pgdg.asc \
+ && printf '%s\n' 'deb [signed-by=/usr/share/keyrings/postgresql-pgdg.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main' \
+      > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-client-16 awscli \
+ && rm -rf /var/lib/apt/lists/* \
+ && pg_dump --version && pg_restore --version && openssl version && aws --version
 
 ENV NODE_ENV=production
 

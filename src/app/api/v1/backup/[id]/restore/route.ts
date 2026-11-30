@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { ok, err } from '@/lib/api-utils';
 import { withPlatformAdmin } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
+import { protectedBackupsRequired, protectionConfig } from '@/lib/backup/protection';
 import { restoreBackup } from '@/lib/backup/backup-service';
 import { restoreBackupInputSchema } from '@/types/api';
 

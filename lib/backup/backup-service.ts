@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { prisma } from '@/lib/prisma';
@@ -5,6 +6,9 @@ import type { BackupSettingsShape, DestinationResult } from './types';
 import { resolvePgToolPath, assertPgToolAvailable, runPgDump, runPgRestore, scrubSecrets } from './pg-tools';
 import { copyToFolder, pruneFolder } from './destinations';
 import { aggregateDestinationStatus } from './retention';
+
+import { createEncryptedDump, ENCRYPTED_SUFFIX, protectedBackupsRequired, protectionConfig, uploadEncryptedDump } from './protection';
+import { isBackupStale, signalBackupOutcome } from './monitoring';
 
 const SINGLETON_ID = 'singleton';
 
@@ -28,7 +32,7 @@ export async function getSettings(): Promise<BackupSettingsShape & { canonicalDi
     folderDestinations: (row.folderDestinations as BackupSettingsShape['folderDestinations']) ?? [],
     downloadEnabled: row.downloadEnabled,
     pgToolsPathOverride: row.pgToolsPathOverride,
-    canonicalDirResolved: row.canonicalDir || defaultCanonicalDir(),
+    canonicalDirResolved: protectedBackupsRequired() ? defaultCanonicalDir() : row.canonicalDir || defaultCanonicalDir(),
   };
 }
 
@@ -61,7 +65,12 @@ export async function createBackup(opts: {
     const canonicalDir = settings.canonicalDirResolved;
     await fs.mkdir(canonicalDir, { recursive: true });
 
-    const fileName = `msm_accounting_${stamp(new Date())}.dump`;
+    const requiresProtection = protectedBackupsRequired();
+    const config = protectionConfig();
+    if (requiresProtection && !config) {
+      throw new Error('Protected backup is not configured. Set the public certificate, SHA-256 fingerprint, and offsite S3 destination.');
+    }
+    const fileName = `msm_accounting_${stamp(new Date())}_${randomUUID()}${config ? ENCRYPTED_SUFFIX : '.dump'}`;
     const canonicalFile = path.join(canonicalDir, fileName);
 
     const databaseUrl = process.env.DATABASE_URL;
@@ -70,15 +79,29 @@ export async function createBackup(opts: {
     const dumpTool = resolvePgToolPath('pg_dump', { override: settings.pgToolsPathOverride });
     await assertPgToolAvailable(dumpTool);
 
-    await runPgDump({ toolPath: dumpTool, databaseUrl, outFile: canonicalFile });
+    if (config) {
+      await createEncryptedDump(config, { toolPath: dumpTool, databaseUrl, outFile: canonicalFile });
+    } else {
+      await runPgDump({ toolPath: dumpTool, databaseUrl, outFile: canonicalFile });
+    }
 
     const results: DestinationResult[] = [];
+    const sizeBytes = (await fs.stat(canonicalFile)).size;
+    if (config) {
+      const offsite = { label: 'Encrypted offsite storage', path: 'offsite-object-storage' };
+      try {
+        await uploadEncryptedDump(config, canonicalFile, sizeBytes);
+        results.push({ ...offsite, status: 'OK' });
+      } catch (e) {
+        results.push({ ...offsite, status: 'FAILED', error: (e as Error).message });
+      }
+    }
     for (const dest of settings.folderDestinations.filter((d) => d.enabled)) {
       results.push(await copyToFolder(canonicalFile, dest));
     }
 
-    const status = aggregateDestinationStatus(results);
-    const sizeBytes = (await fs.stat(canonicalFile)).size;
+    // A good optional folder copy cannot compensate for a failed required offsite copy.
+    const status = config && results[0]?.status !== 'OK' ? 'FAILED' : aggregateDestinationStatus(results);
 
     const record = await prisma.backupRecord.create({
       data: {
@@ -94,16 +117,23 @@ export async function createBackup(opts: {
     });
 
     const policy = { dailyCount: settings.retentionDailyCount, monthlyCount: settings.retentionMonthlyCount };
-    await pruneFolder(canonicalDir, policy);
-    for (const dest of settings.folderDestinations.filter((d) => d.enabled)) {
-      await pruneFolder(dest.path, policy).catch(() => {});
+    if (status !== 'SUCCESS') {
+      await signalBackupOutcome(false, opts.type);
+    } else {
+      if (opts.type === 'AUTO' && config) await signalBackupOutcome(true);
+      // Never prune the last recoverable local copies during an offsite outage.
+      // Encrypted-era retention does not silently delete old plaintext archives.
+      await Promise.all([
+        pruneFolder(canonicalDir, policy, !!config),
+        ...settings.folderDestinations.filter((d) => d.enabled).map((d) => pruneFolder(d.path, policy, !!config)),
+        pruneOldRecords(),
+      ]).catch(() => console.error('[backup] backup completed but retention cleanup failed'));
     }
-    await pruneOldRecords();
 
     return { recordId: record.id, fileName, status };
   } catch (e) {
     const message = scrubSecrets(e instanceof Error ? e.message : String(e));
-    await prisma.backupRecord.create({
+    await Promise.all([signalBackupOutcome(false, opts.type), prisma.backupRecord.create({
       data: {
         type: opts.type,
         fileName: '(failed)',
@@ -114,7 +144,7 @@ export async function createBackup(opts: {
         triggeredByUserId: opts.triggeredByUserId ?? null,
         error: message,
       },
-    });
+    }).catch(() => console.error('[backup] could not record failed backup'))]);
     throw new Error(message);
   } finally {
     backupInProgress = false;
@@ -130,6 +160,20 @@ async function pruneOldRecords(): Promise<void> {
   if (old.length) {
     await prisma.backupRecord.deleteMany({ where: { id: { in: old.map((r) => r.id) } } });
   }
+}
+
+export async function backupFreshness() {
+  const latest = await prisma.backupRecord.findFirst({
+    where: {
+      status: 'SUCCESS',
+      type: { in: ['AUTO', 'MANUAL'] },
+      ...(protectedBackupsRequired() || protectionConfig() ? { fileName: { endsWith: ENCRYPTED_SUFFIX } } : {}),
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  const lastSuccess = latest?.createdAt ?? null;
+  return { lastSuccess, stale: isBackupStale(lastSuccess) };
 }
 
 export async function listBackups(page = 1, limit = 20) {
@@ -149,6 +193,9 @@ export async function restoreBackup(opts: {
   triggeredByUserId?: string | null;
 }): Promise<{ safetyBackupId: string; restoredFile: string }> {
   const record = await prisma.backupRecord.findUnique({ where: { id: opts.recordId } });
+  if (protectedBackupsRequired() || protectionConfig() || record?.fileName.endsWith(ENCRYPTED_SUFFIX)) {
+    throw new Error('Protected backups must be restored offline using the recovery runbook.');
+  }
   if (!record || record.fileName === '(failed)') throw new Error('Backup not found');
 
   const settings = await getSettings();
@@ -157,6 +204,8 @@ export async function restoreBackup(opts: {
 
   // 1) Safety backup BEFORE we touch the live DB.
   const safety = await createBackup({ type: 'PRE_RESTORE_SAFETY', triggeredByUserId: opts.triggeredByUserId });
+
+  if (safety.status === 'FAILED') throw new Error('Safety backup did not complete. Restore stopped.');
 
   // 2) Restore.
   const databaseUrl = process.env.DATABASE_URL;

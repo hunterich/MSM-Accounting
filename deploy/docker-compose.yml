@@ -48,14 +48,28 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
       BACKUP_DIR: /data/backups
+      BACKUP_REQUIRE_PROTECTION: "true"
+      BACKUP_TIME_ZONE: ${BACKUP_TIME_ZONE:-Asia/Jakarta}
+      BACKUP_PUBLIC_CERT_FILE: /run/backup-keys/recipient.pem
+      BACKUP_CERT_SHA256: ${BACKUP_CERT_SHA256:-}
+      BACKUP_OFFSITE_S3_URI: ${BACKUP_OFFSITE_S3_URI:-}
+      AWS_REGION: ${BACKUP_AWS_REGION:-}
+      AWS_DEFAULT_REGION: ${BACKUP_AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${BACKUP_AWS_SESSION_TOKEN:-}
+      AWS_EC2_METADATA_DISABLED: "true"
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      BACKUP_DISK_HEARTBEAT_URL: ${BACKUP_DISK_HEARTBEAT_URL:-}
+      BACKUP_ALERT_EMAIL: ${BACKUP_ALERT_EMAIL:-}
       BACKGROUND_JOBS_ENABLED: ${BACKGROUND_JOBS_ENABLED:-true}
       BUSINESS_AUTOMATION_ENABLED: ${BUSINESS_AUTOMATION_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-noreply@msm-accounting.app}
     volumes:
-      # In-app Backup & Restore writes here → mapped to a real host folder so
-      # dumps survive and can be synced to OneDrive/Drive.
+      # Holds encrypted local copies; offsite upload is configured separately.
       - ${BACKUP_DIR_HOST:-./backups}:/data/backups
+      - ${BACKUP_PUBLIC_KEY_DIR_HOST:-./backup-public-key}:/run/backup-keys:ro
 
   web:
     build:

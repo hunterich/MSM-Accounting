@@ -4,8 +4,10 @@ import path from 'node:path';
 import { ok, err } from '@/lib/api-utils';
 import { withPlatformAdmin } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
-import { getSettings, updateSettings } from '@/lib/backup/backup-service';
+import { backupFreshness, getSettings, updateSettings } from '@/lib/backup/backup-service';
 import { resolvePgToolPath, assertPgToolAvailable } from '@/lib/backup/pg-tools';
+import { backupMonitoringConfigured } from '@/lib/backup/monitoring';
+import { protectedBackupsRequired, protectionConfig } from '@/lib/backup/protection';
 import { updateBackupSettingsInputSchema } from '@/types/api';
 
 export const runtime = 'nodejs';
@@ -34,7 +36,14 @@ async function settingsResponsePayload() {
       return { label: d.label, path: d.path, enabled: d.enabled, writable, message };
     }),
   );
-  return { ...settings, pgToolsOk, pgToolsMessage, folderChecks };
+  return {
+    ...settings, pgToolsOk, pgToolsMessage, folderChecks,
+    freshness: await backupFreshness(),
+    protectedBackups: protectedBackupsRequired() || !!protectionConfig(),
+    protectionConfigured: !!protectionConfig(),
+    monitoringConfigured: backupMonitoringConfigured(),
+    timeZone: process.env.BACKUP_TIME_ZONE || null,
+  };
 }
 
 export function OPTIONS() {
