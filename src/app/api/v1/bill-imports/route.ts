@@ -11,7 +11,7 @@ import {
   validateImageUpload,
 } from '@/lib/faktur-ocr';
 import { withPermission } from '@/lib/authz';
-import { MAX_BILL_IMPORT_BYTES, declaredBodyTooLarge, fileTooLarge } from '@/lib/upload-limits';
+import { MAX_BILL_IMPORT_BYTES, declaredBodyTooLarge, fileTooLarge, readLimitedMultipart, UploadBodyTooLarge } from '@/lib/upload-limits';
 
 export const runtime = 'nodejs';
 
@@ -35,7 +35,11 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
   const declaredTooLarge = declaredBodyTooLarge(request.headers, MAX_BILL_IMPORT_BYTES);
   if (declaredTooLarge) return err(declaredTooLarge, 413);
 
-  const formData = await request.formData();
+  let formData: FormData;
+  try { formData = await readLimitedMultipart(request, MAX_BILL_IMPORT_BYTES); }
+  catch (error) {
+    return error instanceof UploadBodyTooLarge ? err(error.message, 413) : err('Invalid multipart form data', 400);
+  }
   const file = formData.get('file');
 
   if (!(file instanceof File)) {

@@ -37,6 +37,16 @@
 	# API -> Next.js backend. Path is preserved: /api/v1/... reaches the backend
 	# unchanged, so the session cookie stays same-origin (SameSite=Lax works).
 	handle /api/* {
+		# File limits plus 64 KiB for multipart framing; keep in sync with
+		# lib/upload-limits.ts. Limit only the two import endpoints.
+		@bankStatementUpload path /api/v1/bank-statements /api/v1/bank-statements/
+		request_body @bankStatementUpload {
+			max_size 5308416
+		}
+		@billImportUpload path /api/v1/bill-imports /api/v1/bill-imports/
+		request_body @billImportUpload {
+			max_size 10551296
+		}
 		reverse_proxy backend:3000
 	}
 
