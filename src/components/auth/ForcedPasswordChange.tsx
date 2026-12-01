@@ -37,7 +37,7 @@ export default function ForcedPasswordChange(): React.ReactElement {
         <Input label="Confirm new password" type="password" value={confirm}
           onChange={(e) => setConfirm(e.target.value)} required />
         <p className="text-xs text-neutral-500 -mt-2 mb-3">
-          At least 8 characters, including a letter and a number.
+          At least 8 characters, including a letter and a number. Avoid common passwords.
         </p>
         {error && <p className="text-sm text-danger-600 mb-3">{error}</p>}
         <div className="flex justify-between gap-2">

@@ -66,6 +66,22 @@ async function tokenFor(user: { id: string; email: string; passwordHash: string 
 }
 
 describe('password reset security with PostgreSQL', () => {
+  it('rejects common passwords for both self-service changes and admin resets', async () => {
+    const user = await makeUser(orgA.orgId, roleA);
+    const headers = { 'content-type': 'application/json', 'x-org-id': orgA.orgId };
+    const self = new NextRequest('http://localhost/api/v1/users/me/password', {
+      method: 'POST', headers: { ...headers, 'x-user-id': user.id, 'x-role-type': 'VIEWER' },
+      body: JSON.stringify({ currentPassword: 'original123', newPassword: 'Password123' }),
+    });
+    const admin = new NextRequest(`http://localhost/api/v1/users/${user.id}/reset-password`, {
+      method: 'POST', headers: { ...headers, 'x-user-id': adminId, 'x-role-type': 'ADMIN' },
+      body: JSON.stringify({ newPassword: 'password123' }),
+    });
+    expect((await change(self)).status).toBe(400);
+    expect((await reset(admin, context(user.id))).status).toBe(400);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).passwordHash).toBe(user.passwordHash);
+  });
+
   it('rejects a settings editor and active or inactive cross-company memberships', async () => {
     const user = await makeUser(orgA.orgId, roleA);
     expect((await reset(resetRequest(user.id, editorId, 'CUSTOM'), context(user.id))).status).toBe(403);
