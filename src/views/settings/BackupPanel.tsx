@@ -6,7 +6,7 @@ import Input from '../../components/UI/Input';
 import Modal from '../../components/UI/Modal';
 import StatusTag from '../../components/UI/StatusTag';
 import {
-  useBackupSettings, useUpdateBackupSettings, useBackupHistory,
+  useBackupSettings, useUpdateBackupSettings, useBackupHistory, useBackupStatus,
   useRunBackup, useRestoreBackup, downloadBackupFile,
   type FolderDestination, type BackupRecord,
 } from '../../hooks/useBackup';
@@ -23,6 +23,7 @@ export default function BackupPanel() {
   const runBackup = useRunBackup();
   const restore = useRestoreBackup();
   const { data: history } = useBackupHistory(1);
+  const backupStatus = useBackupStatus();
 
   const [restoreTarget, setRestoreTarget] = useState<BackupRecord | null>(null);
   const [confirmText, setConfirmText] = useState('');
@@ -42,6 +43,21 @@ export default function BackupPanel() {
 
   return (
     <div className="space-y-4">
+      <Card title="Backup status">
+        {backupStatus.isError ? <p role="alert">Could not check backup status. Check the backup history and server connection.</p>
+          : !backupStatus.data ? <p>Checking backup status…</p>
+          : <>
+            {!backupStatus.data.lastSuccess
+              ? <p role="alert">No successful backup is recorded. Run a backup and check its result.</p>
+              : Date.now() - new Date(backupStatus.data.lastSuccess).getTime() > 24 * 60 * 60 * 1000
+                ? <p role="alert">The last successful backup was more than 24 hours ago: {new Date(backupStatus.data.lastSuccess).toLocaleString()}.</p>
+                : <p>Last successful backup: {new Date(backupStatus.data.lastSuccess).toLocaleString()}.</p>}
+            {backupStatus.data.latest && backupStatus.data.latest.status !== 'SUCCESS' && (
+              <p role="alert">The latest backup reported {backupStatus.data.latest.status === 'PARTIAL' ? 'some destination failures' : 'a failure'}. Check backup history.</p>
+            )}
+            <p className="text-xs opacity-70 mt-2">This status is based on backup records; it does not verify that a backup can be restored or that an off-site copy exists.</p>
+          </>}
+      </Card>
       {!settings.pgToolsOk && (
         <Card title="⚠️ Backup tools not found">
           <p className="text-sm">{settings.pgToolsMessage}</p>

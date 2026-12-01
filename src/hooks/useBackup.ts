@@ -31,7 +31,16 @@ export type BackupRecord = {
 export const BACKUP_KEYS = {
   settings: ['backup', 'settings'] as const,
   history: (page: number) => ['backup', 'history', page] as const,
+  status: ['backup', 'status'] as const,
 };
+
+export function useBackupStatus() {
+  return useQuery({
+    queryKey: BACKUP_KEYS.status,
+    queryFn: () => api.get<{ lastSuccess: string | null; latest: { createdAt: string; status: 'SUCCESS' | 'PARTIAL' | 'FAILED' } | null }>('/api/v1/backup/status'),
+    refetchInterval: 5 * 60 * 1000,
+  });
+}
 
 export function useBackupSettings() {
   return useQuery({
@@ -59,7 +68,7 @@ export function useRunBackup() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post('/api/v1/backup/run', {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['backup', 'history'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['backup'] }),
   });
 }
 
@@ -67,7 +76,7 @@ export function useRestoreBackup() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/api/v1/backup/${id}/restore`, { confirm: 'RESTORE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['backup', 'history'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['backup'] }),
   });
 }
 
