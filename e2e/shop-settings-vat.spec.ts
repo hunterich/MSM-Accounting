@@ -26,7 +26,7 @@ test('saving shop VAT preserves mappings and changes future import review only',
   await page.goto('/integrations');
   const row = page.getByRole('row').filter({ hasText: 'Shop VAT test' });
   await expect(row).toBeVisible();
-  await row.locator('button').first().click();
+  await row.getByRole('button', { name: 'Shop settings' }).click();
   await page.getByRole('button', { name: 'Edit VAT and accounting mappings' }).click();
   const vat = page.getByLabel('Sale prices already include VAT.');
   await expect(vat).not.toBeChecked();
@@ -46,7 +46,7 @@ test('saving shop VAT preserves mappings and changes future import review only',
   expect(await db.journalEntry.count({ where: { organizationId: orgId } })).toBe(beforeJournals);
 
   await page.reload();
-  await page.getByRole('row').filter({ hasText: 'Shop VAT test' }).locator('button').first().click();
+  await page.getByRole('row').filter({ hasText: 'Shop VAT test' }).getByRole('button', { name: 'Shop settings' }).click();
   await page.getByRole('button', { name: 'Edit VAT and accounting mappings' }).click();
   await expect(page.getByLabel('Sale prices already include VAT.')).toBeChecked();
 });
