@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, ApiError } from '@/lib/api-utils';
+import { ok, err, logAudit, ApiError, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import {
   postPayrollRunToLedger,
@@ -102,9 +102,7 @@ export const POST = withPermission(
       return ok(result);
     } catch (error) {
       if (error instanceof ApiError) return err(error.message, error.status);
-      const message =
-        error instanceof Error ? error.message : 'Failed to post payroll';
-      return err(message, 500);
+      return unexpectedErrorResponse(error);
     }
   },
 );

@@ -1,8 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  // Limit request body size to 10 MB (default is unlimited).
-  // Bill-import PDF uploads are the largest payloads; 10 MB is generous.
+  // Server Actions only. Route handlers (all of /api/v1) are not covered by
+  // this setting; upload routes enforce their own limits (lib/upload-limits.ts).
   experimental: {
     serverActions: { bodySizeLimit: '10mb' },
   },

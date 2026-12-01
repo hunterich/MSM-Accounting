@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, ok, err, logAudit, softDelete, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, ok, err, logAudit, softDelete, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { updateItemInputSchema } from '@/types/api';
@@ -108,8 +108,7 @@ export const PUT = withPermission({ module: 'INV_ITEMS', action: 'edit' }, async
     return ok(item);
   } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
-    const message = error instanceof Error ? error.message : 'Failed to update item';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
 });
 

@@ -3,7 +3,7 @@ import { lockPayroll } from '@/lib/payroll-posting';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, ok, err, logAudit, softDelete, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, ok, err, logAudit, softDelete, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { updateEmployeeInputSchema } from '@/types/api';
 
@@ -258,12 +258,16 @@ export const PUT = withPermission(
       });
 
       if (!employee) return err('Not found', 404);
-      logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Employee', entityId: id, action: 'UPDATE', payload: body });
+      // Employee forms contain identity, contact and compensation data. Keep
+      // the audit trail useful without copying those values into audit logs.
+      const submittedFields = Object.entries(parsed.data)
+        .filter(([, value]) => value !== undefined)
+        .map(([field]) => field);
+      logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Employee', entityId: id, action: 'UPDATE', payload: { submittedFields } });
       return ok(serializeEmployee(employee));
     } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
-    const message = error instanceof Error ? error.message : 'Failed to update employee';
-    return err(message, 500);
+    return unexpectedErrorResponse(error);
   }
   },
 );

@@ -9,7 +9,7 @@ import {
   STANDARD_ROOT_ACCOUNTS,
   buildFiscalYearPeriods,
 } from '../lib/organization/bootstrap';
-import { DEMO_ACCOUNTS, resolveSeedPassword } from '../lib/demo-credentials';
+import { DEMO_ACCOUNTS, isDemoPassword, resolveSeedPassword } from '../lib/demo-credentials';
 import { hashPassword, passwordSchema } from '../lib/password';
 import { generateTemporaryPassword } from '../lib/temporary-password';
 
@@ -46,7 +46,76 @@ const adminTemplate = ROLE_TEMPLATES.find((t) => t.name === 'Administrator')!;
 const posTemplate = ROLE_TEMPLATES.find((t) => t.name === 'POS Operator')!;
 const cashierTemplate = ROLE_TEMPLATES.find((t) => t.name === 'Cashier')!;
 
+/**
+ * Production (`NODE_ENV=production`, which the backend Docker image always sets)
+ * gets no demo company, demo master data or demo logins unless the operator asks
+ * for them with `SEED_DEMO_DATA=true` (throwaway benchmark/demo installs only).
+ * It applies the raw indexes and creates the first administrator from
+ * `SEED_ADMIN_EMAIL`; that person creates the real company in the app, which
+ * writes the standard chart of accounts and roles (SEC-05). Development and the
+ * browser-test database always get the demo seed.
+ */
 async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_DEMO_DATA !== 'true') {
+    await seedProductionEssentials();
+    return;
+  }
+  await seedDemo();
+}
+
+async function seedProductionEssentials() {
+  await applyRawIndexes();
+
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  if (!email) {
+    if (await prisma.user.count() === 0) {
+      throw new Error(
+        'No users exist yet. Run the seed again with SEED_ADMIN_EMAIL=<your email> ' +
+        '(optionally SEED_ADMIN_NAME and SEED_ADMIN_PASSWORD) to create the first administrator.',
+      );
+    }
+    console.log('Seed complete: indexes applied; existing users left unchanged; no demo data on a production server.');
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error(`SEED_ADMIN_EMAIL is not a valid email address: ${email}`);
+  }
+
+  // Never modify an existing user: a re-run must not reset a password,
+  // reactivate an account or change its companies (#236).
+  const existing = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (existing) {
+    console.log(`Seed complete: ${email} already exists and was left unchanged; no demo data on a production server.`);
+    return;
+  }
+
+  const chosen = process.env.SEED_ADMIN_PASSWORD;
+  if (chosen) {
+    if (isDemoPassword(chosen)) throw new Error('SEED_ADMIN_PASSWORD is a published demo password; choose another one.');
+    passwordSchema.parse(chosen);
+  }
+  const password = chosen || generateTemporaryPassword();
+  await prisma.user.create({
+    data: {
+      email,
+      fullName: process.env.SEED_ADMIN_NAME?.trim() || 'Administrator',
+      passwordHash: await hashPassword(password),
+      status: 'ACTIVE',
+      mustChangePassword: true,
+    },
+  });
+  console.log('Seed complete: first administrator created; no demo data on a production server.');
+  if (!chosen) {
+    // Shown once, never stored in plain text.
+    console.log(`\nOne-time password for ${email} (change it at first sign-in):\n  ${password}\nCopy it now; it is not shown again.\n`);
+  }
+  console.log('Sign in, choose a new password when asked, then create your company.');
+}
+
+async function seedDemo() {
   const org = await prisma.organization.upsert({
     where: { id: 'org-demo' },
     update: {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx, validateForeignKey } from '@/lib/api-utils';
+import { logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { updateDebitNoteInputSchema } from '@/types/api';
 import { postDebitNoteOnApply } from '@/lib/debit-note-posting';
@@ -37,8 +37,7 @@ export const GET = withPermission({ module: 'AP_DEBITS', action: 'view' }, async
     if (!dn) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(dn));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -166,6 +165,7 @@ export const PUT = withPermission({ module: 'AP_DEBITS', action: 'edit' }, async
     logAudit({ orgId, actorId: userId, entityType: 'DebitNote', entityId: id, action: 'UPDATE', payload: d });
     return withCors(NextResponse.json(dn));
   } catch (error) {
+    if ((error as { status?: number }).status === undefined) return unexpectedErrorResponse(error);
     const status = (error as { status?: number }).status ?? 500;
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status }));
@@ -189,6 +189,7 @@ export const DELETE = withPermission({ module: 'AP_DEBITS', action: 'delete' }, 
     });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
+    if ((error as { status?: number }).status === undefined) return unexpectedErrorResponse(error);
     const message = error instanceof Error ? error.message : 'Failed';
     return withCors(NextResponse.json({ error: message }, { status: (error as { status?: number }).status ?? 500 }));
   }

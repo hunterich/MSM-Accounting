@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyToken, signToken, credentialStamp, COOKIE_NAME } from '@/lib/auth';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
+import { isSessionRevoked } from '@/lib/session-revocation';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +14,7 @@ export async function POST(req: NextRequest) {
   try {
     const token = req.cookies.get(COOKIE_NAME)?.value;
     const payload = token ? await verifyToken(token) : null;
-    if (!payload) {
+    if (!payload || await isSessionRevoked(payload)) {
       return withCors(NextResponse.json({ error: 'Unauthenticated' }, { status: 401 }));
     }
 

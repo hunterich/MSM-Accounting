@@ -35,7 +35,7 @@ Required env values:
 ```bash
 npm run prisma:generate
 npx prisma migrate deploy   # apply migrations (creates all tables)
-npm run db:seed             # demo admin + defaults + raw indexes
+npm run db:seed             # demo company + logins (dev) + raw indexes
 ```
 
 > Already have a database from before migrations were adopted (created with
@@ -70,11 +70,14 @@ Seed login (development only):
 - `admin@demo.com` / `admin123`, `cashier@demo.com` / `cashier123`
 - The seed creates these accounts only if they do not exist; re-running it never
   changes an existing user's password, status or role.
-- With `NODE_ENV=production` the seed prints a random one-time password for each
-  new account instead (or uses `SEED_ADMIN_PASSWORD` / `SEED_CASHIER_PASSWORD`),
-  and the user must change it at first sign-in. Signing in with a published demo
-  password in production forces a change. `ALLOW_DEMO_PASSWORDS=true` turns this
-  off for throwaway benchmark or demo installs only.
+- With `NODE_ENV=production` (the backend Docker image) the seed creates no demo
+  company, demo data or demo logins: it applies the raw indexes and creates the
+  first administrator from `SEED_ADMIN_EMAIL` with a one-time password (or
+  `SEED_ADMIN_PASSWORD`), who must change it at first sign-in and then creates the
+  company in the app. `SEED_DEMO_DATA=true` loads the demo company anyway, for
+  throwaway benchmark or demo installs only. Signing in with a published demo
+  password in production forces a change; `ALLOW_DEMO_PASSWORDS=true` turns this
+  off for those throwaway installs.
 - The sign-in page shows and pre-fills the demo login only in development, or in
   a build made with `VITE_DEMO_LOGIN=true`.
 

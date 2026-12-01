@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { updateArPaymentInputSchema } from '@/types/api';
 import { postArPaymentIfNeeded } from '@/lib/payment-posting';
@@ -27,8 +27,7 @@ export const GET = withPermission({ module: 'AR_PAYMENTS', action: 'view' }, asy
     if (!payment) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     return withCors(NextResponse.json(payment));
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -128,8 +127,7 @@ export const PUT = withPermission({ module: 'AR_PAYMENTS', action: 'edit' }, asy
     if (error instanceof ApiError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
     }
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });
 
@@ -148,7 +146,6 @@ export const DELETE = withPermission({ module: 'AR_PAYMENTS', action: 'delete' }
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
     if (error instanceof ApiError) return withCors(NextResponse.json({ error: error.message }, { status: error.status }));
-    const message = error instanceof Error ? error.message : 'Failed';
-    return withCors(NextResponse.json({ error: message }, { status: 500 }));
+    return unexpectedErrorResponse(error);
   }
 });

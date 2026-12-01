@@ -27,8 +27,8 @@ D run -d --name msm-performance-db --network msm-performance-test --network-alia
 for($i=0;$i -lt 30;$i++) { & $dockerPath exec msm-performance-db pg_isready -U postgres *> $null; if($LASTEXITCODE -eq 0){break};Start-Sleep -Seconds 1 }
 $dbUrl='postgresql://postgres:performance-fixture-only@db:5432/msm_capacity_test?schema=public&connection_limit=20&pool_timeout=30'
 D run --rm --network msm-performance-test -e "DATABASE_URL=$dbUrl" $imageTag npx prisma migrate deploy
-D run --rm --network msm-performance-test -e "DATABASE_URL=$dbUrl" $imageTag npx tsx prisma/seed.ts
-D run -d --name msm-performance-backend --network msm-performance-test --network-alias backend -e "DATABASE_URL=$dbUrl" -e JWT_SECRET=isolated-performance-session-secret -e NODE_ENV=production -e FRONTEND_ORIGIN=https://localhost:54440 -e COOKIE_SECURE=true $imageTag
+D run --rm --network msm-performance-test -e "DATABASE_URL=$dbUrl" -e SEED_DEMO_DATA=true -e ALLOW_DEMO_PASSWORDS=true $imageTag npx tsx prisma/seed.ts
+D run -d --name msm-performance-backend --network msm-performance-test --network-alias backend -e "DATABASE_URL=$dbUrl" -e JWT_SECRET=isolated-performance-session-secret -e ALLOW_DEMO_PASSWORDS=true -e NODE_ENV=production -e FRONTEND_ORIGIN=https://localhost:54440 -e COOKIE_SECURE=true $imageTag
 New-Item -ItemType Directory -Force (Join-Path $out 'frontend') | Out-Null
 D cp msm-performance-backend:/app/dist/. (Join-Path $out 'frontend')
 $webImage=& $dockerPath inspect --format '{{.Image}}' msm-accounting-web-1

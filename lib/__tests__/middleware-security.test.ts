@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { credentialStamp, signToken } from '../auth';
 
-const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
-vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique } } }));
-vi.mock('../prisma', () => ({ prisma: { user: { findUnique } } }));
+const { findUnique, revokedFindUnique } = vi.hoisted(() => ({ findUnique: vi.fn(), revokedFindUnique: vi.fn(async (_args?: unknown): Promise<unknown> => null) }));
+vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique }, revokedSession: { findUnique: revokedFindUnique } } }));
+vi.mock('../prisma', () => ({ prisma: { user: { findUnique }, revokedSession: { findUnique: revokedFindUnique } } }));
 import { middleware } from '../../src/middleware';
 
 const activeUser = () => ({ status: 'ACTIVE', passwordHash: 'hash', mustChangePassword: false, memberships: [{ organizationId: 'o1', role: { roleType: 'ADMIN' } }] });
@@ -110,5 +110,27 @@ describe('schedule enforcement at request admission', () => {
     const user = staff(); user.memberships[0].role.roleType = 'ADMIN';
     findUnique.mockResolvedValue(user);
     expect((await middleware(await request())).headers.get('x-middleware-next')).toBe('1');
+  });
+});
+
+describe('signed-out sessions (SEC-07)', () => {
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'middleware-security-tests-secret-value';
+    findUnique.mockResolvedValue(activeUser());
+  });
+  afterEach(() => { revokedFindUnique.mockResolvedValue(null); });
+
+  it('refuses a token whose session was signed out, by its jti', async () => {
+    const req = await request('/api/v1/customers', { 'x-active-org': 'o1' });
+    revokedFindUnique.mockImplementation(async (args?: unknown) => ({ jti: (args as { where: { jti: string } }).where.jti }));
+    const res = await middleware(req);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toMatch(/Signed out/);
+    expect(revokedFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { jti: expect.any(String) } }));
+  });
+
+  it('still admits a live session', async () => {
+    const res = await middleware(await request('/api/v1/customers', { 'x-active-org': 'o1' }));
+    expect(res.status).not.toBe(401);
   });
 });

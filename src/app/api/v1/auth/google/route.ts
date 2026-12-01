@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { OAuth2Client } from 'google-auth-library';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { findUserForSignIn } from '@/lib/user-lookup';
 import { signToken, credentialStamp, COOKIE_NAME } from '@/lib/auth';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
 
@@ -66,9 +67,7 @@ export async function POST(req: NextRequest) {
       return withCors(NextResponse.json({ error: 'Invalid Google account' }, { status: 401 }));
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-      include: {
+    const user = await findUserForSignIn(email, {
         memberships: {
           where: { isActive: true },
           orderBy: [{ joinedAt: 'asc' as const }, { id: 'asc' as const }],
@@ -81,7 +80,6 @@ export async function POST(req: NextRequest) {
             organization: true,
           },
         },
-      },
     });
 
     if (!user) {
