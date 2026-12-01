@@ -16,6 +16,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { postBillToLedger } from '../../bill-posting';
 import { voidPurchaseReturn } from '../../return-void';
+import { postPurchaseReturnOnApproval } from '../../purchase-return-posting';
 import { POST as previewReturn } from '@/src/app/api/v1/purchase-returns/preview/route';
 import { POST as createReturn } from '@/src/app/api/v1/purchase-returns/route';
 import { POST as createDebit } from '@/src/app/api/v1/debit-notes/route';
@@ -175,6 +176,70 @@ describe('purchase returns clearing reconciles with debit notes (#220)', () => {
       inventoryLedgerValue(org.orgId),
     ])).toEqual(before);
     await assertTrialBalanced(org.orgId, 'voided return');
+  });
+
+  it('refuses to return a fixed-asset purchase line, even at a zero price', async () => {
+    const assetAccount = await prisma.account.create({ data: {
+      organizationId: org.orgId, code: '1700', name: 'Equipment', type: 'ASSET', normalSide: 'DEBIT',
+    } });
+    const category = await prisma.assetCategory.create({ data: { organizationId: org.orgId, name: 'Equipment' } });
+    const asset = await prisma.asset.create({ data: {
+      organizationId: org.orgId, assetNo: 'FA-RET', name: 'Forklift', categoryId: category.id,
+      acquisitionDate: new Date(date), acquisitionCost: 5000, bookValue: 5000,
+    } });
+    const bill = await prisma.bill.create({ data: {
+      organizationId: org.orgId, vendorId, number: 'BILL-ASSET', issueDate: new Date(date), status: 'OPEN',
+      taxable: false, subtotal: 5000, totalAmount: 5000,
+      lines: { create: [{ lineNo: 1, description: 'Forklift', quantity: 1, price: 5000, lineTotal: 5000,
+        accountId: assetAccount.id, assetId: asset.id, taxable: false }] },
+    }, include: { lines: true } });
+    const journals = await prisma.journalEntry.count({ where: { organizationId: org.orgId } });
+    for (const price of ['5000', '0']) {
+      const res = await createReturn(request('POST', {
+        billId: bill.id, vendorId, applyTax: false, taxIncluded: false, taxRate: '11.00', returnDate: date,
+        status: 'PENDING_DEBIT_NOTE', lines: [{ lineKey: bill.lines[0].id, qtyReturn: '1', price }],
+      }));
+      expect(res.status, `price ${price}`).toBe(422);
+      expect(await res.text()).toMatch(/fixed asset/i);
+    }
+    expect(await prisma.journalEntry.count({ where: { organizationId: org.orgId } })).toBe(journals);
+    expect(await prisma.purchaseReturn.count({ where: { organizationId: org.orgId, billId: bill.id } })).toBe(0);
+  });
+
+  it('refuses a debit note while its return awaits approval, since the return has not posted', async () => {
+    const ret = await prisma.purchaseReturn.create({ data: {
+      organizationId: org.orgId, vendorId, billId: billA.id, number: 'PR-AWAITING', returnDate: new Date(date),
+      status: 'PENDING_APPROVAL', subtotal: 1000, taxAmount: 110, totalAmount: 1110,
+      lines: { create: [{ lineNo: 1, lineKey: billA.lines[0].id, itemId, description: 'BILL-A', qtyReturn: 1, price: 1000, lineTotal: 1000, taxAmount: 110 }] },
+    } });
+    const created = await createDebit(request('POST', {
+      vendorId, sourceBillId: billA.id, purchaseReturnId: ret.id, date, amount: 1110, taxAmount: 110, applyTax: true,
+    }));
+    expect(created.status, await created.clone().text()).toBe(201); // a draft note may be prepared
+    const clearing = await balance(org.accounts.apReturn);
+    const applied = await applyDebit(request('PUT', { status: 'APPLIED' }), context((await created.json()).id));
+    expect(applied.status).toBe(422);
+    expect(await applied.text()).toMatch(/until the linked purchase return is approved/);
+    expect(await balance(org.accounts.apReturn)).toBe(clearing);
+  });
+
+  it('refuses a returns account from another company or a header account', async () => {
+    const other = await createTestOrg();
+    try {
+      const header = await prisma.account.create({ data: {
+        organizationId: org.orgId, code: '1599', name: 'Clearing header', type: 'ASSET', normalSide: 'DEBIT', isPostable: false,
+      } });
+      for (const returnAccountId of [other.accounts.apReturn, header.id]) {
+        const ret = await prisma.purchaseReturn.create({ data: {
+          organizationId: org.orgId, vendorId, billId: billA.id, number: `PR-ACCT-${returnAccountId.slice(-6)}`, returnDate: new Date(date),
+          status: 'APPROVED', returnAccountId, subtotal: 1000, totalAmount: 1000,
+          lines: { create: [{ lineNo: 1, lineKey: billA.lines[0].id, itemId, description: 'BILL-A', qtyReturn: 1, price: 1000, lineTotal: 1000, taxAmount: 0 }] },
+        } });
+        const stock = await inventoryLedgerValue(org.orgId);
+        await expect(prisma.$transaction(tx => postPurchaseReturnOnApproval(tx, ret.id))).rejects.toThrow(/active, postable account in this company/);
+        expect(await inventoryLedgerValue(org.orgId)).toBe(stock);
+      }
+    } finally { await cleanupOrg(other.orgId); }
   });
 
   it('refuses to post a cost difference when no variance account is configured, writing nothing', async () => {

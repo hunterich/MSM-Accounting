@@ -13,6 +13,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Non-stock return lines** (services, expenses) now credit the account their bill line was charged to, instead of leaving a credit in clearing. Returning a line bought as a fixed asset is refused; record its disposal instead.
 - **No guessing for the clearing and variance accounts.** The clearing role dropped keywords that also match unrelated accounts and no longer falls back to the first asset or expense account (it once resolved to Cash and Bank); posting stops with a clear message instead. When the supplier credit equals the stock cost no variance account is needed.
 - Voiding a return reverses the whole entry, variance included, and stays blocked while an applied debit note exists. Posted journals are not changed.
+- A credit or debit note can no longer be applied or submitted while its linked return is still awaiting approval: the return has not posted yet, so the note would credit the returns account with nothing to offset it. A draft note can still be prepared.
+- A purchase return's chosen returns account must be an active, postable account of the same company when it posts. Returning a line bought as a fixed asset is refused at any price, including zero.
 - Not covered: a debit note with no linked return (for example a price allowance) still credits the account chosen on the note, which defaults to clearing. Choose the right account on those notes until an allowance default is agreed. Returns already saved as *Pending Debit Note* before this change were never posted; review them if any exist.
 
 ### Security — a production server starts empty: no demo company or data (SEC-05)

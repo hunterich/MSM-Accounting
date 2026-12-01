@@ -95,7 +95,9 @@ export async function postPurchaseReturnOnApproval(
     const agreed = agreedNet(index);
     agreedTotal = agreedTotal.plus(agreed);
     if (!line.itemId || !inventoryItemIds.has(line.itemId)) {
-      if (agreed.gt(0)) nonStockLines.push({ index, amount: agreed });
+      // Every returned non-stock line is checked against its bill line, even at
+      // a zero price: a fixed-asset purchase must never be returned this way.
+      nonStockLines.push({ index, amount: agreed });
       continue;
     }
     agreedStock = agreedStock.plus(agreed);
@@ -133,6 +135,33 @@ export async function postPurchaseReturnOnApproval(
   for (const [accountId, amount] of inventoryByAccount) inventoryByAccount.set(accountId, roundMoneyDecimal(amount));
   totalConsumedCost = [...inventoryByAccount.values()].reduce((sum, amount) => sum.plus(amount), zero);
 
+  // Match non-stock lines to their bill lines before anything can short-circuit,
+  // so the fixed-asset refusal applies whatever the price.
+  const nonStockSources = new Map<number, { accountId: string | null }>();
+  if (nonStockLines.length) {
+    const billLines = await tx.billLine.findMany({
+      where: { billId: pr.billId, bill: { organizationId: pr.organizationId } },
+      select: { id: true, lineNo: true, itemId: true, description: true, unit: true, accountId: true, assetId: true, bill: { select: { id: true, number: true } } },
+    });
+    for (const { index, amount } of nonStockLines) {
+      const line = pr.lines[index];
+      const source = billLines.find(b => b.id === line.lineKey
+          || `${b.bill.number}-${b.lineNo}` === line.lineKey || `${b.bill.id}-${b.lineNo}` === line.lineKey)
+        ?? (() => {
+          // Same fallback match, unit default included, as the return valuation.
+          const matches = billLines.filter(b => (!line.itemId || line.itemId === b.itemId)
+            && b.description === line.description && b.unit === (line.unit || 'PCS'));
+          return matches.length === 1 ? matches[0] : undefined;
+        })();
+      if (source?.assetId) throw new ApiError(`"${line.description}" was purchased as a fixed asset. Record its disposal instead of a purchase return.`, 422);
+      if (!source) {
+        if (amount.gt(0)) throw new ApiError(`Return line "${line.description}" does not match a line on its bill. Review the return before posting.`, 422);
+        continue;
+      }
+      nonStockSources.set(index, { accountId: source.accountId });
+    }
+  }
+
   if (totalConsumedCost.lte(0) && agreedTotal.lte(0)) {
     // Nothing of value moved (e.g. a zero-price return of zero-cost stock).
     await tx.purchaseReturn.update({
@@ -150,6 +179,11 @@ export async function postPurchaseReturnOnApproval(
   const lines: Array<{ accountId: string; description: string; debit: Prisma.Decimal; credit: Prisma.Decimal }> = [];
 
   if (agreedTotal.gt(0)) {
+    // A chosen account must be an active, postable account of this company
+    // (`accounts` holds only this company's active accounts).
+    if (pr.returnAccountId && !accounts.some(a => a.id === pr.returnAccountId && a.isPostable)) {
+      throw new ApiError('The purchase returns account on this return must be an active, postable account in this company.', 422);
+    }
     const apReturnAccountId = pr.returnAccountId ?? resolveAccountDefaultId(accounts, settings, 'apReturn');
     if (!apReturnAccountId) {
       throw new ApiError('Choose a purchase returns clearing account in Settings before posting this return.', 422);
@@ -157,37 +191,24 @@ export async function postPurchaseReturnOnApproval(
     lines.push({ accountId: apReturnAccountId, description: `Purchase return clearing - ${pr.number}`, debit: agreedTotal, credit: zero });
   }
   for (const [accountId, amount] of inventoryByAccount) {
-    lines.push({ accountId, description: `Inventory removal - ${pr.number}`, debit: zero, credit: amount });
+    // A sub-cent cost rounds to zero: no line; the variance absorbs it.
+    if (amount.gt(0)) lines.push({ accountId, description: `Inventory removal - ${pr.number}`, debit: zero, credit: amount });
   }
 
   // Non-stock lines reverse the account their bill line was charged to, with
   // the same fallback the bill used for an uncoded line.
-  if (nonStockLines.length) {
-    const billLines = await tx.billLine.findMany({
-      where: { billId: pr.billId, bill: { organizationId: pr.organizationId } },
-      select: { id: true, lineNo: true, itemId: true, description: true, unit: true, accountId: true, assetId: true, bill: { select: { id: true, number: true } } },
-    });
-    const postable = new Set(accounts.filter(a => a.isPostable).map(a => a.id));
-    const fallbackExpenseId = resolveAccountDefaultId(accounts, settings, 'cogsExpense');
-    const byAccount = new Map<string, Prisma.Decimal>();
-    for (const { index, amount } of nonStockLines) {
-      const line = pr.lines[index];
-      const source = billLines.find(b => b.id === line.lineKey
-          || `${b.bill.number}-${b.lineNo}` === line.lineKey || `${b.bill.id}-${b.lineNo}` === line.lineKey)
-        ?? (() => {
-          const matches = billLines.filter(b => (!line.itemId || line.itemId === b.itemId)
-            && b.description === line.description && b.unit === line.unit);
-          return matches.length === 1 ? matches[0] : undefined;
-        })();
-      if (!source) throw new ApiError(`Return line "${line.description}" does not match a line on its bill. Review the return before posting.`, 422);
-      if (source.assetId) throw new ApiError(`"${line.description}" was purchased as a fixed asset. Record its disposal instead of a purchase return.`, 422);
-      const accountId = source.accountId && postable.has(source.accountId) ? source.accountId : fallbackExpenseId;
-      if (!accountId) throw new ApiError('Configure an account for every returned non-stock line before posting.', 422);
-      byAccount.set(accountId, new MoneyDecimal(byAccount.get(accountId) ?? 0).plus(amount));
-    }
-    for (const [accountId, amount] of byAccount) {
-      lines.push({ accountId, description: `Purchase return - ${pr.number}`, debit: zero, credit: amount });
-    }
+  const postable = new Set(accounts.filter(a => a.isPostable).map(a => a.id));
+  const fallbackExpenseId = resolveAccountDefaultId(accounts, settings, 'cogsExpense');
+  const nonStockByAccount = new Map<string, Prisma.Decimal>();
+  for (const { index, amount } of nonStockLines) {
+    const source = nonStockSources.get(index);
+    if (!source || amount.lte(0)) continue;
+    const accountId = source.accountId && postable.has(source.accountId) ? source.accountId : fallbackExpenseId;
+    if (!accountId) throw new ApiError('Configure an account for every returned non-stock line before posting.', 422);
+    nonStockByAccount.set(accountId, new MoneyDecimal(nonStockByAccount.get(accountId) ?? 0).plus(amount));
+  }
+  for (const [accountId, amount] of nonStockByAccount) {
+    lines.push({ accountId, description: `Purchase return - ${pr.number}`, debit: zero, credit: amount });
   }
 
   // Agreed (supplier) value vs. carrying cost of the stock that left.
