@@ -7,6 +7,7 @@ import { sendInvoiceEmail } from '@/lib/email';
 import { routeForApproval } from '@/lib/approval/engine';
 import { postInvoiceSend } from '@/lib/invoice-send-posting';
 import { buildPdfAttachment, PdfAttachmentError } from '@/lib/pdf-attachment';
+import { applyInvoiceAccessScope, getInvoiceAccessContext } from '@/lib/document-access';
 
 export const runtime = 'nodejs';
 
@@ -53,8 +54,9 @@ export const POST = withPermission({ module: 'AR_INVOICES', action: 'edit' }, as
     }
   }
 
+  const access = await getInvoiceAccessContext(orgId, userId);
   const invoice = await prisma.salesInvoice.findFirst({
-    where: { id, organizationId: orgId },
+    where: applyInvoiceAccessScope({ id, organizationId: orgId }, access),
     include: {
       customer: true,
       organization: {
