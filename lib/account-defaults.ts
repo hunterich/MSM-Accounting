@@ -122,13 +122,26 @@ export const ACCOUNT_DEFAULT_SPECS = {
     preferredCodes: ['53'],
     keywords: ['denda', 'penalty', 'beban administrasi'],
   },
+  // Purchase returns clear through an asset account: the return debits it at the
+  // agreed value and the debit note credits it, so its balance is exactly the
+  // credit still owed by suppliers (#220). No guessing: an unrelated asset or
+  // expense account is worse than a clear refusal (it once resolved to Cash).
   apReturn: {
-    label: 'Purchase Return / Allowance',
-    description: 'Expense or contra purchase account used for purchase returns and debit notes.',
-    allowedTypes: ['Expense', 'Asset'],
+    label: 'Purchase Returns Clearing',
+    description: 'Clearing account (usually an asset) debited by purchase returns at the agreed value and credited by their debit notes.',
+    allowedTypes: ['Asset', 'Expense'],
     preferredIds: ['COA-5300'],
-    preferredCodes: ['53'],
-    keywords: ['retur pembelian', 'purchase return', 'allowance', 'beban administrasi'],
+    preferredCodes: ['1-1500', '53'],
+    keywords: ['retur pembelian', 'purchase return'],
+    noFallback: true,
+  },
+  apReturnVariance: {
+    label: 'Purchase Return Cost Difference',
+    description: 'Expense account for the difference between the stock cost of returned goods and the value the supplier credits.',
+    allowedTypes: ['Expense'],
+    preferredCodes: ['5-1900'],
+    keywords: ['purchase return variance', 'purchase price variance', 'selisih harga', 'inventory variance', 'selisih persediaan'],
+    noFallback: true,
   },
   apTax: {
     label: 'Input Tax Receivable',

@@ -136,6 +136,8 @@ describe('partial purchase return rounding', () => {
       expect(applied._sum.amount?.toFixed(2)).toBe(noteTotal);
       expect(applied._sum.taxAmount?.toFixed(2)).toBe(noteTax);
       expect(cents(await accountBalance(org.orgId, org.accounts.apControl))).toBe(new MoneyDecimal(noteTotal).minus(billTotal).toFixed(2));
+      // Every return was credited in full by its debit note, so clearing is empty (#220).
+      expect(cents(await accountBalance(org.orgId, returnAccount.id))).toBe('0.00');
       await assertTrialBalanced(org.orgId, 'partial purchase returns');
     } finally {
       await prisma.debitNote.deleteMany({ where: { organizationId: org.orgId } });

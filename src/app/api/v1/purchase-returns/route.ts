@@ -82,10 +82,13 @@ export const POST = withPermission({ module: 'AP_DEBITS', action: 'create' }, as
       include: { lines: { orderBy: { lineNo: 'asc' } } },
     });
 
-    // Post inventory leg if user creates as APPROVED directly. If the approval
-    // engine routes the finalize for approval first, hold the return at
-    // PENDING_APPROVAL and post NO GL.
-    if (created.status === 'APPROVED') {
+    // Both direct approval and the form's "Save & Create Debit Note"
+    // (PENDING_DEBIT_NOTE) finalize the return, as for sales returns. Before
+    // #220 only APPROVED posted, so returns saved from the form never removed
+    // stock and their debit notes credited clearing with nothing to offset.
+    // If the approval engine routes the finalize for approval first, hold the
+    // return at PENDING_APPROVAL and post NO GL.
+    if (created.status === 'APPROVED' || created.status === 'PENDING_DEBIT_NOTE') {
       const routed = await routeForApproval(tx, {
         orgId,
         userId,

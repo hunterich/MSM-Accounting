@@ -95,14 +95,18 @@ describe('INV-02 PO receipt acceptance across valuation and close locks', () => 
         const outbound = sale ? await prisma.salesInvoice.create({ data: { organizationId: f.org.orgId, customerId: f.customerId, number: 'SALE', issueDate: DATE, status: 'DRAFT', totalAmount: 6000, subtotal: 6000,
           lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', quantity: 2, price: 3000, lineSubtotal: 6000 } } } })
           : await prisma.purchaseReturn.create({ data: { organizationId: f.org.orgId, vendorId: f.vendorId, billId: f.bill.id, number: 'RETURN', returnDate: DATE, status: 'APPROVED', returnAccountId: f.org.accounts.grIrClearing,
-            lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', qtyReturn: 2 } } } });
+            // Valued at the source bill price, as the return form does.
+            lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', qtyReturn: 2, price: 1000, lineTotal: 2000 } } } });
         const consume = async (tx: Tx) => {
           if (sale) { await tx.salesInvoice.update({ where: { id: outbound.id }, data: { status: 'SENT' } }); await postInvoiceSend(tx, f.org.orgId, outbound.id); }
           else await postPurchaseReturnOnApproval(tx, outbound.id);
         };
         expect(await overlap(receiptFirst ? f.receive : consume, receiptFirst ? consume : f.receive)).toBeNull();
         const cost = receiptFirst ? 2750 : 2000;
-        await f.books(6, 11000 - cost, sale ? cost : 0, sale ? -6000 : -6000 + cost);
+        // A supplier return clears at the agreed value (2 × 1,000); stock leaves at
+        // its carrying cost and the difference is a return variance (#220).
+        await f.books(6, 11000 - cost, sale ? cost : 0, sale ? -6000 : -6000 + 2000);
+        expect(await accountBalance(f.org.orgId, f.org.accounts.apReturnVariance)).toBe(sale ? 0 : cost - 2000);
         expect(await accountBalance(f.org.orgId, f.org.accounts.arControl)).toBe(sale ? 6000 : 0);
         const originals = await prisma.inventoryLot.findMany({ where: { organizationId: f.org.orgId, documentId: f.bill.id } });
         expect(originals.map(lot => Number(lot.unitCost))).toEqual([1000]);

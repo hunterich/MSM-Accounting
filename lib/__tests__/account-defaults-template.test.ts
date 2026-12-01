@@ -48,6 +48,7 @@ const EXPECTED: Record<AccountDefaultKey, string> = {
   inventoryAsset:       '1-1300',
   apTax:                '1-1400',
   apReturn:             '1-1500',
+  apReturnVariance:     '5-1900',
   apControl:            '2-1000',
   arTax:                '2-1100',
   grIrClearing:         '2-1200',
