@@ -258,7 +258,12 @@ export const PUT = withPermission(
       });
 
       if (!employee) return err('Not found', 404);
-      logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Employee', entityId: id, action: 'UPDATE', payload: body });
+      // Employee forms contain identity, contact and compensation data. Keep
+      // the audit trail useful without copying those values into audit logs.
+      const submittedFields = Object.entries(parsed.data)
+        .filter(([, value]) => value !== undefined)
+        .map(([field]) => field);
+      logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Employee', entityId: id, action: 'UPDATE', payload: { submittedFields } });
       return ok(serializeEmployee(employee));
     } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
