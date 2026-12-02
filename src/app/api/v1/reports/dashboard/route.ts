@@ -7,7 +7,8 @@ import { reportDate } from '@/lib/subledger-history';
 import { readDashboardSales } from '@/lib/dashboard-sales';
 import { readJournalTotals } from '@/lib/journal-totals';
 import { buildProfitLossReport } from '@/lib/gl-reporting';
-import { resolveAccountDefaultId, loadOrgAccountDefaults } from '@/lib/account-defaults';
+import { loadOrgAccountDefaults } from '@/lib/account-defaults';
+import { loadProfitLossClassification } from '@/lib/profit-loss-classification';
 import { asMoney } from '@/lib/money';
 import { readCustomerSales } from '@/lib/sales-summary';
 
@@ -34,19 +35,19 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async (
     // Start of the Jakarta day: invoices due today are not overdue yet.
     return ok(await readDashboardSales(prisma, orgId, from, to, reportDate(null, false), reportDate(null, true)));
   }
-  const [accounts, defaults, items, lines] = await Promise.all([
+  const [accounts, defaults, lines] = await Promise.all([
     // All accounts: a header with journal lines must not drop out of the P&L (#228).
     prisma.account.findMany({ where: { organizationId: orgId } }),
     loadOrgAccountDefaults(prisma, orgId),
-    prisma.item.findMany({ where: { organizationId: orgId, cogsAccountId: { not: null } }, select: { cogsAccountId: true }, distinct: ['cogsAccountId'] }),
     readJournalTotals(prisma, { entry: { organizationId: orgId, status: 'POSTED', source: { not: 'CLOSING' }, date: { gte: from, lte: to } } }),
   ]);
-  const cogsIds = new Set(items.map(i => i.cogsAccountId));
-  cogsIds.add(defaults.cogsExpense ?? '');
-  cogsIds.add(resolveAccountDefaultId(accounts, defaults, 'cogsExpense'));
-  // Include additional explicitly grouped COGS accounts, including inactive historical ones.
-  accounts.filter(a => /^(cogs|cost of goods sold|cost of sales|hpp|harga pokok penjualan)$/i.test(a.reportGroup ?? a.name)).forEach(a => cogsIds.add(a.id));
-  const report = buildProfitLossReport(accounts, lines);
-  const cogs = asMoney(report.sections.find(s => s.id === 'EXPENSE')!.rows.filter(r => cogsIds.has(r.accountId)).reduce((sum, r) => sum + r.amount, 0));
-  return ok({ income: report.summary.totalRevenue, cogs, expenditure: asMoney(report.summary.totalExpense - cogs), profit: report.summary.netIncome });
+  // Same COGS split as the profit and loss report (#241).
+  const classification = await loadProfitLossClassification(prisma, orgId, accounts, defaults);
+  const { summary } = buildProfitLossReport(accounts, lines, classification);
+  return ok({
+    income: summary.totalRevenue,
+    cogs: summary.costOfGoodsSold,
+    expenditure: asMoney(summary.totalExpense - summary.costOfGoodsSold),
+    profit: summary.netIncome,
+  });
 });

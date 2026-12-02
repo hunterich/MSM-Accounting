@@ -286,6 +286,16 @@ export const buildGlCsv = (report: ReportDefinition, data: Record<string, unknow
         row.amount,
       ].join(','))
     )).join('\n');
+    if (summary.grossProfit !== undefined) {
+      // Gross-profit layout (#241).
+      csv += `\nNet Sales,,,${summary.netSales || 0}`;
+      csv += `\nCost of Goods Sold,,,${summary.costOfGoodsSold || 0}`;
+      csv += `\nGross Profit,,,${summary.grossProfit || 0}`;
+      csv += `\nOperating Expenses,,,${summary.operatingExpenses || 0}`;
+      csv += `\nOperating Profit,,,${summary.operatingProfit || 0}`;
+      csv += `\nOther Income,,,${summary.otherIncome || 0}`;
+      csv += `\nOther Expenses,,,${summary.otherExpenses || 0}`;
+    }
     csv += `\nTotal Revenue,,,${summary.totalRevenue || 0}`;
     csv += `\nTotal Expenses,,,${summary.totalExpense || 0}`;
     csv += `\nNet Income,,,${summary.netIncome || 0}`;

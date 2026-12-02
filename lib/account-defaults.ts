@@ -275,7 +275,7 @@ export function isAccountUsableForRole(account: AccountLike | null | undefined, 
   return Boolean(account && isSelectableAccount(account) && byAllowedType(account, key));
 }
 
-function resolvePreferredMatch(accounts: AccountLike[], key: AccountDefaultKey) {
+function resolvePreferredMatch(accounts: AccountLike[], key: AccountDefaultKey, allowFallback = true) {
   if (key === 'bankAsset') {
     // Preferred IDs/codes remain authoritative, but a substring or an arbitrary
     // first asset must not turn employee advances/receivables into a bank default.
@@ -316,7 +316,7 @@ function resolvePreferredMatch(accounts: AccountLike[], key: AccountDefaultKey) 
     }
   }
 
-  if (spec.noFallback) return '';
+  if (spec.noFallback || !allowFallback) return '';
   return candidates[0]?.id || '';
 }
 
@@ -332,6 +332,23 @@ export function resolveAccountDefaultId(
   }
 
   return resolvePreferredMatch(accounts, key);
+}
+
+/**
+ * The account a role is explicitly configured to, or one that its preferred
+ * ids, codes or keywords identify — never the "first account of an allowed
+ * type" last resort. For reporting, where a guess would mislabel an account
+ * (e.g. Sales Revenue as other income), an unconfigured role resolves to ''.
+ * A configured account counts even when inactive: it still carries history.
+ */
+export function resolveAccountDefaultIdWithoutFallback(
+  accounts: AccountLike[],
+  settings: Partial<AccountDefaultsConfig> | undefined,
+  key: AccountDefaultKey,
+) {
+  const configured = accounts.find((account) => account.id === settings?.[key]);
+  if (configured && byAllowedType(configured, key)) return configured.id;
+  return resolvePreferredMatch(accounts, key, false);
 }
 
 export function resolveAccountDefaults(
