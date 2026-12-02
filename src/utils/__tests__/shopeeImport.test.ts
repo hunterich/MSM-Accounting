@@ -322,6 +322,17 @@ const descriptionRow = (): unknown[] =>
     });
 
 describe('TikTok Shop export parsing', () => {
+    it('rejects unsupported shops before reading a file', async () => {
+        const file = { arrayBuffer: () => { throw new Error('file should not be read'); } } as unknown as File;
+        await expect(parseShopeeExcel(file, 'Shipped', 'Tokopedia')).rejects.toThrow('Order imports for Tokopedia are not supported');
+        await expect(parseShopeeExcel(file, 'Shipped', 'Lazada')).rejects.toThrow('Order imports for Lazada are not supported');
+    });
+
+    it('rejects a TikTok export selected for a Shopee shop', async () => {
+        const file = buildTikTokFile([tiktokRow()]);
+        await expect(parseShopeeExcel(file, 'Shipped', 'Shopee')).rejects.toThrow('looks like a TikTok export');
+    });
+
     it('uses seller-side sales before the platform-funded discount', async () => {
         const file = buildTikTokFile([tiktokRow({ 'Quantity': '2', 'SKU Subtotal After Discount': '30504', 'SKU Platform Discount': '2296', 'SKU Seller Discount': '200' })]);
         const result = await parseShopeeExcel(file, 'Selesai', 'TikTok');
