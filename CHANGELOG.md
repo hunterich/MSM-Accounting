@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Security — five of the nine moderate dependency advisories cleared (#303)
+- `next` 15.5.28 → 15.5.29 ([GHSA-7qx7-33qx-rqx2](https://github.com/advisories/GHSA-7qx7-33qx-rqx2), [GHSA-f3mh-rxg3-f5g2](https://github.com/advisories/GHSA-f3mh-rxg3-f5g2), [GHSA-pc58-hwjq-p385](https://github.com/advisories/GHSA-pc58-hwjq-p385)). Exposure was low: the API does not use `next/image` and the middleware runs on the Node.js runtime, not Edge.
+- `google-auth-library` 10.6.1 → 10.9.1 brings `gaxios` 7.3.1, which no longer depends on `rimraf`. That removes the flagged `rimraf` → `glob` 10 → `minimatch` 9 chain (30 packages fewer in the lockfile).
+- Indirect `terser` 5.48.0 → 5.51.4 ([GHSA-6jpm-p5cq-9q44](https://github.com/advisories/GHSA-6jpm-p5cq-9q44)).
+- `npm audit` now reports 4 moderate entries, all in the PWA build tooling (`vite-plugin-pwa` → `workbox-build` → `glob` 11 / `minimatch` 10). They run only at build time, and the latest `workbox-build` (7.4.1) still requires `glob` 11, which has no patched release. No application code changes.
+
 ### Added — encrypted, monitored backups with an offsite copy (#285, toward #250)
 - Backups are encrypted before they reach disk (OpenSSL CMS, AES-256-GCM, RSA-OAEP to a fingerprint-pinned public certificate; the private recovery key never lives on the server). A platform admin can choose **Linux M8 (SFTP)** or **offsite S3** in Settings → Backup & Restore once an operator provisions it; **Test destination** sends only a synthetic encrypted sample and verifies the remote copy (SHA-256 readback or object size).
 - In production a verified remote copy is required; the app warns after 24 hours without a successful backup, and monitoring can alert on failures, missed runs and low disk space. See `docs/BACKUP-OPERATIONS.md`.
