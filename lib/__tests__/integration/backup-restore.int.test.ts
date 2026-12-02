@@ -2,7 +2,7 @@ import { afterAll, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
 import { execFile as execFileCallback } from 'node:child_process'
 import { promisify } from 'node:util'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, X509Certificate } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,7 +10,9 @@ import { prisma, createTestOrg, createVendor, cleanupOrg, disconnect } from './h
 import { postBillToLedger } from '../../bill-posting'
 import { postApPaymentIfNeeded } from '../../payment-posting'
 import { syncApPaymentSettlement } from '../../settlement-status'
-import { resolvePgToolPath, runPgDump, runPgRestore } from '../../backup/pg-tools'
+import { resolvePgToolPath, runPgRestore } from '../../backup/pg-tools'
+
+import { createEncryptedDump } from '../../backup/protection'
 
 const execFile = promisify(execFileCallback)
 afterAll(disconnect)
@@ -61,7 +63,20 @@ it('restores a backup into a fresh separate database with exact documents, alloc
       await execFile(docker, ['exec', container, 'pg_dump', '-U', sourceUrl.username, '-d', sourceUrl.pathname.slice(1), '-Fc', '-f', containerFile])
       await execFile(docker, ['exec', container, 'pg_restore', '-U', sourceUrl.username, '--exit-on-error', '--no-owner', '-d', targetName, containerFile])
     } else {
-      await runPgDump({ toolPath: resolvePgToolPath('pg_dump', { override: process.env.PG_TEST_TOOLS_PATH }), databaseUrl: sourceUrl.toString(), outFile: file })
+      // Local/CI non-Docker mode exercises the production streaming encryptor.
+      const publicCertFile = path.join(dir, 'recipient.pem')
+      const privateKeyFile = path.join(dir, 'disposable-recovery-key.pem')
+      const encrypted = path.join(dir, 'backup.dump.cms')
+      await execFile('openssl', ['req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-days', '1',
+        '-subj', '/CN=Isolated Backup Test', '-keyout', privateKeyFile, '-out', publicCertFile])
+      const fingerprint = new X509Certificate(await fs.readFile(publicCertFile)).fingerprint256.replace(/:/g, '')
+      await createEncryptedDump({ publicCertFile, fingerprint }, {
+        toolPath: resolvePgToolPath('pg_dump', { override: process.env.PG_TEST_TOOLS_PATH }),
+        databaseUrl: sourceUrl.toString(), outFile: encrypted,
+      })
+      await expect(fs.access(file)).rejects.toThrow()
+      await execFile('openssl', ['cms', '-decrypt', '-binary', '-inform', 'DER', '-in', encrypted,
+        '-recip', publicCertFile, '-inkey', privateKeyFile, '-out', file])
       await runPgRestore({ toolPath: resolvePgToolPath('pg_restore', { override: process.env.PG_TEST_TOOLS_PATH }), databaseUrl: targetUrl.toString(), inFile: file })
     }
     expect(await snapshot(target)).toEqual(before)

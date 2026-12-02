@@ -58,7 +58,7 @@ export function toLibpqUrl(databaseUrl: string): string {
   return q === -1 ? databaseUrl : databaseUrl.slice(0, q);
 }
 
-function pgEnvFromUrl(databaseUrl: string): NodeJS.ProcessEnv {
+export function pgEnvFromUrl(databaseUrl: string): NodeJS.ProcessEnv {
   const u = new URL(toLibpqUrl(databaseUrl));
   const env: NodeJS.ProcessEnv = { ...process.env };
   if (u.hostname) env.PGHOST = u.hostname;
@@ -95,8 +95,10 @@ export async function runPgDump(args: {
   });
 }
 
-export function buildPgDumpArgs(databaseUrl: string, outFile: string): string[] {
-  return ['--dbname', pgDatabaseName(databaseUrl), '--format=custom', '--file', outFile];
+export function buildPgDumpArgs(databaseUrl: string, outFile?: string): string[] {
+  // PostgreSQL custom archives take a filename literally, including "-".
+  // Omit --file entirely to send the archive to stdout.
+  return ['--dbname', pgDatabaseName(databaseUrl), '--format=custom', ...(outFile ? ['--file', outFile] : [])];
 }
 
 export async function runPgRestore(args: {

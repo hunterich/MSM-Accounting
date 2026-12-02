@@ -27,3 +27,9 @@ npm-debug.log*
 
 # OS cruft
 .DS_Store
+
+# Protected backup deployment assets; never package host key directories.
+deploy/backup-public-key
+deploy/backup-m8-ssh
+*.dump
+*.dump.cms

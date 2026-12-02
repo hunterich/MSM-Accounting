@@ -102,3 +102,8 @@ is safe even if the cloud/external line says `SKIP`.
   (`com.msm.accounting.backup`, daily `StartCalendarInterval` 13:00)
 - Format: `pg_dump --format=custom` → restore with `pg_restore`
 - Full Disk Access on `/bin/bash` is what unblocks OneDrive cleanup + external drives.
+
+> For current production recovery and new backups, follow
+> [Protected backup operations](../docs/BACKUP-OPERATIONS.md). The macOS
+> plaintext scheduler described above is historical and must not be installed
+> or continued against production. Verify the replacement before retiring it.
