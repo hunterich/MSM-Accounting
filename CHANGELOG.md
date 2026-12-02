@@ -7,6 +7,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added — encrypted, monitored backups with an offsite copy (#285, toward #250)
+- Backups are encrypted before they reach disk (OpenSSL CMS, AES-256-GCM, RSA-OAEP to a fingerprint-pinned public certificate; the private recovery key never lives on the server). A platform admin can choose **Linux M8 (SFTP)** or **offsite S3** in Settings → Backup & Restore once an operator provisions it; **Test destination** sends only a synthetic encrypted sample and verifies the remote copy (SHA-256 readback or object size).
+- In production a verified remote copy is required; the app warns after 24 hours without a successful backup, and monitoring can alert on failures, missed runs and low disk space. See `docs/BACKUP-OPERATIONS.md`.
+- Operator action: do not deploy until the updated Compose configuration, the migration, an approved destination, recovery-key custody and alert routing are ready. #250 stays open for deployment and restore acceptance.
+
+### Changed — marketplace order imports (#288, #289; completes #245)
+- Unsupported platforms are blocked (#288): shop creation offers only Shopee and TikTok, an existing shop's platform is read-only, and parsing, review and posting refuse unsupported shops and exports from the other platform.
+- Large files are reviewed in requests of up to 100 orders and posted in sequential batches of up to 50 (#289). Each batch is checked against the shop and tax settings shown in the review, and posting stops if they changed. If a response is lost, reviewing again recognises the posted orders, so nothing is duplicated.
+
+### Fixed — migration wizard keeps rejected rows visible (#299, toward #167)
+- When an upload has rejected rows, the wizard stays on the preview, shows the accepted count and each error, and asks for the complete corrected file before moving on. A failed or lost staging response counts as unconfirmed, because the server may already have saved part of the file.
+
+### Security — invoice email respects invoice access (#296); common passwords refused (#298)
+- Emailing an invoice now applies the user's own-or-all invoice access before finalizing or sending, so a user limited to their own invoices cannot email (or finalize) another user's.
+- New passwords on a short local list of common choices (e.g. `password123`, `qwerty123`) are refused, including case and surrounding-space variants. Existing passwords are unaffected. Partial progress on #237.
+
+### Tests — shop VAT settings journey (#293)
+- A browser journey changes a shop's VAT treatment through the settings screen, confirms it persists, that wallet and fee/note mappings are preserved, that only future import reviews change, and that editing settings posts nothing.
+
 ### Added — gross profit on the profit and loss statement (#241)
 - The P&L now reads: Revenue (net of returns and discounts) − Cost of Goods Sold = **Gross Profit**; − Operating Expenses = **Operating Profit**; + Other Income − Other Expenses = **Net Profit**. The comparison report adds gross profit, and the CSV export carries the new subtotals.
 - No setup needed. An account's report group decides its line when it names one ("Harga Pokok Penjualan", "Pendapatan Lain-lain", "Beban Lain-lain", or an explicit operating group). Otherwise the accounts the app already posts to decide it: cost of goods sold, inventory variance and purchase return variance, and every item's COGS account, are COGS; late fees, purchase discounts and gains on asset disposal are other income; losses on asset disposal are other expenses. Nothing is guessed from "the first account of a type".
