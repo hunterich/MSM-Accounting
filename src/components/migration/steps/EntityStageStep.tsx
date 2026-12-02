@@ -71,6 +71,9 @@ const EntityStageStep: React.FC<EntityStageStepProps> = ({
   const [rows, setRows] = useState<(string | number)[][]>([]);
   const [mapping, setMapping] = useState<Record<string, string | null>>({});
   const [result, setResult] = useState<StageResult | null>(null);
+  // A failed request may still have reached the server. Require a confirmed
+  // complete upload before this step can be skipped or left.
+  const [unresolvedStage, setUnresolvedStage] = useState(false);
 
   const pushToast = useToastStore((s) => s.pushToast);
   const stageMutation = useStageEntity(batchId);
@@ -122,12 +125,18 @@ const EntityStageStep: React.FC<EntityStageStepProps> = ({
 
   // ── preview → stage ─────────────────────────────────────────────────────────
   const handleStage = async (): Promise<void> => {
+    setUnresolvedStage(true);
     try {
       const res = await stageMutation.mutateAsync({
         entity,
         rows: objectRows as MigrationRow[],
       });
       setResult(res);
+      if (res.errors.length > 0) {
+        pushToast('Some rows were rejected. Review the errors and upload a corrected complete file.', 'error');
+        return;
+      }
+      setUnresolvedStage(false);
       pushToast(`Staged ${res.staged} ${entity}`, 'success');
       onStaged(res);
     } catch (err) {
@@ -151,18 +160,23 @@ const EntityStageStep: React.FC<EntityStageStepProps> = ({
           </p>
 
           <FileDropzone onFile={handleFile} selectedName={fileName} />
+          {unresolvedStage && (
+            <p role="alert" className="text-sm text-danger-700">
+              This upload is incomplete or its result is unconfirmed. Upload and stage the complete corrected file before leaving this step.
+            </p>
+          )}
 
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={handleDownloadTemplate}>
               Download template
             </Button>
             {onBack && (
-              <Button variant="ghost" onClick={onBack}>
+              <Button variant="ghost" onClick={onBack} disabled={unresolvedStage}>
                 Back
               </Button>
             )}
             {optional && (
-              <Button variant="ghost" onClick={() => onSkip?.()} className="ml-auto">
+              <Button variant="ghost" onClick={() => onSkip?.()} disabled={unresolvedStage} className="ml-auto">
                 Skip this step
               </Button>
             )}
@@ -229,6 +243,9 @@ const EntityStageStep: React.FC<EntityStageStepProps> = ({
           {result?.errors && result.errors.length > 0 && (
             <div className="rounded-md border border-amber-200 bg-amber-50 p-3">
               <p className="text-sm font-medium text-amber-800 mb-1">
+                {result.staged} valid rows are staged. Upload the complete corrected file to replace them.
+              </p>
+              <p className="text-sm font-medium text-amber-800 mb-1">
                 {result.errors.length} row{result.errors.length === 1 ? '' : 's'} reported
                 errors:
               </p>
@@ -243,7 +260,7 @@ const EntityStageStep: React.FC<EntityStageStepProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={() => setSub('map')}>
+            <Button variant="ghost" onClick={() => setSub('map')} disabled={stageMutation.isPending}>
               Back to mapping
             </Button>
             <Button
