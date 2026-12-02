@@ -5,8 +5,9 @@ import EntityStageStep from '../../src/components/migration/steps/EntityStageSte
 
 function Fixture() {
   const [finished, setFinished] = React.useState(false);
+  const entity = new URLSearchParams(window.location.search).get('entity') === 'opening-journal' ? 'opening-journal' : 'customers';
   return finished ? <p>Step completed</p> : (
-    <EntityStageStep batchId="test-batch" entity="customers" title="Customers"
+    <EntityStageStep batchId="test-batch" entity={entity} title={entity === 'customers' ? 'Customers' : 'Trial Balance'}
       optional onStaged={() => setFinished(true)} onSkip={() => setFinished(true)}
       onBack={() => setFinished(true)} />
   );
