@@ -395,12 +395,21 @@ export interface ShopOthersMapping {
   notes?: string;
 }
 
+export interface ShopFeeTaxMapping {
+  /** Marketplace fees include PPN that the seller claims as input tax (#244). */
+  feesIncludePpn?: boolean;
+  /** Effective PPN rate inside the fee amount; defaults to 11. */
+  feePpnRate?: number;
+  inputTaxAccountId?: string | null;
+}
+
 export interface ShopMappings {
   paymentMode: ShopPaymentMode;
   vatInclusive: boolean;
   fees?: ShopFeesMapping;
   shipping?: ShopShippingMapping;
   others?: ShopOthersMapping;
+  tax?: ShopFeeTaxMapping;
 }
 
 export interface RawEcommerceConnection {

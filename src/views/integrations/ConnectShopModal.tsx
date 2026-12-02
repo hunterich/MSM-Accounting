@@ -104,6 +104,10 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
         () => expenseAccounts.map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` })),
         [expenseAccounts]
     );
+    const inputTaxOptions: SelectOption[] = useMemo(
+        () => assetAccounts.map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` })),
+        [assetAccounts]
+    );
     const taxOptions: SelectOption[] = useMemo(
         () => [...assetAccounts, ...liabilityAccounts, ...expenseAccounts].map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` })),
         [assetAccounts, liabilityAccounts, expenseAccounts]
@@ -137,6 +141,10 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
     };
     const setShipping = (key: keyof NonNullable<ShopMappings['shipping']>, value: string | null) => {
         setMappings((prev) => ({ ...prev, shipping: { ...(prev.shipping ?? {}), [key]: value || null } }));
+    };
+    const setFeeTax = (patch: NonNullable<ShopMappings['tax']>) => {
+        setMappings((prev) => ({ ...prev, tax: { ...(prev.tax ?? {}), ...patch } }));
+        setErrors((e) => ({ ...e, 'tax.inputTaxAccountId': '' }));
     };
     const setOther = (key: keyof NonNullable<ShopMappings['others']>, value: string | null) => {
         setMappings((prev) => ({ ...prev, others: { ...(prev.others ?? {}), [key]: (value ?? '') as never } }));
@@ -396,6 +404,48 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     <label className="form-label">Shopee Other Fee</label>
                                     <SearchableSelect options={expenseOptions} value={mappings.fees?.otherPlatformFeeAccountId ?? ''} onChange={(v) => setFee('otherPlatformFeeAccountId', v)} placeholder="Select expense account..." />
                                 </div>
+                            </div>
+                            <div className="border-t border-neutral-200 pt-3 space-y-2">
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={mappings.tax?.feesIncludePpn === true}
+                                        onChange={(e) => setFeeTax({ feesIncludePpn: e.target.checked })}
+                                    />
+                                    <span className="text-sm">
+                                        Platform fees include PPN (PKP: claim it as input tax)
+                                        <span className="block text-neutral-500 text-xs">Commission, service, transaction, campaign and similar fees are split into the net fee and PPN Masukan. Discounts, vouchers, shipping, withholding tax and refunds are not split.</span>
+                                    </span>
+                                </label>
+                                {mappings.tax?.feesIncludePpn === true && (
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="form-label">Input Tax (PPN Masukan) Account <span className="text-danger-600">*</span></label>
+                                            <SearchableSelect
+                                                options={inputTaxOptions}
+                                                value={mappings.tax?.inputTaxAccountId ?? ''}
+                                                onChange={(v) => setFeeTax({ inputTaxAccountId: v || null })}
+                                                placeholder="Select asset account..."
+                                            />
+                                            {fieldErr('tax.inputTaxAccountId')}
+                                        </div>
+                                        <div>
+                                            <label className="form-label" htmlFor="fee-ppn-rate">PPN Included in Fees (%)</label>
+                                            <input
+                                                id="fee-ppn-rate"
+                                                type="number"
+                                                min={0.01}
+                                                max={20}
+                                                step={0.01}
+                                                className="form-control"
+                                                value={mappings.tax?.feePpnRate ?? 11}
+                                                onChange={(e) => setFeeTax({ feePpnRate: Number(e.target.value) || undefined })}
+                                            />
+                                            <span className="integrations-field-hint">Effective rate in the fee amount: 11 for 12% PPN on DPP 11/12.</span>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}

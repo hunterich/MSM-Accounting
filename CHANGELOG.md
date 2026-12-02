@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added — gross profit on the profit and loss statement (#241)
+- The P&L now reads: Revenue (net of returns and discounts) − Cost of Goods Sold = **Gross Profit**; − Operating Expenses = **Operating Profit**; + Other Income − Other Expenses = **Net Profit**. The comparison report adds gross profit, and the CSV export carries the new subtotals.
+- No setup needed. An account's report group decides its line when it names one ("Harga Pokok Penjualan", "Pendapatan Lain-lain", "Beban Lain-lain", or an explicit operating group). Otherwise the accounts the app already posts to decide it: cost of goods sold, inventory variance and purchase return variance, and every item's COGS account, are COGS; late fees, purchase discounts and gains on asset disposal are other income; losses on asset disposal are other expenses. Nothing is guessed from "the first account of a type".
+- Totals that other screens rely on (total revenue, total expense, net income, and so the balance sheet and year-end close) are unchanged. The dashboard's COGS figure now uses the same rules.
+
+### Added — PPN on marketplace fees can be claimed as input tax (#244)
+- New shop setting under settlement fee accounts: **Platform fees include PPN**, with an input tax (PPN Masukan) account and the effective rate in the fee (default 11, for 12% PPN on DPP 11/12). It is off by default, so existing shops post exactly as before.
+- When on, each PPN-bearing fee in a settlement (commission, service/affiliate, order processing, transaction, campaign, Growth Xtra, free-shipping Xtra and other platform fees) posts its net amount to the fee account and the PPN (fee × rate ÷ (100 + rate), rounded per fee) to input tax. Discounts, vouchers, shipping, withholding tax and refunds are not split. The wallet still releases exactly the statement amount.
+- A settlement is refused, with nothing posted, if the setting is on without an active, postable asset account for input tax.
+- Not yet covered: recording the platform's monthly tax invoice number and reconciling it to the PPN posted.
+
 ### Security — critical and high dependency advisories cleared (#295)
 - `react-router-dom` / `react-router` 7.18.4 → 7.18.5 (high: [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f), [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and the indirect `cross-spawn` 7.0.6 → 7.1.2 (critical, Windows only: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). Both stay within their current major versions; no application code changes.
 - `npm audit --audit-level=high` passes again, so the CI dependency audit is green. The nine moderate findings (Next.js, the Google sign-in chain, the PWA build tooling, terser) remain visible as warnings and are tracked in SEC-06; several need major upgrades.

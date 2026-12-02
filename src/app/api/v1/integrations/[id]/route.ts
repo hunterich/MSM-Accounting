@@ -115,7 +115,7 @@ export const PUT = withPermission({ module: 'INTEGRATIONS', action: 'edit' }, as
     // Reject foreign, inactive or non-postable GL mappings on the server.
     if (parsed.data.mappings) {
       const mapping = parsed.data.mappings;
-      const ids = [...new Set([mapping.fees, mapping.shipping, mapping.others]
+      const ids = [...new Set([mapping.fees, mapping.shipping, mapping.others, mapping.tax]
         .flatMap(group => Object.entries(group ?? {})
           .filter(([key, value]) => key.endsWith('AccountId') && typeof value === 'string' && value.length > 0)
           .map(([, value]) => value as string)))];

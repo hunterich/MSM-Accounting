@@ -41,6 +41,13 @@ export const TIKTOK_COLUMN_TO_KEY: Record<string, SettlementFeeKey> = {
   pphpasal22dipungut: 'customTax',
 };
 
+// Platform fees that carry PPN on the platform's tax invoice (#244). Discounts,
+// vouchers, shipping, withholding tax and refunds are not PPN-bearing fees.
+export const PPN_BEARING_FEE_KEYS: ReadonlySet<SettlementFeeKey> = new Set<SettlementFeeKey>([
+  'commissionFee', 'serviceFee', 'orderProcessingFee', 'transactionFee', 'campaignFee',
+  'growthXtraFee', 'freeShippingXtraFee', 'otherPlatformFee',
+]);
+
 // canonical key → [ShopMappings group, field]. The actual GL account lives in mappings[group][field],
 // configured by the operator on the integration form.
 export const KEY_TO_SLOT: Record<SettlementFeeKey, ['fees' | 'shipping' | 'others', string]> = {
