@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Security — five of the nine moderate dependency advisories cleared
+- `next` 15.5.28 → 15.5.29 ([GHSA-7qx7-33qx-rqx2](https://github.com/advisories/GHSA-7qx7-33qx-rqx2), [GHSA-f3mh-rxg3-f5g2](https://github.com/advisories/GHSA-f3mh-rxg3-f5g2), [GHSA-pc58-hwjq-p385](https://github.com/advisories/GHSA-pc58-hwjq-p385)). Exposure was low: the API does not use `next/image` and the middleware runs on the Node.js runtime, not Edge.
+- `google-auth-library` 10.6.1 → 10.9.1 brings `gaxios` 7.3.1, which no longer depends on `rimraf`. That removes the flagged `rimraf` → `glob` 10 → `minimatch` 9 chain (30 packages fewer in the lockfile).
+- Indirect `terser` 5.48.0 → 5.51.4 ([GHSA-6jpm-p5cq-9q44](https://github.com/advisories/GHSA-6jpm-p5cq-9q44)).
+- `npm audit` now reports 4 moderate entries, all in the PWA build tooling (`vite-plugin-pwa` → `workbox-build` → `glob` 11 / `minimatch` 10). They run only at build time, and the latest `workbox-build` (7.4.1) still requires `glob` 11, which has no patched release. No application code changes.
+
 ### Security — critical and high dependency advisories cleared (#295)
 - `react-router-dom` / `react-router` 7.18.4 → 7.18.5 (high: [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f), [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and the indirect `cross-spawn` 7.0.6 → 7.1.2 (critical, Windows only: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). Both stay within their current major versions; no application code changes.
 - `npm audit --audit-level=high` passes again, so the CI dependency audit is green. The nine moderate findings (Next.js, the Google sign-in chain, the PWA build tooling, terser) remain visible as warnings and are tracked in SEC-06; several need major upgrades.
