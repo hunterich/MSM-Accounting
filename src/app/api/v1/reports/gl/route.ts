@@ -6,6 +6,7 @@ import { requireOrg, ok, err, ApiError } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { reportDate } from '@/lib/subledger-history';
 import { loadOrgAccountDefaults, selectCashFlowAccountIds } from '@/lib/account-defaults';
+import { loadProfitLossClassification } from '@/lib/profit-loss-classification';
 import { readStockMovement } from '@/lib/stock-movement';
 import { asMoney } from '@/lib/money';
 import {
@@ -133,11 +134,12 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
         },
       });
 
+      const classification = await loadProfitLossClassification(prisma, orgId, accounts, await loadOrgAccountDefaults(prisma, orgId));
       return ok({
         type,
         dateFrom,
         dateTo,
-        ...buildProfitLossReport(accounts, lines),
+        ...buildProfitLossReport(accounts, lines, classification),
       });
     }
 
@@ -154,6 +156,7 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
         return err('compareDateFrom must be before or equal to compareDateTo', 400);
       }
 
+      const classification = await loadProfitLossClassification(prisma, orgId, accounts, await loadOrgAccountDefaults(prisma, orgId));
       const [currentLines, compareLines] = await Promise.all([
         readJournalTotals(prisma, {
           entry: {
@@ -180,8 +183,8 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
         compareDateFrom,
         compareDateTo,
         ...buildProfitLossMultiPeriodReport(
-          buildProfitLossReport(accounts, currentLines),
-          buildProfitLossReport(accounts, compareLines),
+          buildProfitLossReport(accounts, currentLines, classification),
+          buildProfitLossReport(accounts, compareLines, classification),
         ),
       });
     }

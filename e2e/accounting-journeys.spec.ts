@@ -304,6 +304,9 @@ test('invoice draft survives reload → sales/tax/COGS journals → receipt form
   await expectTrialBalance(page, [['1-1000', 3996, 0], ['1-1200', 0, 0], ['1-1300', 8000, 0], ['2-1000', 0, 10000], ['2-1100', 0, 396], ['4-1000', 0, 3600], ['5-1000', 2000, 0]])
   const pl = await api(page, `/reports/gl?type=profit-loss&dateFrom=${DATE}&dateTo=${DATE}`)
   expect(pl.summary).toMatchObject({ totalRevenue: 3600, totalExpense: 2000, netIncome: 1600 })
+  // The sale's cost lands in Cost of Goods Sold, giving gross profit (#241).
+  expect(pl.summary).toMatchObject({ netSales: 3600, costOfGoodsSold: 2000, grossProfit: 1600, operatingExpenses: 0, operatingProfit: 1600 })
+  expect(pl.sections.find((s: { id: string }) => s.id === 'COGS').rows.map((r: { accountCode: string }) => r.accountCode)).toEqual(['5-1000'])
   const bs = await api(page, `/reports/gl?type=balance-sheet&asOfDate=${DATE}`)
   expect(bs.summary).toMatchObject({ totalAssets: 11996, totalLiabilities: 10396, currentEarnings: 1600, totalLiabilitiesAndEquity: 11996 })
 })

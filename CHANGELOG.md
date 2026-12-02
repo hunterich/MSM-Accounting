@@ -7,11 +7,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### Security — five of the nine moderate dependency advisories cleared
+### Security — five of the nine moderate dependency advisories cleared (#303)
 - `next` 15.5.28 → 15.5.29 ([GHSA-7qx7-33qx-rqx2](https://github.com/advisories/GHSA-7qx7-33qx-rqx2), [GHSA-f3mh-rxg3-f5g2](https://github.com/advisories/GHSA-f3mh-rxg3-f5g2), [GHSA-pc58-hwjq-p385](https://github.com/advisories/GHSA-pc58-hwjq-p385)). Exposure was low: the API does not use `next/image` and the middleware runs on the Node.js runtime, not Edge.
 - `google-auth-library` 10.6.1 → 10.9.1 brings `gaxios` 7.3.1, which no longer depends on `rimraf`. That removes the flagged `rimraf` → `glob` 10 → `minimatch` 9 chain (30 packages fewer in the lockfile).
 - Indirect `terser` 5.48.0 → 5.51.4 ([GHSA-6jpm-p5cq-9q44](https://github.com/advisories/GHSA-6jpm-p5cq-9q44)).
 - `npm audit` now reports 4 moderate entries, all in the PWA build tooling (`vite-plugin-pwa` → `workbox-build` → `glob` 11 / `minimatch` 10). They run only at build time, and the latest `workbox-build` (7.4.1) still requires `glob` 11, which has no patched release. No application code changes.
+
+### Added — encrypted, monitored backups with an offsite copy (#285, toward #250)
+- Backups are encrypted before they reach disk (OpenSSL CMS, AES-256-GCM, RSA-OAEP to a fingerprint-pinned public certificate; the private recovery key never lives on the server). A platform admin can choose **Linux M8 (SFTP)** or **offsite S3** in Settings → Backup & Restore once an operator provisions it; **Test destination** sends only a synthetic encrypted sample and verifies the remote copy (SHA-256 readback or object size).
+- In production a verified remote copy is required; the app warns after 24 hours without a successful backup, and monitoring can alert on failures, missed runs and low disk space. See `docs/BACKUP-OPERATIONS.md`.
+- Operator action: do not deploy until the updated Compose configuration, the migration, an approved destination, recovery-key custody and alert routing are ready. #250 stays open for deployment and restore acceptance.
+
+### Changed — marketplace order imports (#288, #289; completes #245)
+- Unsupported platforms are blocked (#288): shop creation offers only Shopee and TikTok, an existing shop's platform is read-only, and parsing, review and posting refuse unsupported shops and exports from the other platform.
+- Large files are reviewed in requests of up to 100 orders and posted in sequential batches of up to 50 (#289). Each batch is checked against the shop and tax settings shown in the review, and posting stops if they changed. If a response is lost, reviewing again recognises the posted orders, so nothing is duplicated.
+
+### Fixed — migration wizard keeps rejected rows visible (#299, toward #167)
+- When an upload has rejected rows, the wizard stays on the preview, shows the accepted count and each error, and asks for the complete corrected file before moving on. A failed or lost staging response counts as unconfirmed, because the server may already have saved part of the file.
+
+### Security — invoice email respects invoice access (#296); common passwords refused (#298)
+- Emailing an invoice now applies the user's own-or-all invoice access before finalizing or sending, so a user limited to their own invoices cannot email (or finalize) another user's.
+- New passwords on a short local list of common choices (e.g. `password123`, `qwerty123`) are refused, including case and surrounding-space variants. Existing passwords are unaffected. Partial progress on #237.
+
+### Tests — shop VAT settings journey (#293)
+- A browser journey changes a shop's VAT treatment through the settings screen, confirms it persists, that wallet and fee/note mappings are preserved, that only future import reviews change, and that editing settings posts nothing.
+
+### Added — gross profit on the profit and loss statement (#241)
+- The P&L now reads: Revenue (net of returns and discounts) − Cost of Goods Sold = **Gross Profit**; − Operating Expenses = **Operating Profit**; + Other Income − Other Expenses = **Net Profit**. The comparison report adds gross profit, and the CSV export carries the new subtotals.
+- No setup needed. An account's report group decides its line when it names one ("Harga Pokok Penjualan", "Pendapatan Lain-lain", "Beban Lain-lain", or an explicit operating group). Otherwise the accounts the app already posts to decide it: cost of goods sold, inventory variance and purchase return variance, and every item's COGS account, are COGS; late fees, purchase discounts and gains on asset disposal are other income; losses on asset disposal are other expenses. Nothing is guessed from "the first account of a type".
+- Totals that other screens rely on (total revenue, total expense, net income, and so the balance sheet and year-end close) are unchanged. The dashboard's COGS figure now uses the same rules.
+
+### Added — PPN on marketplace fees can be claimed as input tax (#244)
+- New shop setting under settlement fee accounts: **Platform fees include PPN**, with an input tax (PPN Masukan) account and the effective rate in the fee (default 11, for 12% PPN on DPP 11/12). It is off by default, so existing shops post exactly as before.
+- When on, each PPN-bearing fee in a settlement (commission, service/affiliate, order processing, transaction, campaign, Growth Xtra, free-shipping Xtra and other platform fees) posts its net amount to the fee account and the PPN (fee × rate ÷ (100 + rate), rounded per fee) to input tax. Discounts, vouchers, shipping, withholding tax and refunds are not split. The wallet still releases exactly the statement amount.
+- A settlement is refused, with nothing posted, if the setting is on without an active, postable asset account for input tax.
+- Not yet covered: recording the platform's monthly tax invoice number and reconciling it to the PPN posted.
 
 ### Security — critical and high dependency advisories cleared (#295)
 - `react-router-dom` / `react-router` 7.18.4 → 7.18.5 (high: [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f), [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and the indirect `cross-spawn` 7.0.6 → 7.1.2 (critical, Windows only: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). Both stay within their current major versions; no application code changes.
