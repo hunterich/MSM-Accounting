@@ -88,7 +88,7 @@ const Integrations = () => {
             label: '',
             render: (_: unknown, row: EcommerceConnection) => (
                 <div className="row-actions-end">
-                    <Button icon={<Settings size={14} />} size="small" variant="secondary" disabled={!canEdit} onClick={() => setSettingsShopId(row.id)} />
+                    <Button icon={<Settings size={14} />} size="small" variant="secondary" aria-label="Shop settings" disabled={!canEdit} onClick={() => setSettingsShopId(row.id)} />
                     <Button icon={<FileUp size={14} />} size="small" variant="secondary" disabled={!canEdit} onClick={() => setSettlementShopId(row.id)} title="Import settlement statement" />
                     <Button icon={<Trash2 size={14} />} size="small" variant="danger" disabled={!canDelete} onClick={() => handleDeleteShop(row.id)} />
                 </div>

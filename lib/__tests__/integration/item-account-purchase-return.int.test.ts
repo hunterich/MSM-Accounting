@@ -19,8 +19,8 @@ async function fixture(custom: boolean, method: 'FIFO' | 'WEIGHTED_AVERAGE' = 'F
   ] } }, include: { lines: true } });
   await prisma.$transaction(tx => postBillToLedger(tx, org.orgId, bill));
   const ret = await prisma.purchaseReturn.create({ data: { organizationId: org.orgId, vendorId, billId: bill.id, number: 'PR-ITEM', returnDate: date, status: 'APPROVED', returnAccountId: org.accounts.apControl, lines: { create: [
-    { lineNo: 1, itemId: first.id, description: 'A', qtyReturn: 1 },
-    { lineNo: 2, itemId: second.id, description: 'B', qtyReturn: 1 },
+    { lineNo: 1, itemId: first.id, description: 'A', qtyReturn: 1, price: 100, lineTotal: 100 },
+    { lineNo: 2, itemId: second.id, description: 'B', qtyReturn: 1, price: 200, lineTotal: 200 },
   ] } } });
   return { org, inventory, first, second, bill, ret };
 }

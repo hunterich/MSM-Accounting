@@ -7,8 +7,8 @@ import Modal from '../../components/UI/Modal';
 import StatusTag from '../../components/UI/StatusTag';
 import {
   useBackupSettings, useUpdateBackupSettings, useBackupHistory,
-  useRunBackup, useRestoreBackup, downloadBackupFile,
-  type FolderDestination, type BackupRecord,
+  useRunBackup, useRestoreBackup, useTestBackupDestination, downloadBackupFile,
+  type FolderDestination, type BackupRecord, type OffsiteTarget,
 } from '../../hooks/useBackup';
 
 function formatBytes(n: number): string {
@@ -22,6 +22,7 @@ export default function BackupPanel() {
   const updateSettings = useUpdateBackupSettings();
   const runBackup = useRunBackup();
   const restore = useRestoreBackup();
+  const testDestination = useTestBackupDestination();
   const { data: history } = useBackupHistory(1);
 
   const [restoreTarget, setRestoreTarget] = useState<BackupRecord | null>(null);
@@ -42,6 +43,23 @@ export default function BackupPanel() {
 
   return (
     <div className="space-y-4">
+      <Card title="Backup health">
+        <p className="text-sm">
+          Last successful {settings.protectedBackups ? 'encrypted offsite ' : ''}backup:{' '}
+          {settings.freshness.lastSuccess ? new Date(settings.freshness.lastSuccess).toLocaleString() : 'None recorded'}
+        </p>
+        {settings.freshness.stale && <p role="alert" className="text-sm text-danger-600">
+          No successful backup in the last 24 hours. Check the backup history and server settings.
+        </p>}
+        {settings.protectedBackups && (!settings.protectionConfigured || !settings.monitoringConfigured) &&
+          <p role="alert" className="text-sm text-danger-600">
+            {!settings.protectionConfigured ? 'Server encryption and offsite storage are not configured. ' : ''}
+            {!settings.monitoringConfigured ? 'The independent backup alert is not configured.' : ''}
+          </p>}
+        {settings.protectedBackups && <p className="text-xs mt-2">
+          Restore encrypted archives using the offline recovery runbook; the private key is not on this server.
+        </p>}
+      </Card>
       {!settings.pgToolsOk && (
         <Card title="⚠️ Backup tools not found">
           <p className="text-sm">{settings.pgToolsMessage}</p>
@@ -63,7 +81,7 @@ export default function BackupPanel() {
             <option value="DAILY">Every day</option>
             <option value="WEEKLY">Every week</option>
           </select>
-          <span>at {settings.times.join(' & ')}</span>
+          <span>at {settings.times.join(' & ')}{settings.timeZone ? ` (${settings.timeZone})` : ''}</span>
         </div>
         <p className="text-xs opacity-70 mt-2">
           Keeps the last {settings.retentionDailyCount} daily backups + a monthly copy for {settings.retentionMonthlyCount} months.
@@ -76,12 +94,39 @@ export default function BackupPanel() {
           <Button text="Back up now" variant="primary" icon={<DatabaseBackup size={16} />}
             loading={runBackup.isPending} onClick={() => runBackup.mutate()} />
         </div>
+        {runBackup.data && runBackup.data.status !== 'SUCCESS' &&
+          <p role="alert" className="text-sm text-danger-600 mt-2">Backup did not fully complete. See Backup history.</p>}
         {runBackup.isError && <p className="text-sm text-danger-600 mt-2">{(runBackup.error as Error).message}</p>}
       </Card>
 
+      {settings.protectedBackups && <Card title="Offsite backup destination">
+        <div className="flex flex-wrap gap-3 items-center">
+          <label className="flex gap-2 items-center text-sm">
+            Destination
+            <select value={settings.effectiveOffsiteTarget ?? ''} disabled={updateSettings.isPending}
+              onChange={(e) => { testDestination.reset(); updateSettings.mutate({ offsiteTarget: e.target.value as OffsiteTarget }); }}
+              className="h-9 px-2 rounded-md border border-neutral-300 bg-neutral-0">
+              {!settings.offsiteTargets.some(target => target.id === settings.effectiveOffsiteTarget) &&
+                <option value={settings.effectiveOffsiteTarget ?? ''} disabled>Not configured</option>}
+              {settings.offsiteTargets.map(target => <option key={target.id} value={target.id}>{target.label}</option>)}
+            </select>
+          </label>
+          <Button text="Test destination" variant="secondary" loading={testDestination.isPending}
+            disabled={updateSettings.isPending || !settings.protectionConfigured}
+            onClick={() => { if (settings.effectiveOffsiteTarget) testDestination.mutate(settings.effectiveOffsiteTarget); }} />
+        </div>
+        <p className="text-xs mt-2">This test sends an encrypted sample, not your accounting data. An operator provisions hosts and keys outside the app.</p>
+        {testDestination.isSuccess && <p role="status" className="text-sm mt-2">Destination test passed.</p>}
+        {(testDestination.error || updateSettings.error) && <p role="alert" className="text-sm text-danger-600 mt-2">
+          {(testDestination.error || updateSettings.error)?.message}
+        </p>}
+      </Card>}
+
       <Card title="Where to save" actions={<Button text="Add folder" variant="secondary" icon={<Plus size={16} />} onClick={addDest} />}>
         {settings.folderDestinations.length === 0 && (
-          <p className="text-sm opacity-70">No folders yet. Add your external drive folder, Google Drive folder, or OneDrive folder.</p>
+          <p className="text-sm opacity-70">{settings.protectedBackups
+            ? 'No optional folders. Protected backups use the offsite destination selected above.'
+            : 'No folders yet. Add an optional destination folder.'}</p>
         )}
         {settings.folderDestinations.map((d, i) => (
           <div key={i}>
@@ -118,14 +163,14 @@ export default function BackupPanel() {
                         </span>
                       ))}
                 </td>
-                <td><StatusTag status={r.status} /></td>
+                <td><StatusTag status={r.status} />{r.error && <p className="text-xs">{r.error}</p>}</td>
                 <td className="text-right whitespace-nowrap">
                   {r.fileName !== '(failed)' && (
                     <>
-                      <Button text="Download" variant="ghost" icon={<Download size={14} />}
-                        onClick={() => { downloadBackupFile(r.id, r.fileName).catch((e) => window.alert('Download failed: ' + (e instanceof Error ? e.message : String(e)))); }} />
-                      <Button text="Restore" variant="danger" icon={<RotateCcw size={14} />}
-                        onClick={() => { setRestoreTarget(r); setConfirmText(''); }} />
+                      {settings.downloadEnabled && (!settings.protectedBackups || r.fileName.endsWith('.dump.cms')) && <Button text="Download" variant="ghost" icon={<Download size={14} />}
+                        onClick={() => { downloadBackupFile(r.id, r.fileName).catch((e) => window.alert('Download failed: ' + (e instanceof Error ? e.message : String(e)))); }} />}
+                      {!settings.protectedBackups && !r.fileName.endsWith('.dump.cms') && <Button text="Restore" variant="danger" icon={<RotateCcw size={14} />}
+                        onClick={() => { setRestoreTarget(r); setConfirmText(''); }} />}
                     </>
                   )}
                 </td>

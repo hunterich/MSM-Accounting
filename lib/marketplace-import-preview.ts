@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { assertSupportedOrderImportPlatform } from './marketplace-platform';
 import { marketplaceReviewContext } from './marketplace-review-context';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { calculateMarketplaceOrderTotals, marketplaceReturnReviewReason, type ImportOrder } from './marketplace-import';
@@ -44,7 +45,7 @@ export async function previewMarketplaceOrders(
   const [conn, org] = await Promise.all([
     prisma.ecommerceConnection.findFirst({
       where: { id: connectionId, organizationId: orgId },
-      select: { customerId: true, holdingAccountId: true, salesTypeId: true, mappings: true },
+      select: { platform: true, customerId: true, holdingAccountId: true, salesTypeId: true, mappings: true },
     }),
     prisma.organization.findUnique({
       where: { id: orgId },
@@ -52,6 +53,7 @@ export async function previewMarketplaceOrders(
     }),
   ]);
   if (!conn) throw new Error(`Ecommerce connection not found: ${connectionId}`);
+  assertSupportedOrderImportPlatform(conn.platform);
   if (!org) throw new Error(`Organization not found: ${orgId}`);
 
   const orderNos = [...new Set(orders.map((order) => order.orderNo))];

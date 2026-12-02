@@ -7,6 +7,14 @@ on:
   pull_request:
 
 jobs:
+  caddy-upload-limits:
+    name: Caddy upload limits
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate proxy limits with a synthetic backend
+        run: bash scripts/test-caddy-upload-limits.sh
+
   # Separate job: moderate findings are visible warnings; high/critical
   # findings fail this audit without stopping independent test/build jobs.
   audit:

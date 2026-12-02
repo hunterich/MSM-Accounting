@@ -121,7 +121,7 @@ describe('warehouse book value, carrying lots and source identity', () => {
         const originalLot = await prisma.inventoryLot.findFirstOrThrow({ where: { organizationId: f.org.orgId, documentId: original.id } });
         const ret = await prisma.purchaseReturn.create({ data: { organizationId: f.org.orgId, vendorId, number: 'SUPPLIER-RACE', billId: original.id,
           returnDate: DATE, status: 'APPROVED', warehouseId: null, returnAccountId: f.org.accounts.grIrClearing,
-          lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', qtyReturn: 2 } } } });
+          lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', qtyReturn: 2, price: 1000, lineTotal: 2000 } } } });
         if (voiding) await prisma.$transaction(tx => postPurchaseReturnOnApproval(tx, ret.id));
         const incoming = await bill('INCOMING', 3, 2000);
         const returnAction = (tx: Prisma.TransactionClient) => voiding
@@ -134,7 +134,9 @@ describe('warehouse book value, carrying lots and source identity', () => {
         expect(await pool(f, null)).toEqual({ quantity, lotQuantity: quantity, value, lotValue: value });
         expect(await pool(f, f.b)).toEqual({ quantity: 2, lotQuantity: 2, value: 18000, lotValue: 18000 });
         expect(await accountBalance(f.org.orgId, f.org.accounts.inventoryAsset)).toBe(value + 18000);
-        expect(await accountBalance(f.org.orgId, f.org.accounts.grIrClearing)).toBe(voiding ? 0 : removed);
+        // Clearing holds the agreed value (2 × 1,000); stock left at carrying cost (#220).
+        expect(await accountBalance(f.org.orgId, f.org.accounts.grIrClearing)).toBe(voiding ? 0 : 2000);
+        expect(await accountBalance(f.org.orgId, f.org.accounts.apReturnVariance)).toBe(voiding ? 0 : removed - 2000);
         // Physical return never clears the original payable; only the receipt
         // creates an additional payable. No debit note is posted in these cases.
         expect(await accountBalance(f.org.orgId, f.org.accounts.apControl)).toBe(-11000);
@@ -304,9 +306,10 @@ describe('warehouse book value, carrying lots and source identity', () => {
       await prisma.$transaction(tx => postBillToLedger(tx, f.org.orgId, bill));
       const ret = await prisma.purchaseReturn.create({ data: { organizationId: f.org.orgId, vendorId, number: 'SUPPLIER-RETURN',
         billId: bill.id, returnDate: DATE, status: 'APPROVED', warehouseId: f.b, returnAccountId: f.org.accounts.grIrClearing,
-        lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', qtyReturn: 1 } } } });
+        lines: { create: { lineNo: 1, itemId: f.itemId, description: 'Stock', qtyReturn: 1, price: 1200, lineTotal: 1200 } } } });
       await prisma.$transaction(tx => postPurchaseReturnOnApproval(tx, ret.id));
       expect(await pool(f, f.b)).toEqual({ quantity: 2, lotQuantity: 2, value: 2400, lotValue: 2400 });
+      expect(await accountBalance(f.org.orgId, f.org.accounts.apReturnVariance)).toBe(0);
       expect(await accountBalance(f.org.orgId, f.org.accounts.grIrClearing)).toBe(1200);
       expect(await accountBalance(f.org.orgId, f.org.accounts.apControl)).toBe(-3600);
       await prisma.$transaction(tx => voidPurchaseReturn(tx, f.org.orgId, ret.id, { date: DATE }));

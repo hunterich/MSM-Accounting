@@ -4,7 +4,7 @@ import { corsPreflightResponse } from '@/lib/cors';
 import { requireOrg, ok, err, ApiError } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { parseStatement } from '@/lib/bank-statement-parser';
-import { MAX_BANK_STATEMENT_BYTES, declaredBodyTooLarge, fileTooLarge } from '@/lib/upload-limits';
+import { MAX_BANK_STATEMENT_BYTES, declaredBodyTooLarge, fileTooLarge, readLimitedMultipart, UploadBodyTooLarge } from '@/lib/upload-limits';
 
 export const runtime = 'nodejs';
 
@@ -104,7 +104,11 @@ export const POST = withPermission({ module: 'BANKING', action: 'create' }, asyn
   const declaredTooLarge = declaredBodyTooLarge(req.headers, MAX_BANK_STATEMENT_BYTES);
   if (declaredTooLarge) return err(declaredTooLarge, 413);
 
-  const formData = await req.formData();
+  let formData: FormData;
+  try { formData = await readLimitedMultipart(req, MAX_BANK_STATEMENT_BYTES); }
+  catch (error) {
+    return error instanceof UploadBodyTooLarge ? err(error.message, 413) : err('Invalid multipart form data', 400);
+  }
   const file = formData.get('file') as File | null;
   const bankAccountId = formData.get('bankAccountId') as string | null;
 

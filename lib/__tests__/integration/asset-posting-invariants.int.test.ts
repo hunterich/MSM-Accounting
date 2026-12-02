@@ -87,7 +87,7 @@ async function seedGainLossAccounts(orgId: string): Promise<{ gainId: string; lo
   const gain = await prisma.account.create({
     data: {
       organizationId: orgId,
-      code: `49${Math.floor(Math.random() * 90 + 10)}`,
+      code: '49-TEST-GAIN',
       name: 'Gain on disposal of assets',
       type: 'REVENUE',
       normalSide: 'CREDIT',
@@ -99,7 +99,7 @@ async function seedGainLossAccounts(orgId: string): Promise<{ gainId: string; lo
   const loss = await prisma.account.create({
     data: {
       organizationId: orgId,
-      code: `59${Math.floor(Math.random() * 90 + 10)}`,
+      code: '59-TEST-LOSS',
       name: 'Loss on disposal of assets',
       type: 'EXPENSE',
       normalSide: 'DEBIT',
@@ -125,14 +125,14 @@ async function seedDisposableAsset(org: TestOrg, opts: {
   // account that is not an Asset (contra-asset) account (SEC-04).
   const fixedAsset = await prisma.account.create({
     data: {
-      organizationId: org.orgId, code: `16${Math.floor(Math.random() * 90 + 10)}`, name: 'Equipment',
+      organizationId: org.orgId, code: '16-TEST-ASSET', name: 'Equipment',
       type: 'ASSET', normalSide: 'DEBIT', isActive: true, isPostable: true,
     },
     select: { id: true },
   });
   const accumDep = await prisma.account.create({
     data: {
-      organizationId: org.orgId, code: `17${Math.floor(Math.random() * 90 + 10)}`, name: 'Accumulated Depreciation - Equipment',
+      organizationId: org.orgId, code: '17-TEST-ACCUM', name: 'Accumulated Depreciation - Equipment',
       type: 'ASSET', normalSide: 'CREDIT', isActive: true, isPostable: true,
     },
     select: { id: true },

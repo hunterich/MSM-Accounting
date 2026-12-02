@@ -28,6 +28,11 @@ export async function lockEligibleNoteReturn(
   if (ret.status === 'DRAFT' || ret.status === 'VOID') {
     throw new ApiError(`Cannot apply or submit this note: linked ${label} is ${ret.status.toLowerCase()}`, 422);
   }
+  // A return awaiting approval has not posted yet. Applying its note first
+  // would credit the returns account with nothing to offset it (#220).
+  if (ret.status === 'PENDING_APPROVAL') {
+    throw new ApiError(`Cannot apply or submit this note until the linked ${label} is approved`, 422);
+  }
   const partyId = 'customerId' in ret ? ret.customerId : ret.vendorId;
   const sourceId = 'invoiceId' in ret ? ret.invoiceId : ret.billId;
   if (partyId !== note.partyId || sourceId !== note.sourceId) {

@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Security — critical and high dependency advisories cleared (#295)
+- `react-router-dom` / `react-router` 7.18.4 → 7.18.5 (high: [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f), [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and the indirect `cross-spawn` 7.0.6 → 7.1.2 (critical, Windows only: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). Both stay within their current major versions; no application code changes.
+- `npm audit --audit-level=high` passes again, so the CI dependency audit is green. The nine moderate findings (Next.js, the Google sign-in chain, the PWA build tooling, terser) remain visible as warnings and are tracked in SEC-06; several need major upgrades.
+
+### Fixed — purchase returns post when saved from the form, and the clearing account reconciles with debit notes (#220)
+- **Returns saved with "Save & Create Debit Note" now post.** The form saves them as *Pending Debit Note*, and only *Approved* returns used to post, so returned stock stayed on the books and each debit note credited the clearing account with nothing to offset it. Sales returns already posted on both statuses; purchase returns now match.
+- **A purchase return is booked at the agreed supplier value.** The return debits `1-1500 Purchase Returns Clearing` with the net amount the supplier will credit (from the bill price, before PPN), credits inventory at the stock's carrying cost, and posts the difference to a new *Purchase Return Cost Difference* account (default `5-1900 Inventory Variance`, changeable in Settings). The debit note credits clearing with the same net amount and reverses the PPN, so clearing is zero once the supplier credits the agreed value; any balance is the credit still owed.
+- **Non-stock return lines** (services, expenses) now credit the account their bill line was charged to, instead of leaving a credit in clearing. Returning a line bought as a fixed asset is refused; record its disposal instead.
+- **No guessing for the clearing and variance accounts.** The clearing role dropped keywords that also match unrelated accounts and no longer falls back to the first asset or expense account (it once resolved to Cash and Bank); posting stops with a clear message instead. When the supplier credit equals the stock cost no variance account is needed.
+- Voiding a return reverses the whole entry, variance included, and stays blocked while an applied debit note exists. Posted journals are not changed.
+- A credit or debit note can no longer be applied or submitted while its linked return is still awaiting approval: the return has not posted yet, so the note would credit the returns account with nothing to offset it. A draft note can still be prepared.
+- A purchase return's chosen returns account must be an active, postable account of the same company when it posts. Returning a line bought as a fixed asset is refused at any price, including zero.
+- Not covered: a debit note with no linked return (for example a price allowance) still credits the account chosen on the note, which defaults to clearing. Choose the right account on those notes until an allowance default is agreed. Returns already saved as *Pending Debit Note* before this change were never posted; review them if any exist.
+
 ### Security — a production server starts empty: no demo company or data (SEC-05)
 - With `NODE_ENV=production` (always set in the backend Docker image) `npm run db:seed` now applies the raw indexes and creates only the first administrator from `SEED_ADMIN_EMAIL` (optional `SEED_ADMIN_NAME`), with a one-time password printed once or `SEED_ADMIN_PASSWORD` (published demo passwords refused), and a forced change at first sign-in. That person creates the company in the app, which writes the standard chart of accounts and roles. Before, the production seed created the demo company with its customers, vendors, items, postings and demo logins.
 - Existing users are never changed; on an empty database without `SEED_ADMIN_EMAIL` the seed stops with instructions. Existing installs keep their data: the seed no longer touches the demo company there.
@@ -22,7 +36,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Sign-in email is case-insensitive:** `Budi@company.com` now finds `budi@company.com` (exact lowercase match first, then a case-insensitive match for older mixed-case rows), for password and Google sign-in.
 - **Unknown emails take as long as wrong passwords:** sign-in runs the same password check against a decoy when there is no account, so response time does not reveal which emails exist.
 - New tests: sign-out revocation against PostgreSQL (refused everywhere, other sessions unaffected, expired rows pruned), unit tests for logout, error masking, upload limits, email escaping and the sign-in lookup and timing.
-
 
 ### Fixed — sales returns and discounts reduce revenue instead of appearing as expenses (#220)
 - New companies post sales returns and credit notes to `4-1100 Sales Returns`, and customer payment discounts to `4-1200 Sales Discount`. Both are contra-revenue accounts (revenue type, credit normal side), so the P&L revenue section shows net sales: sales revenue less returns and discounts. The standard chart no longer creates `5-2000 Sales Returns` or `5-3000 Sales Discount Expense`.

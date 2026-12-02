@@ -1142,6 +1142,7 @@ const folderDestinationSchema = z.object({
 });
 
 export const updateBackupSettingsInputSchema = z.object({
+  offsiteTarget: z.enum(['S3', 'LINUX_M8']).optional(),
   enabled: z.boolean().optional(),
   frequency: z.enum(['DAILY', 'TWICE_DAILY', 'WEEKLY']).optional(),
   times: z.array(z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/)).optional(),
@@ -1399,7 +1400,6 @@ const salesReturnLineInputSchema = z.object({
   price: decimalNumber.optional(),
   lineTotal: decimalNumber.optional(),
 });
-
 const salesReturnBaseSchema = z.object({
   customerId: z.string().trim().min(1, 'Customer is required'),
   invoiceId: z.string().trim().min(1, 'Invoice is required'),
