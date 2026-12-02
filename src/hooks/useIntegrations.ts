@@ -139,6 +139,7 @@ export function useDeleteEcommerceConnection() {
 }
 
 export interface MarketplaceImportPayload {
+  expectedReviewContext?: string;
   orders: Array<{
     orderNo: string;
     issueDate: string;
@@ -175,6 +176,7 @@ export interface MarketplaceImportPreviewPayload extends MarketplaceImportPayloa
 }
 
 export interface MarketplaceImportPreviewResult {
+  reviewContext: string;
   create: number;
   logisticsUpdates: number;
   alreadyImported: number;

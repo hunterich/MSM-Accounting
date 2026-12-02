@@ -81,10 +81,10 @@ describe('marketplace import route body validation', () => {
     expect(preview.status).toBe(200);
     expect(previewMarketplaceOrders).toHaveBeenCalledWith('org-a', 'conn-1',
       [expect.objectContaining({ requiresReturnReview: true })], options);
-    const imported = await POST(makeJsonReq('/api/v1/integrations/conn-1/import', { orders: [order], options }), params('conn-1'));
+    const imported = await POST(makeJsonReq('/api/v1/integrations/conn-1/import', { orders: [order], options, expectedReviewContext: 'reviewed-settings' }), params('conn-1'));
     expect(imported.status).toBe(200);
     expect(importMarketplaceOrders).toHaveBeenCalledWith('org-a', 'user-1', 'conn-1',
-      [expect.objectContaining({ requiresReturnReview: true })], options);
+      [expect.objectContaining({ requiresReturnReview: true })], options, 'reviewed-settings');
   });
 
   it('returns 400 when orders array is empty', async () => {
@@ -99,6 +99,16 @@ describe('marketplace import route body validation', () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body).toHaveProperty('error');
+  });
+
+  it('rejects a review larger than the server batch limit', async () => {
+    const order = { orderNo: 'ORD-1', issueDate: '2026-06-01', sourceTotal: 1000,
+      lines: [{ itemId: 'item-1', description: 'Widget', quantity: 1, unitPrice: 1000 }] };
+    const response = await previewPOST(makeJsonReq('/api/v1/integrations/conn-1/import/preview', {
+      orders: Array.from({ length: 101 }, () => order), options: { recordPayment: false },
+    }), params('conn-1'));
+    expect(response.status).toBe(400);
+    expect(previewMarketplaceOrders).not.toHaveBeenCalled();
   });
 
   it('returns 400 when orders field is missing', async () => {

@@ -12,6 +12,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { importMarketplaceOrders, type ImportOrder } from '../../marketplace-import';
 import { previewMarketplaceOrders, type PreviewOrder } from '../../marketplace-import-preview';
+import { importMarketplaceBatches, MarketplaceBatchError } from '@/src/utils/marketplaceImportBatches';
+import { previewMarketplaceBatches } from '@/src/utils/marketplacePreviewBatches';
 import { postOpeningStockIfNeeded } from '../../inventory-opening';
 import {
   prisma,
@@ -177,6 +179,57 @@ async function seedScenario(): Promise<Scenario> {
 
 describe('marketplace import orchestrator', () => {
 
+  it('rechecks a lost batch response without duplicating invoices or receipts', async () => {
+    const s = await seedScenario();
+    try {
+      const itemId = await createStockedItem(s.org.orgId, 25_000, 200);
+      const orders = Array.from({ length: 101 }, (_, i) => ({
+        orderNo: `BATCH-RECOVERY-${i}`, issueDate: '2026-06-01', shipmentDate: '2026-06-01',
+        sourceTotal: '50000', missingDate: false,
+        lines: [{ itemId, description: 'Stocked Product', sku: 'STK', quantity: 1, unitPrice: 50_000, sourceLineAmount: '50000' }],
+      }));
+      const options = { recordPayment: true };
+      const request = { connectionId: s.connectionId, orders, options };
+      const preview = () => previewMarketplaceBatches(request, batch =>
+        previewMarketplaceOrders(s.org.orgId, batch.connectionId, batch.orders, batch.options));
+      const initial = await preview();
+      expect(initial.create).toBe(101);
+      const payload = { ...request, expectedReviewContext: initial.reviewContext };
+      let calls = 0;
+      const failure = await importMarketplaceBatches(payload, async batch => {
+        const result = await importMarketplaceOrders(s.org.orgId, s.userId, batch.connectionId,
+          batch.orders, batch.options, batch.expectedReviewContext);
+        expect(result.failed).toEqual([]);
+        if (++calls === 2) throw new Error('simulated lost response after commit');
+        return result;
+      }, () => {}).catch(error => error);
+      expect(failure).toBeInstanceOf(MarketplaceBatchError);
+      expect(failure).toMatchObject({ confirmed: 50, total: 101 });
+      expect(await prisma.salesInvoice.count({ where: { organizationId: s.org.orgId } })).toBe(100);
+      expect(await prisma.aRPayment.count({ where: { organizationId: s.org.orgId } })).toBe(100);
+      const beforeRetry = await prisma.journalEntry.count({ where: { organizationId: s.org.orgId } });
+
+      const refreshed = await preview();
+      expect(refreshed).toMatchObject({ create: 1, alreadyImported: 100, blocked: 0 });
+      let retryCalls = 0;
+      const result = await importMarketplaceBatches({ ...payload, expectedReviewContext: refreshed.reviewContext }, async batch => {
+        const batchResult = await importMarketplaceOrders(s.org.orgId, s.userId, batch.connectionId,
+          batch.orders, batch.options, batch.expectedReviewContext);
+        if (++retryCalls <= 2) {
+          expect(batchResult.created).toBe(0);
+          expect(await prisma.journalEntry.count({ where: { organizationId: s.org.orgId } })).toBe(beforeRetry);
+        }
+        return batchResult;
+      }, () => {});
+      expect(result).toMatchObject({ created: 1, skipped: 100, failed: [] });
+      expect(await prisma.salesInvoice.count({ where: { organizationId: s.org.orgId, status: 'PAID' } })).toBe(101);
+      expect(await prisma.aRPayment.count({ where: { organizationId: s.org.orgId } })).toBe(101);
+      await assertTrialBalanced(s.org.orgId, 'marketplace batch recovery');
+    } finally {
+      await cleanupOrg(s.org.orgId);
+    }
+  }, 120_000);
+
   it('posts stock and revenue in the shipment month and does not repost on completion', async () => {
     const s = await seedScenario();
     try {
@@ -318,6 +371,25 @@ describe('marketplace import orchestrator', () => {
     await expect(importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [existing], { recordPayment: true }))
       .rejects.toThrow(/holding account/i);
 
+    await cleanupOrg(s.org.orgId);
+  });
+
+  it('stops before posting when tax settings change after review', async () => {
+    const s = await seedScenario();
+    const itemId = await createStockedItem(s.org.orgId, 25_000, 10);
+    const order: PreviewOrder = { orderNo: 'REVIEW-STALE', issueDate: '2026-06-01', sourceTotal: 100_000,
+      missingDate: false, lines: [{ itemId, description: 'Stocked Product', sku: 'STK', quantity: 1, unitPrice: 100_000 }] };
+    const preview = await previewMarketplaceOrders(s.org.orgId, s.connectionId, [order], { recordPayment: false });
+    const beforeJournals = await prisma.journalEntry.count({ where: { organizationId: s.org.orgId } });
+    await prisma.organization.update({ where: { id: s.org.orgId }, data: { taxEnabled: false } });
+    await expect(importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [order],
+      { recordPayment: false }, preview.reviewContext)).rejects.toMatchObject({ status: 409 });
+    expect(await prisma.salesInvoice.count({ where: { organizationId: s.org.orgId } })).toBe(0);
+    expect(await prisma.journalEntry.count({ where: { organizationId: s.org.orgId } })).toBe(beforeJournals);
+    const refreshed = await previewMarketplaceOrders(s.org.orgId, s.connectionId, [order], { recordPayment: false });
+    const result = await importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [order],
+      { recordPayment: false }, refreshed.reviewContext);
+    expect(result.created).toBe(1);
     await cleanupOrg(s.org.orgId);
   });
 

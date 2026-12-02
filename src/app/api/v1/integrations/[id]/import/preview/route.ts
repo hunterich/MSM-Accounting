@@ -5,6 +5,7 @@ import { requireAuth, ok, err } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { marketplaceImportInputSchema, marketplaceImportLineSchema, marketplaceImportOrderSchema, exactDecimalInput } from '@/types/api';
 import { previewMarketplaceOrders } from '@/lib/marketplace-import-preview';
+import { MARKETPLACE_PREVIEW_BATCH_SIZE } from '@/lib/marketplace-import-limits';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +20,7 @@ const previewInputSchema = marketplaceImportInputSchema.extend({
     })).min(1),
     sourceTotal: exactDecimalInput,
     missingDate: z.boolean().default(false),
-  })).min(1),
+  })).min(1).max(MARKETPLACE_PREVIEW_BATCH_SIZE),
 });
 
 export async function OPTIONS() {
