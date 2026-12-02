@@ -92,12 +92,19 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
   if (report.id === 'profit-loss') {
     const plData = data as { sections: PLSection[]; summary: PLSummary };
     const sections = plData.sections || [];
+    const summary = plData.summary;
     const hasRows = sections.some((section) => section.rows.length > 0);
     if (!hasRows) return renderEmptyReport('No revenue or expense activity found for the selected period.');
+    // Gross-profit layout (#241); an older two-section response falls back to totals only.
+    const layered = summary.grossProfit !== undefined;
+    const resultAfter: Record<string, { label: string; amount: number | undefined }> = {
+      COGS: { label: 'Gross Profit', amount: summary.grossProfit },
+      EXPENSE: { label: 'Operating Profit', amount: summary.operatingProfit },
+    };
 
     return (
       <div className="space-y-6">
-        {sections.map((section) => (
+        {sections.filter((section) => section.rows.length > 0 || (layered && section.id === 'COGS')).map((section) => (
           <div key={section.id}>
             <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-500">{section.label}</div>
             <table className="w-full border-collapse text-sm">
@@ -122,23 +129,38 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                   <td colSpan={2} className="p-3 border border-neutral-300">Subtotal {section.label}</td>
                   <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.total || 0)}</td>
                 </tr>
+                {layered && resultAfter[section.id] && (
+                  <tr className="bg-neutral-100 font-bold">
+                    <td colSpan={2} className="p-3 border border-neutral-300">{resultAfter[section.id].label}</td>
+                    <td className="p-3 border border-neutral-300 text-right">{formatIDR(resultAfter[section.id].amount || 0)}</td>
+                  </tr>
+                )}
               </tfoot>
             </table>
           </div>
         ))}
 
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-neutral-600">Total Revenue</span>
-            <span className="font-semibold">{formatIDR(plData.summary.totalRevenue || 0)}</span>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-sm">
-            <span className="text-neutral-600">Total Expenses</span>
-            <span className="font-semibold">{formatIDR(plData.summary.totalExpense || 0)}</span>
-          </div>
+          {(layered ? [
+            ['Net Sales', summary.netSales],
+            ['Cost of Goods Sold', summary.costOfGoodsSold],
+            ['Gross Profit', summary.grossProfit],
+            ['Operating Expenses', summary.operatingExpenses],
+            ['Operating Profit', summary.operatingProfit],
+            ['Other Income', summary.otherIncome],
+            ['Other Expenses', summary.otherExpenses],
+          ] : [
+            ['Total Revenue', summary.totalRevenue],
+            ['Total Expenses', summary.totalExpense],
+          ] as Array<[string, number | undefined]>).map(([label, amount], index) => (
+            <div key={label} className={`${index ? 'mt-2 ' : ''}flex items-center justify-between text-sm`}>
+              <span className="text-neutral-600">{label}</span>
+              <span className="font-semibold">{formatIDR(amount || 0)}</span>
+            </div>
+          ))}
           <div className="mt-3 border-t border-neutral-200 pt-3 flex items-center justify-between">
-            <span className="font-semibold text-neutral-900">Net Income</span>
-            <span className="font-bold text-primary-700">{formatIDR(plData.summary.netIncome || 0)}</span>
+            <span className="font-semibold text-neutral-900">{layered ? 'Net Profit' : 'Net Income'}</span>
+            <span className="font-bold text-primary-700">{formatIDR(summary.netIncome || 0)}</span>
           </div>
         </div>
       </div>
@@ -342,6 +364,12 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
             <span className="text-neutral-600">Total Pendapatan</span>
             <span className="font-semibold">{formatIDR(plcData.summary.currentRevenue || 0)} vs {formatIDR(plcData.summary.compareRevenue || 0)}</span>
           </div>
+          {plcData.summary.currentGrossProfit !== undefined && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-neutral-600">Laba Kotor</span>
+              <span className="font-semibold">{formatIDR(plcData.summary.currentGrossProfit || 0)} vs {formatIDR(plcData.summary.compareGrossProfit || 0)}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Biaya</span>
             <span className="font-semibold">{formatIDR(plcData.summary.currentExpenses || 0)} vs {formatIDR(plcData.summary.compareExpenses || 0)}</span>

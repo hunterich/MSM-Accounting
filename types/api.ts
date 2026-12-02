@@ -893,15 +893,28 @@ const othersSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
 }).partial().passthrough();
 
+// PPN charged on the platform's own fees (#244). A PKP seller claims it as input
+// tax, so a settlement splits each PPN-bearing fee into net fee + PPN Masukan.
+const feeTaxSchema = z.object({
+  feesIncludePpn: z.boolean().optional(),
+  /** Effective rate included in the fee amount, e.g. 11 (12% on DPP 11/12). */
+  feePpnRate: z.number().gt(0).max(20).optional(),
+  inputTaxAccountId: accountIdField,
+}).partial().passthrough();
+
 export const shopMappingsBaseSchema = z.object({
   paymentMode: z.enum(['direct', 'settlement_import']).default('settlement_import'),
   vatInclusive: z.boolean().default(false),
   fees: feesSchema.optional(),
   shipping: shippingSchema.optional(),
   others: othersSchema.optional(),
+  tax: feeTaxSchema.optional(),
 }).passthrough();
 
 export const shopMappingsSchema = shopMappingsBaseSchema.superRefine((val, ctx) => {
+  if (val.tax?.feesIncludePpn && !val.tax.inputTaxAccountId) {
+    ctx.addIssue({ code: 'custom', path: ['tax', 'inputTaxAccountId'], message: 'Choose the input tax (PPN Masukan) account for PPN on marketplace fees.' });
+  }
   if (val.paymentMode !== 'settlement_import') return;
   const required: Array<[keyof z.infer<typeof feesSchema>, string]> = [
     ['sellerDiscountAccountId', 'Seller discount account is required when using settlement import.'],

@@ -86,8 +86,53 @@ describe('buildProfitLossReport', () => {
     expect(report.summary.totalRevenue).toBe(800);
     expect(report.summary.totalExpense).toBe(300);
     expect(report.summary.netIncome).toBe(500);
-    expect(report.sections[0].rows).toHaveLength(1);
-    expect(report.sections[1].rows).toHaveLength(1);
+    const section = (id: string) => report.sections.find((s) => s.id === id)!;
+    expect(report.sections.map((s) => s.id)).toEqual(['REVENUE', 'COGS', 'EXPENSE', 'OTHER_INCOME', 'OTHER_EXPENSE']);
+    expect(section('REVENUE').rows).toHaveLength(1);
+    expect(section('EXPENSE').rows).toHaveLength(1);
+    // Without a classification nothing moves out of revenue and operating expenses.
+    expect(report.summary).toMatchObject({ netSales: 800, costOfGoodsSold: 0, grossProfit: 800, operatingExpenses: 300, operatingProfit: 500, otherIncome: 0, otherExpenses: 0 });
+  });
+
+  it('lays out gross profit, operating profit and other items when classified (#241)', () => {
+    const plAccounts: GlAccount[] = [
+      ...accounts,
+      { id: 'returns', code: '4-1100', name: 'Sales Returns', type: 'REVENUE', normalSide: 'CREDIT', isPostable: true },
+      { id: 'late-fee', code: '4-9100', name: 'Late Fee Income', type: 'REVENUE', normalSide: 'CREDIT', isPostable: true },
+      { id: 'cogs', code: '5-0100', name: 'Cost of Goods Sold', type: 'EXPENSE', normalSide: 'DEBIT', isPostable: true },
+      { id: 'disposal-loss', code: '5-9100', name: 'Loss on Asset Disposal', type: 'EXPENSE', normalSide: 'DEBIT', isPostable: true },
+    ];
+    const classification = new Map([
+      ['late-fee', 'OTHER_INCOME'], ['cogs', 'COGS'], ['disposal-loss', 'OTHER_EXPENSE'],
+    ] as const);
+    const report = buildProfitLossReport(plAccounts, [
+      ...postedLines,                                   // sales 800, operating expense 300
+      { accountId: 'returns', debit: 50, credit: 0 },   // net sales 750
+      { accountId: 'cogs', debit: 400, credit: 0 },
+      { accountId: 'late-fee', debit: 0, credit: 20 },
+      { accountId: 'disposal-loss', debit: 30, credit: 0 },
+      { accountId: 'cash', debit: 0, credit: 460 },
+      { accountId: 'ar', debit: 0, credit: 0 },
+    ], classification);
+
+    const section = (id: string) => report.sections.find((s) => s.id === id)!;
+    expect(section('REVENUE').rows.map((r) => [r.accountCode, r.amount])).toEqual([['4-1000', 800], ['4-1100', -50]]);
+    expect(section('COGS').rows.map((r) => r.accountId)).toEqual(['cogs']);
+    expect(section('EXPENSE').rows.map((r) => r.accountId)).toEqual(['expense']);
+    expect(section('OTHER_INCOME').rows.map((r) => r.accountId)).toEqual(['late-fee']);
+    expect(section('OTHER_EXPENSE').rows.map((r) => r.accountId)).toEqual(['disposal-loss']);
+    expect(report.summary).toEqual({
+      netSales: 750, costOfGoodsSold: 400, grossProfit: 350,
+      operatingExpenses: 300, operatingProfit: 50,
+      otherIncome: 20, otherExpenses: 30,
+      totalRevenue: 770, totalExpense: 730, netIncome: 40,
+    });
+  });
+
+  it('keeps an expense account mislabelled as other income in operating expenses', () => {
+    const report = buildProfitLossReport(accounts, postedLines, new Map([['expense', 'OTHER_INCOME']] as const));
+    expect(report.sections.find((s) => s.id === 'EXPENSE')!.rows.map((r) => r.accountId)).toEqual(['expense']);
+    expect(report.summary.netIncome).toBe(500);
   });
 
   it('reports sales returns and discounts as negative revenue, giving net sales (#220)', () => {

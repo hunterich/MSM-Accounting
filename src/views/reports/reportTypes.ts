@@ -268,6 +268,14 @@ export interface PLSummary {
   totalRevenue: number;
   totalExpense: number;
   netIncome: number;
+  // Gross-profit layout (#241). Optional so an older response still renders.
+  netSales?: number;
+  costOfGoodsSold?: number;
+  grossProfit?: number;
+  operatingExpenses?: number;
+  operatingProfit?: number;
+  otherIncome?: number;
+  otherExpenses?: number;
 }
 
 export interface BalanceSheetRow {
@@ -523,6 +531,8 @@ export interface PLComparativeSummary {
   compareNetIncome: number;
   netIncomeVariance: number;
   netIncomeVariancePct: number;
+  currentGrossProfit?: number;
+  compareGrossProfit?: number;
 }
 
 // ── AP Vendor Balance ────────────────────────────────────────────────────────

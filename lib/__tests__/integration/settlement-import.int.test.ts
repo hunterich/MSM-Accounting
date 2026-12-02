@@ -622,6 +622,57 @@ describe('settlement reconciliation service', () => {
     await cleanupOrg(s.orgId);
   });
 
+  it('splits PPN out of platform fees into input tax when the shop says fees include PPN (#244)', async () => {
+    const s = await seedImportedOrder();
+    try {
+      const conn = await prisma.ecommerceConnection.findUniqueOrThrow({ where: { id: s.connectionId } });
+      const mapping = conn.mappings as { fees: { platformFeeAccountId: string; affiliateFeeAccountId: string } };
+      const inputTax = await prisma.account.create({ data: {
+        organizationId: s.orgId, code: `1400-${tag()}`, name: 'PPN Masukan', type: 'ASSET', normalSide: 'DEBIT', isActive: true, isPostable: true,
+      } });
+      await prisma.ecommerceConnection.update({ where: { id: s.connectionId }, data: {
+        mappings: { ...mapping, tax: { feesIncludePpn: true, inputTaxAccountId: inputTax.id } } as Prisma.InputJsonValue,
+      } });
+
+      // Commission 11,100 = 10,000 + 1,100 PPN; affiliate 5,550 = 5,000 + 550;
+      // transaction fee 1,000 = 900.90 + 99.10 (rounded per fee, so it adds up).
+      const charges = { commissionFee: 11_100, serviceFee: 5_550, transactionFee: 1_000 };
+      const netReleased = s.gross - 11_100 - 5_550 - 1_000;
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, {
+        orders: [{ orderId: 'ORD1', settlementDate: '2026-07-01', netReleased, charges }],
+      });
+      expect(result).toMatchObject({ posted: 1, failed: [] });
+
+      const receipt = await prisma.aRPayment.findFirstOrThrow({ where: { organizationId: s.orgId, status: 'COMPLETED' } });
+      const entry = await prisma.journalEntry.findUniqueOrThrow({ where: { id: receipt.settlementJournalId! }, include: { lines: true } });
+      const byAccount = (id: string) => entry.lines.filter(l => l.accountId === id).reduce((sum, l) => sum + Number(l.debit) - Number(l.credit), 0);
+      expect(byAccount(mapping.fees.platformFeeAccountId)).toBeCloseTo(10_000 + 900.90, 2);
+      expect(byAccount(mapping.fees.affiliateFeeAccountId)).toBeCloseTo(5_000, 2);
+      expect(byAccount(inputTax.id)).toBeCloseTo(1_100 + 550 + 99.10, 2);
+      // The wallet still releases exactly the statement amount.
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBeCloseTo(netReleased, 2);
+      await assertTrialBalanced(s.orgId, 'fee PPN split');
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('refuses a fee-PPN settlement without a usable input tax account and posts nothing', async () => {
+    const s = await seedImportedOrder();
+    try {
+      const conn = await prisma.ecommerceConnection.findUniqueOrThrow({ where: { id: s.connectionId } });
+      const expense = await createExpenseAccount(s.orgId, `6199-${tag()}`, 'Not an asset');
+      for (const tax of [{ feesIncludePpn: true }, { feesIncludePpn: true, inputTaxAccountId: expense }]) {
+        await prisma.ecommerceConnection.update({ where: { id: s.connectionId }, data: {
+          mappings: { ...(conn.mappings as object), tax } as Prisma.InputJsonValue,
+        } });
+        await expect(importSettlement(s.orgId, s.userId, s.connectionId, {
+          orders: [{ orderId: 'ORD1', settlementDate: '2026-07-01', netReleased: s.gross - 11_100, charges: { commissionFee: 11_100 } }],
+        })).rejects.toThrow(/input tax \(PPN Masukan\) asset account/);
+      }
+      const receipt = await prisma.aRPayment.findFirstOrThrow({ where: { organizationId: s.orgId, status: 'COMPLETED' } });
+      expect(receipt.settlementJournalId).toBeNull();
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
   it('settles against the receipt account after the shop account changes', async () => {
     const s = await seedImportedOrder();
     const newWallet = await prisma.bankAccount.create({ data: { organizationId: s.orgId, name: 'New marketplace wallet', bankName: 'New marketplace wallet' } });

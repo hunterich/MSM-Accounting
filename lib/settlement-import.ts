@@ -31,7 +31,7 @@ import type { Prisma } from '@prisma/client';
 import { postJournalEntry, type JournalLineInput } from '@/lib/journal-posting';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { normalizeJournalAmounts } from './journal-amounts';
-import { KEY_TO_SLOT, SettlementFeeKey } from '@/src/utils/settlementMapping';
+import { KEY_TO_SLOT, PPN_BEARING_FEE_KEYS, SettlementFeeKey } from '@/src/utils/settlementMapping';
 import { assertPeriodOpen } from './period-guard';
 import { matchMarketplaceRefund } from './marketplace-refund';
 
@@ -84,6 +84,23 @@ export async function importSettlement(
     const [group, field] = KEY_TO_SLOT[key];
     return (m[group]?.[field] as string) || adjustmentAccountId;
   };
+
+  // PPN on the platform's fees (#244): off unless the shop says its fees include
+  // PPN, in which case each PPN-bearing fee posts net and the PPN goes to input tax.
+  const taxMapping = (conn.mappings && typeof conn.mappings === 'object' && !Array.isArray(conn.mappings)
+    ? (conn.mappings as { tax?: { feesIncludePpn?: unknown; feePpnRate?: unknown; inputTaxAccountId?: unknown } }).tax
+    : undefined) ?? {};
+  let feePpn: { rate: Prisma.Decimal; accountId: string } | null = null;
+  if (taxMapping.feesIncludePpn === true) {
+    const rate = new MoneyDecimal(typeof taxMapping.feePpnRate === 'number' ? taxMapping.feePpnRate : 11);
+    const accountId = typeof taxMapping.inputTaxAccountId === 'string' ? taxMapping.inputTaxAccountId : '';
+    const account = accountId ? await prisma.account.findFirst({
+      where: { id: accountId, organizationId: orgId, isActive: true, isPostable: true, type: 'ASSET' }, select: { id: true },
+    }) : null;
+    if (!rate.gt(0) || rate.gt(20)) throw new Error('The PPN rate for marketplace fees must be above 0 and at most 20%.');
+    if (!account) throw new Error('Choose an active, postable input tax (PPN Masukan) asset account in the shop settings before importing a settlement with fees that include PPN.');
+    feePpn = { rate, accountId: account.id };
+  }
 
   const result: SettlementResult = { posted: 0, alreadySettled: 0, skipped: [], failed: [] };
 
@@ -154,6 +171,7 @@ export async function importSettlement(
 
           // 3. One GL line per non-zero charge, routed to its configured account.
           const lines: JournalLineInput<Prisma.Decimal.Value>[] = [];
+          let feeInputTax = new MoneyDecimal(0);
           for (const [k, value] of Object.entries(order.charges)) {
             const key = k as SettlementFeeKey;
             if (key === 'refund') continue; // already posted by the linked credit note
@@ -176,11 +194,27 @@ export async function importSettlement(
             const acct = accountFor(key);
             if (!acct) continue;
             const income = INCOME_KEYS.includes(key);
+            // PPN included in a platform fee: fee × rate / (100 + rate), rounded per fee
+            // so net + PPN equals the statement amount exactly.
+            const ppn = feePpn && !income && PPN_BEARING_FEE_KEYS.has(key)
+              ? roundMoneyDecimal(mag.mul(feePpn.rate).div(feePpn.rate.plus(100)))
+              : new MoneyDecimal(0);
+            feeInputTax = feeInputTax.plus(ppn);
+            const amount = mag.minus(ppn);
+            if (amount.isZero()) continue;
             lines.push({
               accountId: acct,
               description: `${key} - ${invoice.number}`,
-              debit: income ? 0 : mag,
-              credit: income ? mag : 0,
+              debit: income ? 0 : amount,
+              credit: income ? amount : 0,
+            });
+          }
+          if (feePpn && feeInputTax.gt(0)) {
+            lines.push({
+              accountId: feePpn.accountId,
+              description: `PPN Masukan on marketplace fees - ${invoice.number}`,
+              debit: feeInputTax,
+              credit: 0,
             });
           }
 

@@ -87,10 +87,23 @@ export interface ReportSection {
 }
 
 export interface ProfitLossSummary {
+  /** Every revenue account, other income included (unchanged meaning). */
   totalRevenue: number;
+  /** Every expense account, COGS and other expenses included (unchanged meaning). */
   totalExpense: number;
   netIncome: number;
+  /** Revenue less returns and discounts, excluding other income (#241). */
+  netSales: number;
+  costOfGoodsSold: number;
+  grossProfit: number;
+  operatingExpenses: number;
+  operatingProfit: number;
+  otherIncome: number;
+  otherExpenses: number;
 }
+
+/** P&L line for each account that is not ordinary revenue or operating expense. */
+export type ProfitLossClassification = ReadonlyMap<string, 'COGS' | 'OTHER_INCOME' | 'OTHER_EXPENSE'>;
 
 export interface ProfitLossReport {
   sections: ReportSection[];
@@ -263,31 +276,48 @@ const buildSectionRows = (
     .sort(sortAccounts);
 };
 
+/**
+ * Profit and loss in the usual layout (#241): Revenue − Cost of Goods Sold =
+ * Gross Profit; − Operating Expenses = Operating Profit; + Other Income −
+ * Other Expenses = Net Profit. Without a classification every revenue account
+ * is Revenue and every expense account an Operating Expense. All five sections
+ * are always present (possibly empty), in this order, so comparisons and
+ * exports can match them by id.
+ */
 export const buildProfitLossReport = (
   accounts: GlAccount[],
   lines: JournalLineRecord[],
+  classification: ProfitLossClassification = new Map(),
 ): ProfitLossReport => {
   const totalsByAccount = buildTotalsByAccount(lines);
   const revenueRows = buildSectionRows(accounts, totalsByAccount, ['REVENUE']);
   const expenseRows = buildSectionRows(accounts, totalsByAccount, ['EXPENSE']);
+  const lineOf = (row: SectionRow) => classification.get(row.accountId);
+  const sum = (rows: SectionRow[]) => asMoney(rows.reduce((total, row) => total + row.amount, 0));
 
-  const totalRevenue = asMoney(revenueRows.reduce((sum, row) => sum + row.amount, 0));
-  const totalExpense = asMoney(expenseRows.reduce((sum, row) => sum + row.amount, 0));
+  const salesRows = revenueRows.filter((row) => lineOf(row) !== 'OTHER_INCOME');
+  const otherIncomeRows = revenueRows.filter((row) => lineOf(row) === 'OTHER_INCOME');
+  const cogsRows = expenseRows.filter((row) => lineOf(row) === 'COGS');
+  const otherExpenseRows = expenseRows.filter((row) => lineOf(row) === 'OTHER_EXPENSE');
+  const operatingRows = expenseRows.filter((row) => lineOf(row) !== 'COGS' && lineOf(row) !== 'OTHER_EXPENSE');
+
+  const netSales = sum(salesRows);
+  const costOfGoodsSold = sum(cogsRows);
+  const grossProfit = asMoney(netSales - costOfGoodsSold);
+  const operatingExpenses = sum(operatingRows);
+  const operatingProfit = asMoney(grossProfit - operatingExpenses);
+  const otherIncome = sum(otherIncomeRows);
+  const otherExpenses = sum(otherExpenseRows);
+  const totalRevenue = asMoney(netSales + otherIncome);
+  const totalExpense = asMoney(costOfGoodsSold + operatingExpenses + otherExpenses);
   const netIncome = asMoney(totalRevenue - totalExpense);
 
   const sections: ReportSection[] = [
-    {
-      id: 'REVENUE',
-      label: SECTION_LABELS.REVENUE,
-      rows: revenueRows,
-      total: totalRevenue,
-    },
-    {
-      id: 'EXPENSE',
-      label: SECTION_LABELS.EXPENSE,
-      rows: expenseRows,
-      total: totalExpense,
-    },
+    { id: 'REVENUE', label: SECTION_LABELS.REVENUE, rows: salesRows, total: netSales },
+    { id: 'COGS', label: 'Cost of Goods Sold', rows: cogsRows, total: costOfGoodsSold },
+    { id: 'EXPENSE', label: 'Operating Expenses', rows: operatingRows, total: operatingExpenses },
+    { id: 'OTHER_INCOME', label: 'Other Income', rows: otherIncomeRows, total: otherIncome },
+    { id: 'OTHER_EXPENSE', label: 'Other Expenses', rows: otherExpenseRows, total: otherExpenses },
   ];
 
   return {
@@ -296,6 +326,13 @@ export const buildProfitLossReport = (
       totalRevenue,
       totalExpense,
       netIncome,
+      netSales,
+      costOfGoodsSold,
+      grossProfit,
+      operatingExpenses,
+      operatingProfit,
+      otherIncome,
+      otherExpenses,
     },
   };
 };
@@ -467,6 +504,9 @@ export interface ProfitLossMultiPeriodSummary {
   currentNetIncome: number;
   compareNetIncome: number;
   netIncomeVariance: number;
+  currentGrossProfit: number;
+  compareGrossProfit: number;
+  grossProfitVariance: number;
 }
 
 export interface ProfitLossMultiPeriodReport {
@@ -552,6 +592,9 @@ export const buildProfitLossMultiPeriodReport = (
       currentNetIncome: cur.netIncome,
       compareNetIncome: cmp.netIncome,
       netIncomeVariance: asMoney(cur.netIncome - cmp.netIncome),
+      currentGrossProfit: cur.grossProfit,
+      compareGrossProfit: cmp.grossProfit,
+      grossProfitVariance: asMoney(cur.grossProfit - cmp.grossProfit),
     },
   };
 };
