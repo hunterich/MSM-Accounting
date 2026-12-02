@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Security — critical and high dependency advisories cleared
+- `react-router-dom` / `react-router` 7.18.4 → 7.18.7 (high: [GHSA-2rq8-3rm6-2w8f](https://github.com/advisories/GHSA-2rq8-3rm6-2w8f), [GHSA-qhgm-jj2j-75wj](https://github.com/advisories/GHSA-qhgm-jj2j-75wj)) and the indirect `cross-spawn` 7.0.6 → 7.1.2 (critical, Windows only: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). Both stay within their current major versions; no application code changes.
+- `npm audit --audit-level=high` passes again, so the CI dependency audit is green. The nine moderate findings (Next.js, the Google sign-in chain, the PWA build tooling, terser) remain visible as warnings and are tracked in SEC-06; several need major upgrades.
+
 ### Fixed — purchase returns post when saved from the form, and the clearing account reconciles with debit notes (#220)
 - **Returns saved with "Save & Create Debit Note" now post.** The form saves them as *Pending Debit Note*, and only *Approved* returns used to post, so returned stock stayed on the books and each debit note credited the clearing account with nothing to offset it. Sales returns already posted on both statuses; purchase returns now match.
 - **A purchase return is booked at the agreed supplier value.** The return debits `1-1500 Purchase Returns Clearing` with the net amount the supplier will credit (from the bill price, before PPN), credits inventory at the stock's carrying cost, and posts the difference to a new *Purchase Return Cost Difference* account (default `5-1900 Inventory Variance`, changeable in Settings). The debit note credits clearing with the same net amount and reverses the PPN, so clearing is zero once the supplier credits the agreed value; any balance is the credit still owed.
