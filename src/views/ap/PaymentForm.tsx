@@ -65,6 +65,7 @@ import { useBankAccounts } from '../../hooks/useBanking';
 import { formatDateID, formatIDR } from '../../utils/formatters';
 import FormPage from '../../components/Layout/FormPage';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { resolveAccountDefaults, resolveBankLinkedAssetAccountId, selectPaymentCashAccounts } from '../../../lib/account-defaults';
 
 const buildPaymentNo = (bankCode: string, dateStr?: string, seq = 1) => {
@@ -79,6 +80,7 @@ interface APPaymentFormProps { recordId?: string; mode?: 'create' | 'edit' | 'vi
 
 const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: APPaymentFormProps = {}) => {
     const navigate = useNavigate();
+    const closeSavedTab = useWorkspaceStore((s) => s.closeSavedTab);
     const location = useLocation();
     // In the workspace, identity comes from the owning tab (props). recordId is
     // a paymentId (edit), `bill:<billId>` (new payment for a bill), or null (new).
@@ -495,7 +497,8 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: APPaymentForm
             } else {
                 await createAPPayment.mutateAsync(newPayment);
             }
-            navigate('/ap/payments');
+            if (workspaceTabId) closeSavedTab(workspaceTabId);
+            else navigate('/ap/payments');
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Unknown error';
             window.alert(`Failed to save payment: ${message}`);

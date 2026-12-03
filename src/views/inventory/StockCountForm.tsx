@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useWorkspaceNav } from '../../hooks/useWorkspaceNav';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import Input from '../../components/UI/Input';
 import Button from '../../components/UI/Button';
 import SearchableSelect from '../../components/UI/SearchableSelect';
@@ -644,6 +646,9 @@ interface StockCountFormProps { recordId?: string; workspaceTabId?: string }
 
 const StockCountForm: React.FC<StockCountFormProps> = ({ recordId, workspaceTabId } = {}) => {
     const navigate = useNavigate();
+    const { open } = useWorkspaceNav();
+    const closeTab = useWorkspaceStore((state) => state.closeTab);
+    const clearDraft = useWorkspaceStore((state) => state.clearDraft);
     const [searchParams] = useSearchParams();
     // In the workspace, identity comes from the owning tab (props), not the
     // shared URL, which races across keep-alive tabs.
@@ -661,7 +666,13 @@ const StockCountForm: React.FC<StockCountFormProps> = ({ recordId, workspaceTabI
                 backLabel="Back to Stock Counts"
             >
                 <NewCountPanel
-                    onCreated={(createdId) => navigate(`/inventory/counts/edit?id=${createdId}`)}
+                    onCreated={(createdId) => {
+                        const path = `/inventory/counts/edit?id=${createdId}`;
+                        if (!workspaceTabId) { navigate(path); return; }
+                        clearDraft(workspaceTabId);
+                        closeTab(workspaceTabId);
+                        open({ kind: 'doc-form', target: { module: 'stock-count', entity: 'count', recordId: createdId, mode: 'edit' }, title: `Worksheet ${createdId}`, path });
+                    }}
                 />
             </FormPage>
         );

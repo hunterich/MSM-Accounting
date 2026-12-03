@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { orgScopedStorage } from '../lib/orgScopedStorage';
-import type { WorkspaceTab, TabStatus } from './workspace/types';
-import { moduleKeyOf } from './workspace/modules';
+import { makeTabId, type WorkspaceTab, type TabStatus, type TabTarget } from './workspace/types';
+import { DOC_MODULES, moduleKeyOf } from './workspace/modules';
 import { capBlock, pushClosed } from './workspace/reducers';
 import * as R from './workspace/reducers';
 
@@ -10,8 +10,12 @@ import * as R from './workspace/reducers';
 const CLOSED_STACK_MAX = 10;
 /** Only real document tabs are worth reopening (not catalogs / page shells). */
 const isReopenable = (t: WorkspaceTab) => t.kind === 'doc-form' || t.kind === 'doc-view';
+/** A note started from a return keeps its prefill in the draft, not in a saved record. */
+const hasReturnPrefill = (tab: WorkspaceTab) =>
+    typeof tab.draft === 'object' && tab.draft !== null && 'returnDraft' in tab.draft;
 const closedDocuments = (before: WorkspaceTab[], after: WorkspaceTab[]) =>
     before.filter((tab) => isReopenable(tab) && !after.some((open) => open.id === tab.id)).map((tab) => {
+        if (hasReturnPrefill(tab)) return tab;
         const remembered: WorkspaceTab = { ...tab, status: tab.status === 'new' ? 'new' : 'clean' };
         delete remembered.draft;
         return remembered;
@@ -38,6 +42,8 @@ interface WorkspaceStore {
     /** Switch to a module (row-1 click): focus its remembered/first document. */
     activateModule: (moduleKey: string) => void;
     closeTab: (id: string) => void;
+    /** Close a form whose document was saved and show its module's list. */
+    closeSavedTab: (id: string) => void;
     /** Close a whole module (row-1 close): drops all its document tabs. */
     closeModule: (moduleKey: string) => void;
     closeOthers: (id: string) => void;
@@ -118,6 +124,17 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                 }
                 const closedStack = pushClosed(state.closedStack, closedDocuments(state.tabs, next.tabs), CLOSED_STACK_MAX);
                 set({ ...next, moduleActive, closedStack });
+            },
+
+            closeSavedTab: (id) => {
+                const tab = get().getTab(id);
+                if (!tab) return;
+                get().clearDraft(id);
+                get().closeTab(id);
+                const list = DOC_MODULES[moduleKeyOf(tab.target)];
+                if (!list) return;
+                const target: TabTarget = { module: list.module, entity: list.entity, recordId: 'catalog', mode: 'view' };
+                get().openTab({ id: makeTabId(target), kind: 'list', title: list.title, target, path: list.listPath, status: 'clean' });
             },
 
             closeModule: (moduleKey) => {

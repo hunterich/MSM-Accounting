@@ -18,6 +18,7 @@ import ClosedPeriodBanner from '../../UI/ClosedPeriodBanner';
 import PrintPreviewModal from '../../UI/PrintPreviewModal';
 import BillPrintTemplate from '../../print/BillPrintTemplate';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { formatIDR } from '../../../utils/formatters';
 import {
     useVendors,
@@ -75,6 +76,7 @@ interface BillFormV2Props {
 
 const BillFormV2: React.FC<BillFormV2Props> = ({ mode = 'create', recordId, workspaceTabId }) => {
     const navigate = useNavigate();
+    const closeSavedTab = useWorkspaceStore((s) => s.closeSavedTab);
     const [searchParams] = useSearchParams();
     // In the workspace, identity comes from the owning tab (props), not the URL.
     const inWorkspace = workspaceTabId != null;
@@ -334,8 +336,12 @@ const BillFormV2: React.FC<BillFormV2Props> = ({ mode = 'create', recordId, work
     };
 
     const goBack = () => navigate('/ap/bills');
-    const handleSaveDraft = async () => { if (await persist('Draft')) goBack(); };
-    const handlePost = async () => { if (await persist('Unpaid')) goBack(); };
+    const finishSave = () => {
+        if (workspaceTabId) closeSavedTab(workspaceTabId);
+        else goBack();
+    };
+    const handleSaveDraft = async () => { if (await persist('Draft')) finishSave(); };
+    const handlePost = async () => { if (await persist('Unpaid')) finishSave(); };
 
     // ── UI ──────────────────────────────────────────────────────────────────
     const lbl = 'block mb-1 text-[12px] font-medium text-neutral-700';
