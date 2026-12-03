@@ -1,48 +1,43 @@
 import { describe, it, expect } from 'vitest';
-import { pdfPageOffsets, sanitizePdfName, pdfBase64FromDataUri } from '../downloadPdf';
+import { pdfPageRanges, pdfBase64FromDataUri } from '../downloadPdf';
+import { printFilename } from '../printFilename';
 
-describe('pdfPageOffsets', () => {
-  it('returns a single offset when content fits one page', () => {
-    expect(pdfPageOffsets(100, 297)).toEqual([0]);
+describe('pdfPageRanges', () => {
+  it('preserves a full page and splits longer content without overlap', () => {
+    expect(pdfPageRanges(297, 297)).toEqual([{ start: 0, end: 297 }]);
+    expect(pdfPageRanges(600, 297)).toEqual([{ start: 0, end: 297 }, { start: 297, end: 594 }, { start: 594, end: 600 }]);
   });
-  it('treats an exact page height as one page', () => {
-    expect(pdfPageOffsets(297, 297)).toEqual([0]);
+  it('moves an item to the next page when the original cut bisects its row', () => {
+    expect(pdfPageRanges(400, 297, [{ start: 280, end: 305 }])).toEqual([{ start: 0, end: 280 }, { start: 280, end: 400 }]);
   });
-  it('adds a second page when content is just over one page', () => {
-    expect(pdfPageOffsets(298, 297)).toEqual([0, -297]);
-  });
-  it('splits tall content into N negative offsets', () => {
-    expect(pdfPageOffsets(600, 297)).toEqual([0, -297, -594]);
-  });
-  it('never returns an empty list for zero/negative input', () => {
-    expect(pdfPageOffsets(0, 297)).toEqual([0]);
-    expect(pdfPageOffsets(-5, 297)).toEqual([0]);
+  it('advances even when one row exceeds a page', () => {
+    expect(pdfPageRanges(400, 297, [{ start: 0, end: 400 }])).toEqual([{ start: 0, end: 297 }, { start: 297, end: 400 }]);
   });
 });
 
-describe('sanitizePdfName', () => {
+describe('printFilename', () => {
   it('appends .pdf to a clean title', () => {
-    expect(sanitizePdfName('Invoice_INV-2026-00001')).toBe('Invoice_INV-2026-00001.pdf');
+    expect(printFilename('Invoice_INV-2026-00001', 'pdf')).toBe('Invoice_INV-2026-00001.pdf');
   });
   it('replaces filesystem-unsafe characters', () => {
-    expect(sanitizePdfName('a/b:c?')).toBe('a_b_c_.pdf');
+    expect(printFilename('a/b:c?', 'pdf')).toBe('a_b_c_.pdf');
   });
   it('collapses whitespace to underscores', () => {
-    expect(sanitizePdfName('  hello world ')).toBe('hello_world.pdf');
+    expect(printFilename('  hello world ', 'pdf')).toBe('hello_world.pdf');
   });
   it('falls back to "document" when empty or missing', () => {
-    expect(sanitizePdfName('')).toBe('document.pdf');
-    expect(sanitizePdfName(undefined)).toBe('document.pdf');
+    expect(printFilename('', 'pdf')).toBe('document.pdf');
+    expect(printFilename(undefined, 'pdf')).toBe('document.pdf');
   });
   it('does not double the .pdf extension', () => {
-    expect(sanitizePdfName('Invoice.pdf')).toBe('Invoice.pdf');
-    expect(sanitizePdfName('Report.PDF')).toBe('Report.pdf');
+    expect(printFilename('Invoice.pdf', 'pdf')).toBe('Invoice.pdf');
+    expect(printFilename('Report.PDF', 'xls')).toBe('Report.xls');
   });
   it('collapses consecutive underscores', () => {
-    expect(sanitizePdfName('a//b')).toBe('a_b.pdf');
+    expect(printFilename('a//b', 'pdf')).toBe('a_b.pdf');
   });
   it('returns document.pdf for a bare .pdf title', () => {
-    expect(sanitizePdfName('.pdf')).toBe('document.pdf');
+    expect(printFilename('.pdf', 'pdf')).toBe('document.pdf');
   });
 });
 

@@ -45,6 +45,8 @@ const dict = {
   'tender.exact':     { id: 'Uang pas',            en: 'Exact' },
   'receipt.title':    { id: 'Struk',               en: 'Receipt' },
   'receipt.print':    { id: 'Cetak',               en: 'Print' },
+  'receipt.preview':  { id: 'Pratinjau struk',     en: 'Receipt preview' },
+  'receipt.thanks':   { id: 'Terima kasih',        en: 'Thank you' },
   'receipt.newSale':  { id: 'Transaksi baru',      en: 'New sale' },
   'common.cancel':    { id: 'Batal',               en: 'Cancel' },
   'offline.online':   { id: 'Online',              en: 'Online' },

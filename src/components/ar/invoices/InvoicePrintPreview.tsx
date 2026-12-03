@@ -44,6 +44,7 @@ const InvoicePrintPreview: React.FC<Props> = ({ invoiceId, onClose }) => {
             title="Invoice Print Preview"
             documentTitle={`Invoice_${invoice?.number || invoiceId || ''}`}
             defaultPaperSize={printSettings.defaultPaperSize}
+            outputDisabled={!invoice}
             emailAction={emailAction}
         >
             {invoice ? (

@@ -1,6 +1,7 @@
 // src/components/ar/salesorders/SODetailPane.tsx
-import React from 'react';
+import React, { useState } from 'react';
 import SODetailTabs from './SODetailTabs';
+import SalesOrderPrintPreview from './SalesOrderPrintPreview';
 import { useSalesOrder } from '../../../hooks/useAR';
 import { toSalesOrderView } from '../../../lib/salesOrderView';
 import { useWorkspaceNav } from '../../../hooks/useWorkspaceNav';
@@ -12,6 +13,7 @@ const SODetailPane = ({ soId }: Props): React.ReactElement => {
     const { canEdit } = useModulePermissions('ar_sales_orders');
     const { canCreate: canCreateInvoice } = useModulePermissions('ar_invoices');
     const { open } = useWorkspaceNav();
+    const [isPrintOpen, setIsPrintOpen] = useState(false);
     // Same source as the form and the list — the sales orders API. All three
     // used to disagree: the form saved to the API while these panes read a
     // browser-local store of fixtures.
@@ -29,15 +31,18 @@ const SODetailPane = ({ soId }: Props): React.ReactElement => {
     });
 
     return (
-        <SODetailTabs
-            salesOrder={so as unknown as Record<string, unknown>}
-            lineItems={so.items as unknown as Record<string, unknown>[]}
-            onEdit={openEdit}
-            onPrint={() => {}}
-            onConvertToInvoice={() => {}}
-            canEdit={canEdit}
-            canConvertToInvoice={canCreateInvoice}
-        />
+        <>
+            <SODetailTabs
+                salesOrder={so as unknown as Record<string, unknown>}
+                lineItems={so.items as unknown as Record<string, unknown>[]}
+                onEdit={openEdit}
+                onPrint={() => setIsPrintOpen(true)}
+                onConvertToInvoice={() => {}}
+                canEdit={canEdit}
+                canConvertToInvoice={canCreateInvoice}
+            />
+            {isPrintOpen && <SalesOrderPrintPreview orderId={soId} onClose={() => setIsPrintOpen(false)} />}
+        </>
     );
 };
 

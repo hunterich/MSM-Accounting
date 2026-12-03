@@ -15,6 +15,9 @@ import type { DocLine } from '../../documents/types';
 
 import SearchableSelect from '../../UI/SearchableSelect';
 import ClosedPeriodBanner from '../../UI/ClosedPeriodBanner';
+import PrintPreviewModal from '../../UI/PrintPreviewModal';
+import BillPrintTemplate from '../../print/BillPrintTemplate';
+import { useSettingsStore } from '../../../stores/useSettingsStore';
 import { formatIDR } from '../../../utils/formatters';
 import {
     useVendors,
@@ -87,6 +90,9 @@ const BillFormV2: React.FC<BillFormV2Props> = ({ mode = 'create', recordId, work
     const { data: assetCategories = [] } = useAssetCategories();
     const { data: draftAssets } = useAssets({ status: 'DRAFT', limit: 100 });
     const editingBill = editingBillRaw as unknown as Rec | undefined;
+    const company = useSettingsStore((s) => s.companyInfo);
+    const printSettings = useSettingsStore((s) => s.printSettings);
+    const [isPrintOpen, setIsPrintOpen] = useState(false);
 
     const createBill = useCreateBill();
     const updateBill = useUpdateBill();
@@ -488,10 +494,8 @@ const BillFormV2: React.FC<BillFormV2Props> = ({ mode = 'create', recordId, work
                 saving={saving}
                 onBack={goBack}
                 backLabel="Bills"
-                printOptions={[
-                    { label: 'Print A4', hint: 'Standard paper', onClick: () => window.print() },
-                    { label: 'Email PDF', onClick: () => {} },
-                ]}
+                onPrint={() => setIsPrintOpen(true)}
+                printDisabled={isEdit && !editingBill}
                 onSaveDraft={handleSaveDraft}
                 primaryLabel="Save & schedule payment"
                 primaryIcon={<CheckCircle2 size={13} />}
@@ -503,6 +507,15 @@ const BillFormV2: React.FC<BillFormV2Props> = ({ mode = 'create', recordId, work
                 main={main}
                 rail={rail}
             />
+            {isPrintOpen && <PrintPreviewModal isOpen onClose={() => setIsPrintOpen(false)} title="Bill Print Preview"
+                documentTitle={`Bill_${editingBillRaw?.number || vendorInvoiceNo.trim() || 'Draft'}`} defaultPaperSize={printSettings.defaultPaperSize}>
+                <BillPrintTemplate bill={{
+                    id: editingBillRaw?.number || 'Draft', vendor: firstStr(vendor?.name, editingBillRaw?.vendorName),
+                    vendorInvoiceNo: vendorInvoiceNo.trim(), date: issueDate, due: dueDate,
+                    status: editingBillRaw?.status || 'Draft', poNumber: editingBillRaw?.poNumber, notes,
+                }} lineItems={doc.lines.filter((line) => line.description.trim()).map((line) => ({ ...line, lineTotal: billFormLineTotal(line) }))}
+                    totals={totals} company={{ ...company }} options={printSettings} />
+            </PrintPreviewModal>}
         </div>
     );
 };

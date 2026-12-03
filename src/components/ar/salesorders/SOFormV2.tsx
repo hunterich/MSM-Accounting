@@ -484,9 +484,7 @@ const SOFormV2: React.FC<SOFormV2Props> = ({ mode = 'create', workspaceTabId, re
                 saving={saving}
                 onBack={() => navigate('/ar/sales-orders')}
                 backLabel="Sales Orders"
-                printOptions={[
-                    { label: 'Print / PDF', hint: 'Preview, print, or download', onClick: () => setIsPrintOpen(true) },
-                ]}
+                onPrint={() => setIsPrintOpen(true)}
                 onSaveDraft={handleSaveDraft}
                 primaryLabel="Save & confirm"
                 primaryIcon={<CheckCircle2 size={13} />}

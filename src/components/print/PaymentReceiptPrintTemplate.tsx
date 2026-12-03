@@ -101,7 +101,7 @@ const PaymentReceiptPrintTemplate: React.FC<PaymentReceiptPrintTemplateProps> = 
             </table>
 
             <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '32px' }}>
-                <div style={{ border: `2px solid ${accent}`, borderRadius: '6px', padding: '12px 20px', fontSize: '20px', fontWeight: 700, color: accent }}>
+                <div data-print-number={amount} style={{ border: `2px solid ${accent}`, borderRadius: '6px', padding: '12px 20px', fontSize: '20px', fontWeight: 700, color: accent }}>
                     {formatIDR(amount)}
                 </div>
             </div>

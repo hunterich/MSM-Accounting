@@ -117,10 +117,10 @@ const DeliveryNotePrintTemplate: React.FC<DeliveryNotePrintTemplateProps> = ({ d
                         <tr><td colSpan={colSpan} style={{ ...cellStyle(options), textAlign: 'center', padding: '10px' }}>No line items.</td></tr>
                     ) : lines.map((line, index) => (
                         <tr key={line.itemId || `${line.description}-${index}`}>
-                            <td style={cellStyle(options)}>{index + 1}</td>
+                            <td data-print-number={index + 1} style={cellStyle(options)}>{index + 1}</td>
                             <td style={cellStyle(options)}>{line.description || line.itemName || '-'}</td>
-                            <td style={cellRightStyle(options)}>{toNumber(line.qtyOrdered)}</td>
-                            <td style={cellRightStyle(options)}>{toNumber(line.qtyToDeliver)}</td>
+                            <td data-print-number={toNumber(line.qtyOrdered)} style={cellRightStyle(options)}>{toNumber(line.qtyOrdered)}</td>
+                            <td data-print-number={toNumber(line.qtyToDeliver)} style={cellRightStyle(options)}>{toNumber(line.qtyToDeliver)}</td>
                             {showUnit ? <td style={cellStyle(options)}>{line.unit || 'PCS'}</td> : null}
                         </tr>
                     ))}
