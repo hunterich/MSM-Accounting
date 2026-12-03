@@ -14,6 +14,8 @@ import type { DocLine } from '../../documents/types';
 
 import SearchableSelect from '../../UI/SearchableSelect';
 import Button from '../../UI/Button';
+import PrintPreviewModal from '../../UI/PrintPreviewModal';
+import PurchaseOrderPrintTemplate from '../../print/PurchaseOrderPrintTemplate';
 import { formatIDR } from '../../../utils/formatters';
 import {
     useVendors,
@@ -82,6 +84,9 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     const { data: posResult } = usePurchaseOrders();
     const { data: editingPORaw } = usePurchaseOrder(isEdit ? poId : undefined);
     const editingPO = editingPORaw as unknown as Rec | undefined;
+    const company = useSettingsStore((s) => s.companyInfo);
+    const printSettings = useSettingsStore((s) => s.printSettings);
+    const [isPrintOpen, setIsPrintOpen] = useState(false);
     const isReceivedOrder = editingPO?.status === 'Billed';
     const { data: expenseAccountsData } = useAccountsByType('Expense');
     const accountOptions = useMemo(
@@ -573,6 +578,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
         </>
     );
 
+    const printNumber = editingPORaw?.number || (numberingMode === 'manual' ? manualNumber.trim() : '') || 'Draft';
     return (
         <div className="p-0">
             <DocumentFormLayout
@@ -581,10 +587,8 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
                 saving={saving}
                 onBack={goBack}
                 backLabel="Purchase Orders"
-                printOptions={[
-                    { label: 'Print A4', hint: 'Standard paper', onClick: () => window.print() },
-                    { label: 'Email PDF', onClick: () => {} },
-                ]}
+                onPrint={() => setIsPrintOpen(true)}
+                printDisabled={isEdit && !editingPO}
                 onSaveDraft={isReceivedOrder ? undefined : handleSaveDraft}
                 primaryLabel={isReceivedOrder ? 'Save order settings' : 'Save & send to vendor'}
                 primaryIcon={isReceivedOrder ? undefined : <Send size={13} />}
@@ -596,6 +600,15 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
                 main={main}
                 rail={rail}
             />
+            {isPrintOpen && <PrintPreviewModal isOpen onClose={() => setIsPrintOpen(false)} title="Purchase Order Print Preview"
+                documentTitle={`PurchaseOrder_${printNumber}`} defaultPaperSize={printSettings.defaultPaperSize}>
+                <PurchaseOrderPrintTemplate purchaseOrder={{
+                    id: printNumber, date: orderDate, expectedDate, status: editingPORaw?.status || 'Draft',
+                    notes: [reference && `Ref: ${reference}`, notes].filter(Boolean).join(' | '),
+                }} vendorName={firstStr(vendor?.name, editingPORaw?.vendorName) || '-'}
+                    lineItems={doc.lines.filter((line) => line.description.trim()).map((line) => ({ ...line, lineTotal: billFormLineTotal(line) }))}
+                    totals={totals} company={{ ...company }} options={printSettings} />
+            </PrintPreviewModal>}
         </div>
     );
 };

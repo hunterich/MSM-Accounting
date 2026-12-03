@@ -4,6 +4,7 @@ import ListPagination from '../../UI/ListPagination';
 import React, { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import SOCatalogPanel from './SOCatalogPanel';
+import SalesOrderPrintPreview from './SalesOrderPrintPreview';
 import PageHeader from '../../Layout/PageHeader';
 import Button from '../../UI/Button';
 import { useSalesOrders } from '../../../hooks/useAR';
@@ -20,6 +21,7 @@ const SalesOrderListPane = (): React.ReactElement => {
     // to read a browser-local store seeded with three fixtures, so a saved order
     // never showed up in its own list.
     const [filters, setFilters] = useState<SOFilters>({ searchTerm: '', status: '', dateFrom: '', dateTo: '' });
+    const [printOrderId, setPrintOrderId] = useState<string | null>(null);
     const paging = useCatalogPagination({ search: filters.searchTerm.trim(), status: catalogStatus(filters.status), dateFrom: filters.dateFrom, dateTo: filters.dateTo });
     const { data: result, isFetching, error } = useSalesOrders(paging.query);
     const salesOrders = useMemo(
@@ -80,9 +82,10 @@ const SalesOrderListPane = (): React.ReactElement => {
                 onViewSalesOrder={openView}
                 canEdit={canEdit}
                 onEditSalesOrder={openEdit}
-                onPrintSalesOrder={() => {}}
+                onPrintSalesOrder={setPrintOrderId}
             />
             <ListPagination {...paging} total={result?.total} busy={isFetching || !!error} label="sales orders" />
+            {printOrderId && <SalesOrderPrintPreview orderId={printOrderId} onClose={() => setPrintOrderId(null)} />}
         </div>
     );
 };

@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import { applyPlugin } from 'jspdf-autotable';
 import { formatDateID } from './formatters';
+import type { PaperSize, PrintOrientation } from './downloadPdf';
 
 // The ESM bundle does not register prototype methods through a side-effect import.
 applyPlugin(jsPDF);
@@ -249,11 +250,14 @@ export const exportCsvToPdf = (
     csv: string,
     companyInfo: PdfCompanyInfo | null = null,
     subtitle?: string,
+    options?: { paperSize: PaperSize; orientation: PrintOrientation },
 ): void => {
     const table = buildPdfTableFromCsv(csv);
     if (!table) return;
 
-    const doc = new jsPDF('p', 'pt', 'a4') as JsPDFWithAutoTable;
+    const doc = new jsPDF({
+        unit: 'pt', format: options?.paperSize.toLowerCase() ?? 'a4', orientation: options?.orientation ?? 'portrait',
+    }) as JsPDFWithAutoTable;
     const pageWidth = doc.internal.pageSize.getWidth();
     let currentY = 40;
 

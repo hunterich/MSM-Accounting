@@ -150,22 +150,22 @@ const SalesOrderPrintTemplate: React.FC<SalesOrderPrintTemplateProps> = ({ sales
                         </tr>
                     ) : rows.map((row) => (
                         <tr key={row.id}>
-                            <td style={cellStyle(options)}>{row.no}</td>
+                            <td data-print-number={row.no} style={cellStyle(options)}>{row.no}</td>
                             <td style={cellStyle(options)}>{row.description}</td>
-                            <td style={cellRightStyle(options)}>{row.qty}</td>
+                            <td data-print-number={row.qty} style={cellRightStyle(options)}>{row.qty}</td>
                             {showUnit ? <td style={cellStyle(options)}>{row.unit}</td> : null}
-                            <td style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
-                            {showDiscount ? <td style={cellRightStyle(options)}>{row.discount ? `${row.discount}%` : '-'}</td> : null}
-                            <td style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
+                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
+                            {showDiscount ? <td data-print-number={row.discount || undefined} style={cellRightStyle(options)}>{row.discount ? `${row.discount}%` : '-'}</td> : null}
+                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
                         </tr>
                     ))}
                 </tbody>
             </table>
 
             <div style={{ marginLeft: 'auto', width: '320px', marginBottom: '14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
+                <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
                     <span>TOTAL</span>
-                    <strong>{formatIDR(totalAmount)}</strong>
+                    <strong data-print-number={totalAmount}>{formatIDR(totalAmount)}</strong>
                 </div>
             </div>
 

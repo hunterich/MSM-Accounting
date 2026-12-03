@@ -5,12 +5,12 @@ import {
   Search,
   X
 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
-import { useReactToPrint } from 'react-to-print';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../api/apiClient';
 import Button from '../../components/UI/Button';
 import ListPagination from '../../components/UI/ListPagination';
 import Modal from '../../components/UI/Modal';
+import PrintPreviewModal from '../../components/UI/PrintPreviewModal';
 import SearchableSelect from '../../components/UI/SearchableSelect';
 import { useBankAccounts } from '../../hooks/useBanking';
 import { useChartOfAccounts } from '../../hooks/useGL';
@@ -18,6 +18,7 @@ import { useItemCategories, useWarehouses } from '../../hooks/useInventory';
 import { getActiveOrgId } from '../../lib/activeOrg';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { exportCsvToPdf } from '../../utils/exportPdf';
+import type { PaperSize } from '../../utils/downloadPdf';
 import { formatDateID, formatIDR } from '../../utils/formatters';
 import ReportCard from './ReportCard';
 import ReportEntitySelect from './ReportEntitySelect';
@@ -100,6 +101,7 @@ const Reports: React.FC<ReportsProps> = ({
   onParamsChange,
 }) => {
   const company = useSettingsStore((s) => s.companyInfo);
+  const defaultPaperSize = useSettingsStore((s) => s.printSettings.defaultPaperSize);
   const [activeCategory, setActiveCategory] = useState<ReportCategoryId>(DEFAULT_CATEGORY);
   const [searchTerm, setSearchTerm] = useState<string>('');
 
@@ -132,12 +134,10 @@ const Reports: React.FC<ReportsProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [printData, setPrintData] = useState<{ entry: OpenReportEntry; data: Record<string, unknown> } | null>(null);
-  const printReady = useRef<{ resolve: () => void; reject: (cause: Error) => void } | null>(null);
+  const [printPreview, setPrintPreview] = useState<{ source: OpenReportEntry; entry: OpenReportEntry; period: string; csv: string } | null>(null);
   // `single` variant: bumped to re-fetch when the saved params are unchanged
   // (Refresh, or "Ubah Filter" re-run with the same filters).
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const printRef = useRef<HTMLDivElement>(null);
   const [reportPresets, setReportPresets] = useState<Record<string, ReportParams>>(loadReportPresets);
 
   useEffect(() => {
@@ -161,17 +161,9 @@ const Reports: React.FC<ReportsProps> = ({
     total: Number(activeReport.data.total),
   } : null;
   const needsFullAging = agingPage && (agingPage.page > 1 || agingPage.total > agingPage.limit);
-  const printableData = printData && printData.entry === activeReport ? printData.data : activeReport?.data;
-  const reportOutputDisabled = exporting || ((isAging || !!controlReconciliationKind(activeReport?.report.id ?? ''))
+  const reportOutputDisabled = !activeReport?.data || exporting || ((isAging || !!controlReconciliationKind(activeReport?.report.id ?? ''))
     && (isLoading || !!error));
 
-  useEffect(() => {
-    if (!printData || !printReady.current) return;
-    const { resolve, reject } = printReady.current;
-    printReady.current = null;
-    if (printData.entry === activeReport && printRef.current) resolve();
-    else reject(new Error('The report changed while preparing to print. Please try again.'));
-  }, [activeReport, printData]);
   // Reference data is needed only for the corresponding filter or result labels.
   const valuationVisible = paramModal?.id === 'stock-valuation' || activeReport?.report.id === 'stock-valuation';
   const bankVisible = paramModal?.filterMode === 'bank-period' || activeReport?.report.filterMode === 'bank-period';
@@ -194,28 +186,6 @@ const Reports: React.FC<ReportsProps> = ({
   const filteredReports = categoryReports.filter((report) =>
     report.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
-
-  const handlePrint = useReactToPrint({
-    contentRef: printRef,
-    documentTitle: activeReport
-      ? `${activeReport.report.id}-${activeReport.asOfDate || activeReport.dateFrom || 'report'}`
-      : 'report',
-    onBeforePrint: async () => {
-      if (needsFullAging && activeReport) {
-        const data = await api.get<Record<string, unknown>>(activeReport.report.apiPath, { ...activeReport.params, export: 'all' });
-        await new Promise<void>((resolve, reject) => {
-          printReady.current = { resolve, reject };
-          setPrintData({ entry: activeReport, data });
-        });
-      }
-    },
-    onAfterPrint: () => { setPrintData(null); setExporting(false); },
-    onPrintError: (_location, cause) => {
-      setPrintData(null);
-      setExporting(false);
-      setExportError(cause.message);
-    },
-  });
 
   const resetCategoryState = (categoryId: ReportCategoryId) => {
     setActiveCategory(categoryId);
@@ -557,11 +527,26 @@ const Reports: React.FC<ReportsProps> = ({
                 ? buildHrCsv(report, data)
                 : buildSalesCsv(report, data);
 
-  const loadExportCsv = async (entry: OpenReportEntry) => {
-    const data = needsFullAging
-      ? await api.get<Record<string, unknown>>(entry.report.apiPath, { ...entry.params, export: 'all' })
-      : entry.data as Record<string, unknown>;
-    return appendReportExportNotes(buildActiveReportCsv(entry.report, data), entry.report.basis, data);
+  const loadOutputData = async (entry: OpenReportEntry) => needsFullAging
+    ? api.get<Record<string, unknown>>(entry.report.apiPath, { ...entry.params, export: 'all' })
+    : entry.data as Record<string, unknown>;
+  const buildExportCsv = (entry: OpenReportEntry, data: Record<string, unknown>) =>
+    appendReportExportNotes(buildActiveReportCsv(entry.report, data), entry.report.basis, data);
+  const loadExportCsv = async (entry: OpenReportEntry) => buildExportCsv(entry, await loadOutputData(entry));
+  const reportFilename = (entry: OpenReportEntry) => `${entry.report.id}-${entry.asOfDate || entry.dateFrom || 'report'}`;
+
+  const openPrintPreview = async () => {
+    if (!activeReport || reportOutputDisabled) return;
+    setExportError(null);
+    setExporting(true);
+    try {
+      const data = await loadOutputData(activeReport);
+      setPrintPreview({ source: activeReport, entry: { ...activeReport, data }, period: periodLabel, csv: buildExportCsv(activeReport, data) });
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : 'Unable to prepare the report preview.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleExportCsv = async () => {
@@ -577,7 +562,7 @@ const Reports: React.FC<ReportsProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${report.id}-${activeReport.asOfDate || activeReport.dateFrom || 'report'}.csv`;
+      a.download = `${reportFilename(activeReport)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (cause) {
@@ -598,7 +583,7 @@ const Reports: React.FC<ReportsProps> = ({
       const csv = await loadExportCsv(activeReport);
       if (!csv.trim()) return;
       exportCsvToPdf(
-        `${report.id}-${activeReport.asOfDate || activeReport.dateFrom || 'report'}`,
+        reportFilename(activeReport),
         report.name,
         csv,
         company ? { name: company.companyName, address: company.address, npwp: company.npwp } : null,
@@ -654,6 +639,49 @@ const Reports: React.FC<ReportsProps> = ({
               ? `${formatDateID(activeReport.dateFrom ?? '')} to ${formatDateID(activeReport.dateTo ?? '')}`
               : `${formatDateID(activeReport.dateFrom ?? '')} s/d ${formatDateID(activeReport.dateTo ?? '')}`
     : '';
+
+  const renderReportOutput = (entry: OpenReportEntry, period: string, preview = false) => {
+    const credits = entry.data?.summary?.unappliedCredits ?? entry.data?.summary?.unallocatedCredit ?? 0;
+    return (
+      <div className={preview ? 'bg-white p-[8mm] [&_table]:min-w-0 [&_td]:whitespace-normal [&_th]:whitespace-normal [&_td]:wrap-anywhere [&_th]:wrap-anywhere' : 'bg-white'}>
+        <div className="text-center mb-5">
+          <div className="text-sm font-semibold text-neutral-700 uppercase tracking-wide">
+            {company?.companyName || 'PT. Demo Accounting'}
+          </div>
+          <div className="text-lg font-bold text-primary-700 mt-1">{entry.report.name}</div>
+          <div className="text-xs text-neutral-500 mt-1">{period}</div>
+          {entry.report.category === 'sales' && (
+            <div className="text-xs text-neutral-500 mt-1">{entry.report.description}</div>
+          )}
+          {entry.report.basis && (
+            <div className="text-xs font-semibold text-neutral-700 mt-1" data-testid={preview ? undefined : 'report-basis'}>{entry.report.basis}</div>
+          )}
+        </div>
+        <div className="overflow-x-auto print:overflow-visible">
+          {Number(credits) > 0 && (
+            <p className="p-3 mb-4 border border-neutral-300">
+              Unapplied credits / credit balances: {formatIDR(credits)}.
+              {' '}Net balance: {formatIDR(entry.data?.summary?.netOutstanding)}.
+            </p>
+          )}
+          {Array.isArray(entry.data?.warnings) && entry.data.warnings.length > 0 && (
+            <div role="alert" className="p-3 mb-4 border border-warning-300 text-warning-800">
+              {entry.data.warnings.map((warning: string) => <p key={warning}>{warning}</p>)}
+            </div>
+          )}
+          <ReportResult activeReport={entry} isLoading={!preview && isLoading} error={preview ? null : error} categoryNameById={categoryNameById} />
+        </div>
+      </div>
+    );
+  };
+  const visiblePrintPreview = printPreview?.source === activeReport ? printPreview : null;
+  const reportPreviewPdf = (paperSize: PaperSize) => {
+    if (!visiblePrintPreview) return;
+    const { entry, csv, period } = visiblePrintPreview;
+    exportCsvToPdf(reportFilename(entry), entry.report.name, csv,
+      company ? { name: company.companyName, address: company.address, npwp: company.npwp } : null,
+      period, { paperSize, orientation: 'landscape' });
+  };
 
   return (
     <div className="flex h-full min-h-0" style={{ height: 'calc(100vh - 56px)' }}>
@@ -787,7 +815,7 @@ const Reports: React.FC<ReportsProps> = ({
                         </button>
                       )}
                       <button
-                        onClick={() => { setExportError(null); setExporting(true); handlePrint(); }}
+                        onClick={() => { void openPrintPreview(); }}
                         disabled={reportOutputDisabled}
                         className="flex items-center gap-1.5 h-8 px-3 text-sm border border-neutral-300 rounded-md bg-neutral-0 hover:bg-neutral-100"
                       >
@@ -830,40 +858,10 @@ const Reports: React.FC<ReportsProps> = ({
                   )}
                 </div>
 
-                <div ref={printRef} className="bg-white">
-                  <div className="text-center mb-5">
-                    <div className="text-sm font-semibold text-neutral-700 uppercase tracking-wide">
-                      {company?.companyName || 'PT. Demo Accounting'}
-                    </div>
-                    <div className="text-lg font-bold text-primary-700 mt-1">{activeReport.report.name}</div>
-                    <div className="text-xs text-neutral-500 mt-1">{periodLabel}</div>
-                    {activeReport.report.category === 'sales' && (
-                      <div className="text-xs text-neutral-500 mt-1">{activeReport.report.description}</div>
-                    )}
-                    {activeReport.report.basis && (
-                      <div className="text-xs font-semibold text-neutral-700 mt-1" data-testid="report-basis">{activeReport.report.basis}</div>
-                    )}
-                  </div>
-
-                  <div className="overflow-x-auto print:overflow-visible">
-                    {Number(printableData?.summary?.unappliedCredits ?? printableData?.summary?.unallocatedCredit ?? 0) > 0 && (
-                      <p className="p-3 mb-4 border border-neutral-300">
-                        Unapplied credits / credit balances: {formatIDR(printableData.summary.unappliedCredits ?? printableData.summary.unallocatedCredit)}.
-                        {' '}Net balance: {formatIDR(printableData.summary.netOutstanding)}.
-                      </p>
-                    )}
-                    {Array.isArray(printableData?.warnings) && printableData.warnings.length > 0 && (
-                      <div role="alert" className="p-3 mb-4 border border-warning-300 text-warning-800">
-                        {printableData.warnings.map((warning: string) => <p key={warning}>{warning}</p>)}
-                      </div>
-                    )}
-                    <ReportResult activeReport={printableData === activeReport.data ? activeReport : { ...activeReport, data: printableData }}
-                      isLoading={isLoading} error={error} categoryNameById={categoryNameById} />
-                  </div>
-                </div>
+                {renderReportOutput(activeReport, periodLabel)}
 
                 {exportError && <p role="alert" className="mt-3 text-sm text-danger-700">{exportError}</p>}
-                {agingPage && !printData && (
+                {agingPage && (
                   <ListPagination {...agingPage} busy={isLoading || exporting} label="open documents"
                     onPageChange={(page) => { void loadAgingPage(page, agingPage.limit); }}
                     onLimitChange={(limit) => { void loadAgingPage(1, limit); }} />
@@ -887,6 +885,14 @@ const Reports: React.FC<ReportsProps> = ({
           </div>
         )}
       </div>
+
+      {visiblePrintPreview && (
+        <PrintPreviewModal isOpen onClose={() => setPrintPreview(null)} title={`${visiblePrintPreview.entry.report.name} Print Preview`}
+          documentTitle={reportFilename(visiblePrintPreview.entry)} defaultPaperSize={defaultPaperSize} orientation="landscape"
+          downloadPdf={visiblePrintPreview.csv.trim() ? reportPreviewPdf : undefined}>
+          {renderReportOutput(visiblePrintPreview.entry, visiblePrintPreview.period, true)}
+        </PrintPreviewModal>
+      )}
 
       {paramModal && (
         <Modal

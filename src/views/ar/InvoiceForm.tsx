@@ -758,9 +758,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
             backLabel="Invoices"
             saving={isSaving}
             onHistory={editingInvoiceId ? () => setHistoryOpen(true) : undefined}
-            printOptions={[
-                { label: 'Print / PDF', hint: 'Preview, print, or download', onClick: handlePrint },
-            ]}
+            onPrint={handlePrint}
             onSaveDraft={isPostedCorrection ? undefined : () => { void persistInvoice(true); }}
             primaryLabel={translate(language, isPostedCorrection ? 'Save correction' : 'Save & Approve')}
             onPrimary={() => { void persistInvoice(false); }}

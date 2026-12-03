@@ -2,9 +2,10 @@ import React from 'react';
 import { formatIDR } from '../../utils/formatters';
 import {
     CompanyBlock, Letterhead, DocumentFooter, SignatureBlock,
-    pageStyle, cellStyle, cellRightStyle, titleStyle, tableHeadCellStyle, totalAccent,
+    pageStyle, cellStyle, cellRightStyle, titleStyle, tableHeadCellStyle, PurchasePrintTotals,
     DEFAULT_PRINT_OPTIONS, type PrintOptions,
 } from './printShared';
+import type { DocTotals } from '../documents/types';
 
 const formatLongDate = (value: string | null | undefined): string => {
     if (!value) return '-';
@@ -29,6 +30,7 @@ interface RawLineItem {
     quantity?: number | string;
     unit?: string;
     price?: number | string;
+    lineTotal?: number | string | null;
     [key: string]: unknown;
 }
 
@@ -47,7 +49,7 @@ const normalizeLine = (line: RawLineItem, index: number): NormalizedLine => {
     const qty = toNumber(line.qty ?? line.quantity);
     const unit = line.unit || 'PCS';
     const price = toNumber(line.price);
-    const total = qty * price;
+    const total = line.lineTotal == null ? qty * price : toNumber(line.lineTotal);
 
     return {
         id: line.id || `${description}-${index + 1}`,
@@ -63,6 +65,7 @@ const normalizeLine = (line: RawLineItem, index: number): NormalizedLine => {
 interface BillRecord {
     id?: string;
     vendor?: string;
+    vendorInvoiceNo?: string;
     date?: string;
     due?: string;
     status?: string;
@@ -85,20 +88,21 @@ interface CompanyInfo {
 interface BillPrintTemplateProps {
     bill?: BillRecord | null;
     lineItems?: RawLineItem[];
+    totals?: DocTotals;
     company?: CompanyInfo;
     options?: PrintOptions;
 }
 
-const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, lineItems = [], company = {}, options = DEFAULT_PRINT_OPTIONS }) => {
+const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, lineItems = [], totals, company = {}, options = DEFAULT_PRINT_OPTIONS }) => {
     if (!bill) {
         return <div className="print-template" style={pageStyle(options)}>No bill selected.</div>;
     }
 
     const rows = lineItems.map(normalizeLine);
     const subtotal = rows.reduce((sum, row) => sum + row.total, 0);
-    const totalAmount = subtotal > 0 ? subtotal : toNumber(bill.amount);
+    const totalAmount = totals?.grandTotal ?? toNumber(bill.amount ?? subtotal);
     const showUnit = options.showUnitColumn;
-    const colSpan = 4 + (showUnit ? 1 : 0);
+    const colSpan = 5 + (showUnit ? 1 : 0);
 
     return (
         <div className="print-template" style={pageStyle(options)}>
@@ -117,6 +121,7 @@ const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, lineItems =
                 </div>
                 <div style={{ padding: '10px' }}>
                     <div><strong>Bill #:</strong> {bill.id}</div>
+                    {bill.vendorInvoiceNo && <div><strong>Vendor Invoice #:</strong> {bill.vendorInvoiceNo}</div>}
                     <div><strong>Date:</strong> {formatLongDate(bill.date)}</div>
                     <div><strong>Due:</strong> {formatLongDate(bill.due)}</div>
                     <div><strong>Status:</strong> {bill.status || '-'}</div>
@@ -142,23 +147,18 @@ const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, lineItems =
                         </tr>
                     ) : rows.map((row) => (
                         <tr key={row.id}>
-                            <td style={cellStyle(options)}>{row.no}</td>
+                            <td data-print-number={row.no} style={cellStyle(options)}>{row.no}</td>
                             <td style={cellStyle(options)}>{row.description}</td>
-                            <td style={cellRightStyle(options)}>{row.qty}</td>
+                            <td data-print-number={row.qty} style={cellRightStyle(options)}>{row.qty}</td>
                             {showUnit ? <td style={cellStyle(options)}>{row.unit}</td> : null}
-                            <td style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
-                            <td style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
+                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
+                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
                         </tr>
                     ))}
                 </tbody>
             </table>
 
-            <div style={{ marginLeft: 'auto', width: '320px', marginBottom: '14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
-                    <span>TOTAL</span>
-                    <strong>{formatIDR(totalAmount)}</strong>
-                </div>
-            </div>
+            <PurchasePrintTotals amount={totalAmount} totals={totals} options={options} />
 
             <div style={{ borderTop: '1px solid #d1d5db', paddingTop: '10px' }}>
                 <strong>Notes:</strong> {bill.notes || '-'}

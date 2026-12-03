@@ -5,8 +5,8 @@ import { Printer, History, ChevronDown, MoreHorizontal, Send } from 'lucide-reac
  * DocumentActionBarV2 — the sticky toolbar shared by every document form.
  *
  * Two states:
- *  - DRAFT  → Print▾ · History · Save draft · Save & …▾   (status chip "Draft" + "Unsaved")
- *  - POSTED → Print▾ · Email · Edit · ⋯(Void/Duplicate/Download) · <postedPrimary>▾
+ *  - DRAFT  → Print · History · Save draft · Save & …▾   (status chip "Draft" + "Unsaved")
+ *  - POSTED → Print · Email · Edit · ⋯(Void/Duplicate/Download) · <postedPrimary>▾
  *             status chips become "Posted" + a money status ("Unpaid"/"Confirmed")
  *
  * Status only shows AFTER posting — a draft has no transaction yet. Void lives in the
@@ -42,7 +42,8 @@ interface DocumentActionBarV2Props {
     saving?: boolean;
     // draft actions
     onHistory?: () => void;
-    printOptions?: SplitOption[];
+    onPrint?: () => void;
+    printDisabled?: boolean;
     onSaveDraft?: () => void;
     primaryLabel: string;
     primaryIcon?: React.ReactNode;
@@ -116,12 +117,10 @@ const Chip = ({ tone, children }: { tone: 'neutral' | 'warning' | 'success' | 'd
 const DocumentActionBarV2 = ({
     title, onBack, backLabel = 'Back',
     posted = false, postedStatusLabel, postedStatusTone = 'danger', dirty = false, saving = false,
-    onHistory, printOptions, onSaveDraft, primaryLabel, primaryIcon, onPrimary, primaryOptions,
+    onHistory, onPrint, printDisabled, onSaveDraft, primaryLabel, primaryIcon, onPrimary, primaryOptions,
     onEdit, onEmail, postedPrimaryLabel, onPostedPrimary, moreItems,
 }: DocumentActionBarV2Props): React.ReactElement => {
-    const [printOpen, setPrintOpen] = useState(false);
     const [primaryOpen, setPrimaryOpen] = useState(false);
-    const printRef = useOutside<HTMLDivElement>(() => setPrintOpen(false));
     const primaryRef = useOutside<HTMLDivElement>(() => setPrimaryOpen(false));
 
     return (
@@ -136,11 +135,10 @@ const DocumentActionBarV2 = ({
             </div>
 
             <div className="flex gap-2 items-center">
-                {printOptions && printOptions.length > 0 && (
-                    <div className="relative" ref={printRef}>
-                        <button type="button" onClick={() => setPrintOpen((o) => !o)} className={ghost}><Printer size={14} /> Print <ChevronDown size={13} /></button>
-                        {printOpen && <Menu options={printOptions} />}
-                    </div>
+                {onPrint && (
+                    <button type="button" className={`${ghost} disabled:opacity-50`} onClick={onPrint} disabled={printDisabled}>
+                        <Printer size={14} /> Print
+                    </button>
                 )}
 
                 {posted ? (

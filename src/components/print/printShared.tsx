@@ -1,6 +1,7 @@
 import React from 'react';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from '../../types';
-import { terbilang } from '../../utils/formatters';
+import { formatIDR, terbilang } from '../../utils/formatters';
+import type { DocTotals } from '../documents/types';
 
 export type { PrintOptions } from '../../types';
 export { DEFAULT_PRINT_OPTIONS } from '../../types';
@@ -75,6 +76,26 @@ export function tableHeadCellStyle(options: PrintOptions = DEFAULT_PRINT_OPTIONS
 export function totalAccent(options: PrintOptions = DEFAULT_PRINT_OPTIONS): string {
     return options.accentColor;
 }
+
+export const PurchasePrintTotals = ({ amount, totals, options }: { amount: number; totals?: DocTotals; options: PrintOptions }) => (
+    <div style={{ marginLeft: 'auto', maxWidth: '320px', marginBottom: '14px' }}>
+        {totals && [
+            { label: 'Subtotal', amount: totals.subtotal },
+            { label: 'Additional costs', amount: totals.chargesTotal },
+            { label: 'PPN', amount: totals.tax },
+            { label: 'PPh withholding', amount: -totals.withholding },
+        ].filter((row) => row.label === 'Subtotal' || row.amount !== 0).map((row) => (
+            <div key={row.label} data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+                <span>{row.label}</span>
+                <strong data-print-number={row.amount}>{formatIDR(row.amount)}</strong>
+            </div>
+        ))}
+        <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
+            <span>TOTAL</span>
+            <strong data-print-number={amount}>{formatIDR(amount)}</strong>
+        </div>
+    </div>
+);
 
 /**
  * Company identity block. Honors `showLogo`; omits blank contact lines so a

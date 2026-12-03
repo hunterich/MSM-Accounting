@@ -21,7 +21,8 @@ interface DocumentFormLayoutProps {
     onBack?: () => void;
     backLabel?: string;
     onHistory?: () => void;
-    printOptions?: SplitOption[];
+    onPrint?: () => void;
+    printDisabled?: boolean;
     onSaveDraft?: () => void;
     primaryLabel: string;
     primaryIcon?: React.ReactNode;
@@ -35,7 +36,7 @@ interface DocumentFormLayoutProps {
 }
 
 const DocumentFormLayout = ({
-    title, dirty, onBack, backLabel, onHistory, printOptions,
+    title, dirty, onBack, backLabel, onHistory, onPrint, printDisabled,
     onSaveDraft, primaryLabel, primaryIcon, onPrimary, primaryOptions, saving,
     moreItems, main, rail,
 }: DocumentFormLayoutProps): React.ReactElement => (
@@ -46,7 +47,8 @@ const DocumentFormLayout = ({
             onBack={onBack}
             backLabel={backLabel}
             onHistory={onHistory}
-            printOptions={printOptions}
+            onPrint={onPrint}
+            printDisabled={printDisabled}
             onSaveDraft={onSaveDraft}
             primaryLabel={primaryLabel}
             primaryIcon={primaryIcon}

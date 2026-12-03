@@ -1,12 +1,10 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useId, useState } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { X, Printer, Download, Mail } from 'lucide-react';
+import { X, Printer, Download, FileSpreadsheet, Mail } from 'lucide-react';
 import Button from './Button';
-import { downloadElementAsPdf, elementToPdfBase64 } from '../../utils/downloadPdf';
+import type { PaperSize, PrintOrientation } from '../../utils/downloadPdf';
 import EmailDocumentDialog, { type EmailDocumentValues } from './EmailDocumentDialog';
 import { useToastStore } from '../../stores/useToastStore';
-
-type PaperSize = 'A4' | 'A5';
 
 /** Lets the preview offer "Send by email" with the rendered PDF attached. */
 export interface EmailAction {
@@ -27,14 +25,18 @@ interface PrintPreviewModalProps {
     documentTitle?: string;
     /** Initial paper size when no saved preference exists (default 'A4'). */
     defaultPaperSize?: PaperSize;
+    orientation?: PrintOrientation;
+    thermalReceipt?: boolean;
+    outputDisabled?: boolean;
+    downloadPdf?: (paperSize: PaperSize) => void | Promise<void>;
     emailAction?: EmailAction;
     children?: React.ReactNode;
 }
 
 // On-screen container dimensions per paper size (portrait).
-const PAPER_DIMENSIONS: Record<PaperSize, { width: string; minHeight: string }> = {
-    A4: { width: '210mm', minHeight: '297mm' },
-    A5: { width: '148mm', minHeight: '210mm' },
+const PAPER_DIMENSIONS: Record<PaperSize, { width: number; height: number }> = {
+    A4: { width: 210, height: 297 },
+    A5: { width: 148, height: 210 },
 };
 
 const PAPER_PREF_KEY = 'msm-print-paper-size';
@@ -54,14 +56,28 @@ const readSavedPaperSize = (fallback: PaperSize): PaperSize => {
  * paper size drives both the on-screen preview and the printed @page size, and
  * is remembered across sessions.
  */
-const PrintPreviewModal = ({ isOpen, onClose, title = "Print Preview", documentTitle = "Document", defaultPaperSize = 'A4', emailAction, children }: PrintPreviewModalProps): React.ReactElement | null => {
+const PrintPreviewModal = ({
+    isOpen, onClose, title = 'Print Preview', documentTitle = 'Document', defaultPaperSize = 'A4',
+    orientation = 'portrait', thermalReceipt = false, outputDisabled = false, downloadPdf, emailAction, children,
+}: PrintPreviewModalProps): React.ReactElement | null => {
+    const dialogRef = useRef<HTMLDialogElement>(null);
     const printRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
     const [paperSize, setPaperSize] = useState<PaperSize>(() => readSavedPaperSize(defaultPaperSize));
 
     const handlePrint = useReactToPrint({
         contentRef: printRef,
-        documentTitle: documentTitle,
-        pageStyle: `@page { size: ${paperSize} portrait; margin: 0; } @media print { html, body { margin: 0 !important; padding: 0 !important; } }`,
+        documentTitle,
+        pageStyle: `
+            @page { ${thermalReceipt ? 'margin: 4mm;' : `size: ${paperSize} ${orientation}; margin: 0;`} }
+            @media print {
+                html, body { margin: 0 !important; padding: 0 !important; }
+                .print-preview-content { print-color-adjust: exact; }
+                .print-preview-content tr { break-inside: avoid; }
+                .print-preview-content thead { display: table-header-group; }
+                .print-preview-receipt { width: 72mm !important; padding: 0 !important; margin: 0 auto; }
+            }`,
+        onPrintError: () => setOutputError('Could not open the print dialog. Please try again.'),
     });
 
     const changePaperSize = (size: PaperSize) => {
@@ -69,19 +85,32 @@ const PrintPreviewModal = ({ isOpen, onClose, title = "Print Preview", documentT
         try { localStorage.setItem(PAPER_PREF_KEY, size); } catch { /* ignore storage failures */ }
     };
 
-    const [isExporting, setIsExporting] = useState(false);
+    const [exporting, setExporting] = useState<'pdf' | 'xls' | null>(null);
+    const [outputError, setOutputError] = useState<string | null>(null);
+    const pdfOptions = { documentTitle, paperSize, orientation, thermalReceipt };
 
-    const handleDownloadPdf = async () => {
-        if (!printRef.current) return;
-        setIsExporting(true);
+    const download = async (format: 'pdf' | 'xls') => {
+        const content = printRef.current;
+        if (!content || outputDisabled || exporting) return;
+        setOutputError(null);
+        setExporting(format);
         try {
-            await downloadElementAsPdf(printRef.current, { documentTitle, paperSize });
+            if (format === 'xls') {
+                const { downloadPrintXls } = await import('../../utils/downloadPrintXls');
+                downloadPrintXls(content, documentTitle);
+            } else if (downloadPdf) {
+                await downloadPdf(paperSize);
+            } else {
+                const { downloadElementAsPdf } = await import('../../utils/downloadPdf');
+                await downloadElementAsPdf(content, pdfOptions);
+            }
         } catch (err) {
-            console.error('PDF export failed', err);
-            window.alert('Could not generate the PDF. Opening the print dialog instead — choose "Save as PDF" there.');
-            handlePrint();
+            console.error(`${format.toUpperCase()} export failed`, err);
+            setOutputError(format === 'pdf'
+                ? 'Could not create the PDF. You can also choose Save as PDF from Print.'
+                : 'Could not create the Excel file. Please try again.');
         } finally {
-            setIsExporting(false);
+            setExporting(null);
         }
     };
 
@@ -95,7 +124,9 @@ const PrintPreviewModal = ({ isOpen, onClose, title = "Print Preview", documentT
         setEmailSending(true);
         setEmailError(null);
         try {
-            const pdf = await elementToPdfBase64(printRef.current, { documentTitle, paperSize });
+            const content = printRef.current;
+            const { elementToPdfBase64 } = await import('../../utils/downloadPdf');
+            const pdf = await elementToPdfBase64(content, pdfOptions);
             await emailAction.send({ ...values, pdfBase64: pdf.base64, pdfName: pdf.filename });
             setEmailOpen(false);
             pushToast(`Email sent to ${values.to}`, 'success');
@@ -106,36 +137,59 @@ const PrintPreviewModal = ({ isOpen, onClose, title = "Print Preview", documentT
         }
     };
 
-    // Close on escape key
     useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && isOpen) {
-                onClose();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, onClose]);
+        const dialog = dialogRef.current;
+        if (!isOpen || !dialog) return;
+        setPaperSize(readSavedPaperSize(defaultPaperSize));
+        setOutputError(null);
+        dialog.showModal();
+        return () => dialog.close();
+    }, [isOpen, defaultPaperSize]);
 
     if (!isOpen) return null;
 
-    const dimensions = PAPER_DIMENSIONS[paperSize];
+    const { width, height } = PAPER_DIMENSIONS[paperSize];
+    const paperWidth = thermalReceipt ? 80 : orientation === 'landscape' ? height : width;
+    const paperHeight = thermalReceipt ? undefined : `${orientation === 'landscape' ? width : height}mm`;
+    const actionsDisabled = outputDisabled || !children || Boolean(exporting) || emailSending;
+    const close = () => {
+        if (exporting || emailSending) return;
+        setEmailOpen(false);
+        onClose();
+    };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-4 sm:p-6 lg:p-8">
-            <div className="bg-neutral-50 rounded-xl shadow-xl w-full max-w-5xl max-h-full flex flex-col overflow-hidden">
-
-                {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-neutral-200">
-                    <h2 className="text-lg font-bold text-neutral-800">{title}</h2>
-                    <div className="flex items-center gap-2">
-                        {/* Paper size toggle */}
-                        <div className="flex items-center rounded-md border border-neutral-300 overflow-hidden mr-1" role="group" aria-label="Paper size">
+        <dialog ref={dialogRef} aria-labelledby={titleId}
+            onKeyDown={(event) => {
+                if (event.key === 'Escape' && emailOpen) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!emailSending) setEmailOpen(false);
+                }
+            }}
+            onCancel={(event) => {
+                event.preventDefault();
+                if (!emailOpen) close();
+            }}
+            className="m-auto w-[96vw] max-w-6xl max-h-[94dvh] rounded-xl bg-white p-0 shadow-xl backdrop:bg-neutral-900/50 backdrop:backdrop-blur-sm"
+        >
+            <div className="flex max-h-[94dvh] flex-col overflow-hidden">
+                <header className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 sm:px-6">
+                    <h2 id={titleId} className="text-lg font-bold text-neutral-800">{title}</h2>
+                    <button type="button" aria-label="Close preview" onClick={close} disabled={Boolean(exporting) || emailSending}
+                        className="rounded-md p-2 text-neutral-600 hover:bg-neutral-100 disabled:opacity-50">
+                        <X size={20} />
+                    </button>
+                </header>
+                <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 px-4 py-3 sm:px-6">
+                    {thermalReceipt ? <span className="mr-auto text-sm text-neutral-600">80 mm receipt</span> : (
+                        <div className="mr-auto flex items-center overflow-hidden rounded-md border border-neutral-300" role="group" aria-label="Paper size">
                             {(['A4', 'A5'] as PaperSize[]).map((size) => (
                                 <button
                                     key={size}
                                     type="button"
                                     aria-pressed={paperSize === size}
+                                    disabled={Boolean(exporting) || emailSending}
                                     onClick={() => changePaperSize(size)}
                                     className={`px-3 h-9 text-sm font-medium transition-colors ${paperSize === size ? 'bg-primary-600 text-neutral-0' : 'bg-neutral-0 text-neutral-700 hover:bg-neutral-100'}`}
                                 >
@@ -143,55 +197,41 @@ const PrintPreviewModal = ({ isOpen, onClose, title = "Print Preview", documentT
                                 </button>
                             ))}
                         </div>
+                    )}
+                    <Button text={exporting === 'xls' ? 'Preparing XLS…' : 'Download XLS'} variant="secondary"
+                        icon={<FileSpreadsheet size={16} />} onClick={() => void download('xls')} disabled={actionsDisabled} />
+                    <Button
+                        text={exporting === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
+                        variant="secondary"
+                        icon={<Download size={16} />}
+                        onClick={() => void download('pdf')}
+                        disabled={actionsDisabled}
+                    />
+                    {emailAction && (
                         <Button
-                            text="Cancel"
+                            text="Send by email"
                             variant="secondary"
-                            onClick={onClose}
+                            icon={<Mail size={16} />}
+                            onClick={() => { setEmailError(null); setEmailOpen(true); }}
+                            disabled={actionsDisabled || Boolean(emailAction.disabledReason)}
+                            title={emailAction.disabledReason}
                         />
-                        <Button
-                            text={isExporting ? 'Preparing…' : 'Download PDF'}
-                            variant="secondary"
-                            icon={<Download size={16} />}
-                            onClick={handleDownloadPdf}
-                            disabled={isExporting}
-                        />
-                        {emailAction && (
-                            <Button
-                                text="Send by email"
-                                variant="secondary"
-                                icon={<Mail size={16} />}
-                                onClick={() => { setEmailError(null); setEmailOpen(true); }}
-                                disabled={Boolean(emailAction.disabledReason)}
-                                title={emailAction.disabledReason}
-                            />
-                        )}
-                        <Button
-                            text="Print Document"
-                            variant="primary"
-                            icon={<Printer size={16} />}
-                            onClick={handlePrint}
-                        />
-                        <button
-                            onClick={onClose}
-                            className="ml-2 p-2 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 rounded-md transition-colors"
-                        >
-                            <X size={20} />
-                        </button>
-                    </div>
+                    )}
+                    <Button
+                        text="Print Document"
+                        variant="primary"
+                        icon={<Printer size={16} />}
+                        onClick={() => { setOutputError(null); handlePrint(); }}
+                        disabled={actionsDisabled}
+                    />
                 </div>
-
-                {/* Preview Area - Scrollable */}
-                <div className="flex-1 overflow-auto p-6 bg-neutral-100 flex justify-center print-preview-scroll-area">
-                    {/* The paper-sized container */}
+                {outputError && <p role="alert" className="border-b border-neutral-200 px-4 py-2 text-sm text-danger-700 sm:px-6">{outputError}</p>}
+                <div className="min-h-0 flex-1 overflow-auto bg-neutral-100 p-3 sm:p-6" tabIndex={0} aria-label="Document preview">
                     <div
-                        className="bg-white shadow-md border border-neutral-200 shrink-0"
-                        style={{
-                            width: dimensions.width,
-                            minHeight: dimensions.minHeight,
-                        }}
+                        className="mx-auto bg-white shadow-md ring-1 ring-neutral-200"
+                        style={{ width: `${paperWidth}mm`, minHeight: paperHeight }}
                     >
-                        {/* The actual content to print passes the ref */}
-                        <div ref={printRef} className="w-full h-full">
+                        <div ref={printRef} className={`print-preview-content w-full${thermalReceipt ? ' print-preview-receipt p-[4mm]' : ''}`}>
                             {children}
                         </div>
                     </div>
@@ -212,23 +252,7 @@ const PrintPreviewModal = ({ isOpen, onClose, title = "Print Preview", documentT
                 />
             )}
 
-            <style>{`
-                .print-preview-scroll-area::-webkit-scrollbar {
-                    width: 8px;
-                    height: 8px;
-                }
-                .print-preview-scroll-area::-webkit-scrollbar-track {
-                    background: transparent;
-                }
-                .print-preview-scroll-area::-webkit-scrollbar-thumb {
-                    background: #cbd5e1;
-                    border-radius: 4px;
-                }
-                .print-preview-scroll-area::-webkit-scrollbar-thumb:hover {
-                    background: #94a3b8;
-                }
-            `}</style>
-        </div>
+        </dialog>
     );
 };
 
