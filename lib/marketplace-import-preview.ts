@@ -1,6 +1,7 @@
 import { prisma } from './prisma';
 import { assertSupportedOrderImportPlatform } from './marketplace-platform';
 import { marketplaceReviewContext } from './marketplace-review-context';
+import { shopeePaymentMode } from './marketplace-payment-mode';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { calculateMarketplaceOrderTotals, marketplaceReturnReviewReason, type ImportOrder } from './marketplace-import';
 import { isMarketplaceReversalStatus, isMarketplaceShippedStatus } from '@/src/utils/marketplaceLifecycle';
@@ -76,10 +77,13 @@ export async function previewMarketplaceOrders(
       ? (conn.mappings as Record<string, unknown>).vatInclusive
       : false,
   );
-  const paymentAccountMissing = options.recordPayment && !conn.holdingAccountId;
+  const paymentMode = shopeePaymentMode(conn.platform, conn.mappings);
+  const paymentAccountMissing = Boolean(paymentMode || options.recordPayment) && !conn.holdingAccountId;
   const setupErrors: string[] = [];
   if (!options.customerId && !conn.customerId) setupErrors.push('Select a default customer for this shop.');
-  if (paymentAccountMissing) setupErrors.push('Choose a settlement/holding account for this shop, or import as Unpaid.');
+  if (paymentAccountMissing) setupErrors.push(paymentMode
+    ? 'Choose a settlement/holding account in the Shopee shop settings.'
+    : 'Choose a settlement/holding account for this shop, or import as Unpaid.');
 
   const result: MarketplaceImportPreview = {
     // Detect changes between review requests before combining their amounts.

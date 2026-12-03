@@ -17,6 +17,7 @@ import {
 } from '../../../hooks/useIntegrations';
 import { useItemSkuIndex, useCreateItem } from '../../../hooks/useInventory';
 import { detectPlatformFromHeaders } from '../../../utils/marketplaceFormat';
+import { shopeePaymentMode } from '@/lib/marketplace-payment-mode';
 import { normalizeHeader } from '../../../utils/headerUtils';
 import {
     parseShopeeExcel,
@@ -160,6 +161,8 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     );
 
     const platformName = selectedShop?.platform || 'Marketplace';
+    const configuredPaymentMode = shopeePaymentMode(platformName, selectedShop?.mappings);
+    const recordReceipt = configuredPaymentMode ? configuredPaymentMode === 'DIRECT' : recordPayment;
 
     const activeShops = useMemo<EcommerceConnection[]>(
         () => shops.filter((s) => s.status === 'Active'),
@@ -458,7 +461,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         if (!parseResult || !selectedShop) return null;
         return {
             connectionId: selectedShop.id,
-            options: { customerId: selectedShop.customer, recordPayment },
+            options: { customerId: selectedShop.customer, recordPayment: recordReceipt },
             orders: parseResult.parsedOrders.map((order) => {
                 const sourceDate = order.shipmentDate;
                 return {
@@ -485,7 +488,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                 };
             }),
         };
-    }, [parseResult, shopId, selectedShop?.customer, recordPayment, fallbackDate, resolvedMappings]);
+    }, [parseResult, shopId, selectedShop?.customer, recordReceipt, fallbackDate, resolvedMappings]);
 
     const reviewKey = useMemo(() => previewRequest ? JSON.stringify(previewRequest) : '', [previewRequest]);
     const currentReview = reviewState?.key === reviewKey ? reviewState.result : null;
@@ -969,7 +972,13 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         <div className="flex flex-col gap-4">
             <div>
                 <label className="form-label">Record Payment</label>
-                <div className="flex gap-4">
+                {configuredPaymentMode ? (
+                    <p className="m-0 text-sm text-neutral-600">
+                        {configuredPaymentMode === 'DIRECT'
+                            ? 'Paid. Record the clearing receipt now and enter fees later in a payment journal.'
+                            : 'Unpaid. The invoice stays open until you import the Shopee settlement.'}
+                    </p>
+                ) : <div className="flex gap-4">
                     {[
                         { v: true, label: 'Paid' },
                         { v: false, label: 'Unpaid' },
@@ -984,10 +993,10 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                             <StatusTag status={o.label} />
                         </label>
                     ))}
-                </div>
-                <div className="mt-1 text-xs text-neutral-500">
+                </div>}
+                {!configuredPaymentMode && <div className="mt-1 text-xs text-neutral-500">
                     When &ldquo;Paid&rdquo;, a receipt is recorded into the marketplace clearing account. This does not mean a bank payout has arrived.
-                </div>
+                </div>}
             </div>
 
             <div>
