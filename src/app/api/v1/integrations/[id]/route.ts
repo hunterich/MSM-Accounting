@@ -185,6 +185,20 @@ export const DELETE = withPermission({ module: 'INTEGRATIONS', action: 'delete' 
       return withCors(NextResponse.json({ error: 'Integration not found.' }, { status: 404 }));
     }
 
+    // Settlement import finds these invoices through their shop, so deleting it
+    // would leave them open with no way to import their settlement.
+    const openInvoices = await prisma.salesInvoice.count({
+      where: {
+        organizationId: orgId, marketplaceConnectionId: id,
+        marketplacePaymentMode: 'SETTLEMENT_IMPORT', status: { in: ['SENT', 'OVERDUE'] },
+      },
+    });
+    if (openInvoices > 0) {
+      return withCors(NextResponse.json({
+        error: `This shop has ${openInvoices} unpaid invoice${openInvoices === 1 ? '' : 's'} waiting for a settlement import. Settle or void ${openInvoices === 1 ? 'it' : 'them'} before deleting the shop.`,
+      }, { status: 409 }));
+    }
+
     await prisma.ecommerceConnection.deleteMany({ where: { id, organizationId: orgId } });
 
     logAudit({

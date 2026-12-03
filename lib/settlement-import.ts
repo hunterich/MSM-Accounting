@@ -148,7 +148,13 @@ export async function importSettlement(
           });
           if (!alloc) {
             const unverified = await tx.aRPaymentAllocation.findFirst({
-              where: { invoiceId: invoice.id }, select: { paymentId: true },
+              // A voided receipt no longer settles an Unpaid Shopee invoice.
+              // voidArPayment has already reversed its settlement journal.
+              where: {
+                invoiceId: invoice.id,
+                ...(invoice.marketplacePaymentMode === 'SETTLEMENT_IMPORT' ? { payment: { status: { not: 'VOID' } } } : {}),
+              },
+              select: { paymentId: true },
             });
             if (unverified) throw new Error('The allocated receipt cannot be verified as a completed import for this shop. It may be a legacy receipt; review its provenance before settlement.');
             if (invoice.marketplacePaymentMode !== 'SETTLEMENT_IMPORT') return 'skipped';

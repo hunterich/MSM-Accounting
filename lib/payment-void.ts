@@ -109,6 +109,33 @@ export function voidApPayment(tx: Tx, orgId: string, paymentId: string, opts: { 
   return voidPayment(tx, orgId, paymentId, opts, AP_CONFIG);
 }
 
-export function voidArPayment(tx: Tx, orgId: string, paymentId: string, opts: { date: Date }): Promise<void> {
-  return voidPayment(tx, orgId, paymentId, opts, AR_CONFIG);
+export async function voidArPayment(tx: Tx, orgId: string, paymentId: string, opts: { date: Date }): Promise<void> {
+  await voidPayment(tx, orgId, paymentId, opts, AR_CONFIG);
+  await undoShopeeSettlement(tx, orgId, paymentId, opts);
+}
+
+/**
+ * An Unpaid Shopee invoice can be settled again after its receipt is voided.
+ * Undo the first settlement too, or the next import would book its fees twice
+ * and find its refund notes still tied to the voided receipt.
+ */
+async function undoShopeeSettlement(tx: Tx, orgId: string, paymentId: string, opts: { date: Date }): Promise<void> {
+  const receipt = await tx.aRPayment.findFirst({
+    where: {
+      id: paymentId, organizationId: orgId, settledAt: { not: null },
+      allocations: { some: { invoice: { marketplacePaymentMode: 'SETTLEMENT_IMPORT' } } },
+    },
+    select: { number: true, settlementJournalId: true },
+  });
+  if (!receipt) return;
+  await tx.creditNote.updateMany({
+    where: { organizationId: orgId, marketplaceRefundReceiptId: paymentId },
+    data: { marketplaceRefundReceiptId: null, marketplaceRefundReconciledAt: null },
+  });
+  if (receipt.settlementJournalId) {
+    await reverseJournalEntry(tx, receipt.settlementJournalId, {
+      date: opts.date,
+      memo: `Void marketplace settlement: ${receipt.number}`,
+    });
+  }
 }
