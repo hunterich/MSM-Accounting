@@ -67,7 +67,8 @@ const DoneStep: React.FC<DoneStepProps> = ({ batch, onRolledBack }) => {
     queryFn: () =>
       api.get<TrialBalanceResponse>('/api/v1/reports/gl', {
         type: 'trial-balance',
-        asOfDate: batch.cutoverDate,
+        // The API returns a full timestamp; reports accept only YYYY-MM-DD.
+        asOfDate: batch.cutoverDate.slice(0, 10),
       }),
     staleTime: 0,
   });
