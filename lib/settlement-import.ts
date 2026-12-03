@@ -47,7 +47,7 @@ export interface SettlementOrderInput {
   /** Calendar date on which this order's settlement was released, YYYY-MM-DD. */
   settlementDate?: string;
   netReleased: string | number;
-  /** Canonical fee key → magnitude (always positive). */
+  /** Canonical fee key → amount. TikTok can supply negative amounts for reversals. */
   charges: Record<string, string | number>;
   /** A later refund debit only; it must not contain the original payout again. */
   refundOnly?: boolean;
@@ -177,13 +177,13 @@ export async function importSettlement(
             if (key === 'refund') continue; // already posted by the linked credit note
             const rawAmount = new MoneyDecimal(value);
             if (rawAmount.isZero()) continue;
-            if (rawAmount.lt(0)) throw new Error(`Invalid negative magnitude for ${key}; review before posting.`);
+            if (rawAmount.lt(0) && conn.platform !== 'TIKTOK') throw new Error(`Invalid negative magnitude for ${key}; review before posting.`);
             if (!Object.hasOwn(KEY_TO_SLOT, key)) {
               if (strict) throw new Error(`Unrecognised settlement charge ${key}; review before posting.`);
               continue;
             }
-            const mag = roundMoneyDecimal(rawAmount);
-            if (mag.isZero()) continue;
+            const signedAmount = roundMoneyDecimal(rawAmount);
+            if (signedAmount.isZero()) continue;
             if (key === 'growthXtraFee' && !m.fees?.growthXtraAccountId) {
               throw new Error('Select a Growth Xtra fee account in the shop connection before importing this settlement.');
             }
@@ -194,27 +194,28 @@ export async function importSettlement(
             const acct = accountFor(key);
             if (!acct) continue;
             const income = INCOME_KEYS.includes(key);
+            const credit = income !== signedAmount.isNegative();
             // PPN included in a platform fee: fee × rate / (100 + rate), rounded per fee
             // so net + PPN equals the statement amount exactly.
             const ppn = feePpn && !income && PPN_BEARING_FEE_KEYS.has(key)
-              ? roundMoneyDecimal(mag.mul(feePpn.rate).div(feePpn.rate.plus(100)))
+              ? roundMoneyDecimal(signedAmount.mul(feePpn.rate).div(feePpn.rate.plus(100)))
               : new MoneyDecimal(0);
             feeInputTax = feeInputTax.plus(ppn);
-            const amount = mag.minus(ppn);
+            const amount = signedAmount.minus(ppn).abs();
             if (amount.isZero()) continue;
             lines.push({
               accountId: acct,
               description: `${key} - ${invoice.number}`,
-              debit: income ? 0 : amount,
-              credit: income ? amount : 0,
+              debit: credit ? 0 : amount,
+              credit: credit ? amount : 0,
             });
           }
-          if (feePpn && feeInputTax.gt(0)) {
+          if (feePpn && !feeInputTax.isZero()) {
             lines.push({
               accountId: feePpn.accountId,
               description: `PPN Masukan on marketplace fees - ${invoice.number}`,
-              debit: feeInputTax,
-              credit: 0,
+              debit: feeInputTax.gt(0) ? feeInputTax : 0,
+              credit: feeInputTax.lt(0) ? feeInputTax.negated() : 0,
             });
           }
 

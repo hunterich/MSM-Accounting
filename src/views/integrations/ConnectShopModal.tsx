@@ -385,6 +385,19 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     />
                                     {fieldErr('fees.affiliateFeeAccountId')}
                                 </div>
+                                {platform === 'TikTok' && (
+                                    <div>
+                                        <label className="form-label">Advertising Fee</label>
+                                        <SearchableSelect
+                                            options={expenseOptions}
+                                            value={mappings.fees?.advertisingFeeAccountId ?? ''}
+                                            onChange={(v) => setFee('advertisingFeeAccountId', v)}
+                                            placeholder="Select expense account..."
+                                        />
+                                        <span className="integrations-field-hint">Required when a settlement includes this fee.</span>
+                                        {fieldErr('fees.advertisingFeeAccountId')}
+                                    </div>
+                                )}
                                 <div>
                                     <label className="form-label">TikTok Growth Xtra Fee</label>
                                     <SearchableSelect

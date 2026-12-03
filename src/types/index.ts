@@ -372,6 +372,7 @@ export interface ShopFeesMapping {
   platformFeeAccountId?: string | null;
   adjustmentAccountId?: string | null;
   affiliateFeeAccountId?: string | null;
+  advertisingFeeAccountId?: string | null;
   growthXtraAccountId?: string | null;
   freeShippingXtraAccountId?: string | null;
   otherPlatformFeeAccountId?: string | null;
