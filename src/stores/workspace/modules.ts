@@ -156,6 +156,7 @@ const PAGE_MODULES: Array<[string, { key: string; title: string }]> = [
     ['/integrations', { key: 'integrations', title: 'Integrations' }],
     ['/inventory', { key: 'inventory', title: 'Inventory' }],
     ['/ap/receiving', { key: 'receiving', title: 'Receive goods' }],
+    ['/ap/supplier-prices', { key: 'supplier-prices', title: 'Supplier Prices' }],
     ['/ap', { key: 'purchases', title: 'Purchases' }],
     ['/ar/recurring', { key: 'recurring', title: 'Recurring billing' }],
     ['/ar/approvals', { key: 'approvals', title: 'Approvals' }],

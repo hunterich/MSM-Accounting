@@ -323,6 +323,24 @@ export function useVendors(filters: Record<string, unknown> = {}) {
     });
 }
 
+export function useAllVendors(filters: Record<string, unknown> = {}) {
+    return useQuery({
+        queryKey: [...AP_KEYS.vendors, 'all', filters],
+        queryFn: async () => {
+            const limit = 100;
+            const first = await api.get<ListResponse<RawVendor>>('/api/v1/vendors', { ...filters, page: 1, limit });
+            const vendors = [...first.data];
+            for (let page = 2; page <= Math.ceil(first.total / limit); page++) {
+                const next = await api.get<ListResponse<RawVendor>>('/api/v1/vendors', { ...filters, page, limit });
+                vendors.push(...next.data);
+            }
+            return vendors;
+        },
+        select: (vendors) => vendors.map(normalizeVendor),
+        staleTime: 30_000,
+    });
+}
+
 export function useCreateVendor() {
     const qc = useQueryClient();
     return useMutation({

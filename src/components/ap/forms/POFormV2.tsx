@@ -18,21 +18,24 @@ import PrintPreviewModal from '../../UI/PrintPreviewModal';
 import PurchaseOrderPrintTemplate from '../../print/PurchaseOrderPrintTemplate';
 import { formatIDR } from '../../../utils/formatters';
 import {
-    useVendors,
+    useAllVendors,
     usePurchaseOrders,
     usePurchaseOrder,
     useCreatePurchaseOrder,
     useUpdatePurchaseOrder,
     useCreateVendor,
 } from '../../../hooks/useAP';
+import { useSupplierPricesForOrder } from '../../../hooks/useSupplierPrices';
 import { useAllItems } from '../../../hooks/useInventory';
 import { useAccountsByType, useChartOfAccounts } from '../../../hooks/useGL';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useOrganizationSettings } from '../../../hooks/useOrganizationSettings';
+import type { InventoryItem } from '../../../types';
 import { DEFAULT_PURCHASE_POLICY } from '../../../../lib/organization/settings-config';
-import { autoCloseDeadline } from '../../../../lib/purchase-order-auto-close-config';
+import { autoCloseDeadline, dateInTimezone } from '../../../../lib/purchase-order-auto-close-config';
 import { resolveAccountDefaults } from '../../../../lib/account-defaults';
+import { supplierPriceKey } from '../../../../lib/supplier-prices';
 
 /**
  * POFormV2 — Purchase Order on the shared document-form system.
@@ -46,7 +49,6 @@ import { resolveAccountDefaults } from '../../../../lib/account-defaults';
  */
 
 const TAX_RATE = 11;
-const todayString = (): string => new Date().toISOString().slice(0, 10);
 
 type Rec = { id: string } & Record<string, unknown>;
 const str = (v: unknown): string => String(v ?? '').trim();
@@ -81,7 +83,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     const isEdit = mode === 'edit' || !!poId;
 
     // ── Data ────────────────────────────────────────────────────────────────
-    const { data: vendorsResult } = useVendors();
+    const { data: vendorsResult } = useAllVendors();
     const { data: itemsResult } = useAllItems();
     const { data: posResult } = usePurchaseOrders();
     const { data: editingPORaw } = usePurchaseOrder(isEdit ? poId : undefined);
@@ -99,8 +101,8 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     const createPO = useCreatePurchaseOrder();
     const updatePO = useUpdatePurchaseOrder();
 
-    const vendors = useMemo<Rec[]>(() => ((vendorsResult?.data as unknown as Rec[]) || []), [vendorsResult?.data]);
-    const inventoryItems = useMemo<Rec[]>(() => ((itemsResult?.data as unknown as Rec[]) || []), [itemsResult?.data]);
+    const vendors = useMemo<Rec[]>(() => ((vendorsResult as unknown as Rec[]) || []), [vendorsResult]);
+    const inventoryItems = itemsResult?.data;
     const pos = useMemo<Rec[]>(() => ((posResult?.data as unknown as Rec[]) || []), [posResult?.data]);
 
     // ── Header ──────────────────────────────────────────────────────────────
@@ -109,11 +111,15 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     // (a duplicate comes back as a 409 and is shown in the save alert).
     const [numberingMode, setNumberingMode] = useState<'auto' | 'manual'>('auto');
     const [manualNumber, setManualNumber] = useState('');
-    const [orderDate, setOrderDate] = useState(todayString());
+    const [enteredOrderDate, setOrderDate] = useState<string>();
+    const [openedAt] = useState(() => new Date());
     const [expectedDate, setExpectedDate] = useState('');
     const [reference, setReference] = useState('');
     const [notes, setNotes] = useState('');
     const { data: orgSettings, isLoading: purchaseSettingsLoading } = useOrganizationSettings();
+    const companyTimezone = orgSettings?.timezone || 'Asia/Jakarta';
+    const defaultOrderDate = dateInTimezone(openedAt, companyTimezone);
+    const orderDate = enteredOrderDate ?? defaultOrderDate;
     const purchasePolicy = orgSettings?.purchasePolicy ?? DEFAULT_PURCHASE_POLICY;
     const [autoCloseEnabled, setAutoCloseEnabled] = useState(false);
     const [autoCloseDays, setAutoCloseDays] = useState(30);
@@ -158,11 +164,31 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
 
     const doc = useDocumentLines(seedLines, seedCharges);
     const { setLines, setCharges } = doc;
+    const [manualPrices, setManualPrices] = useState<Set<string>>(() => new Set());
+    const savedLineIds = useMemo(() => new Set(seedLines.map((line) => line.id)), [seedLines]);
+    const automaticLineIds = useMemo(() => new Set(doc.lines
+        .filter((line) => line.productId && !savedLineIds.has(line.id) && !manualPrices.has(line.id))
+        .map((line) => line.id)), [doc.lines, savedLineIds, manualPrices]);
+    const supplierPrices = useSupplierPricesForOrder(vendorId, orderDate, !isReceivedOrder);
+    const priceByItemAndUnit = useMemo(() => new Map(
+        supplierPrices.data?.map(({ itemId, unit, price }) => [supplierPriceKey(itemId, unit), price]),
+    ), [supplierPrices.data]);
+    const pricedLines = useMemo(() => doc.lines.map((line) => line.productId && automaticLineIds.has(line.id)
+        ? { ...line, price: priceByItemAndUnit.get(supplierPriceKey(line.productId, line.unit)) ?? line.price }
+        : line), [doc.lines, automaticLineIds, priceByItemAndUnit]);
+    const needsSupplierPrices = Boolean(vendorId && orderDate && automaticLineIds.size);
+    const waitingForPrices = needsSupplierPrices && (supplierPrices.isPending || supplierPrices.isFetching);
+    const priceLookupFailed = needsSupplierPrices && supplierPrices.isError;
+
+    const updateLine = (id: string, key: keyof DocLine, value: string | number) => {
+        if (key === 'price') setManualPrices((current) => new Set(current).add(id));
+        doc.updateLine(id, key, value);
+    };
 
     useEffect(() => {
         if (!editingPO) return;
         setVendorId(str(editingPO.vendorId));
-        setOrderDate(str(editingPO.date ?? editingPO.issueDate) || todayString());
+        setOrderDate(str(editingPO.date ?? editingPO.issueDate).slice(0, 10) || undefined);
         setExpectedDate(str(editingPO.expectedDate ?? editingPO.expiryDate));
         setAutoCloseEnabled(editingPO.autoCloseEnabled === true);
         setAutoCloseDays(Number(editingPO.autoCloseDays ?? 30));
@@ -179,10 +205,10 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     const [showResults, setShowResults] = useState(false);
     const searchRef = useRef<HTMLDivElement>(null);
 
-    const filteredProducts = useMemo<Rec[]>(() => {
+    const filteredProducts = useMemo(() => {
         const term = itemSearch.trim().toLowerCase();
         if (!term) return [];
-        return inventoryItems
+        return (inventoryItems ?? [])
             .filter((it) =>
                 str(it.name).toLowerCase().includes(term) ||
                 str(it.code).toLowerCase().includes(term) ||
@@ -191,17 +217,17 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             .slice(0, 8);
     }, [itemSearch, inventoryItems]);
 
-    const addProduct = (it: Rec) => {
+    const addProduct = (it: InventoryItem) => {
         doc.addLine({
-            productId: str(it.id),
-            code: firstStr(it.code, it.sku),
-            description: firstStr(it.name, it.description),
+            productId: it.id,
+            code: it.code || it.sku,
+            description: it.name || it.description,
             qty: 1,
-            unit: firstStr(it.buyUnit, it.unit) || 'PCS',
-            price: num(it.costPrice ?? it.price),
+            unit: it.unit,
+            price: it.cost,
             discount: 0,
             taxRate: TAX_RATE,
-            stock: num(it.currentStock ?? it.stock),
+            stock: it.currentStock,
         });
         setItemSearch('');
         setShowResults(false);
@@ -216,8 +242,8 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
 
     // ── Totals ──────────────────────────────────────────────────────────────
     const totals = useMemo(
-        () => computeBillFormTotals(doc.lines, doc.charges, { taxOn: tax.on, taxRate: tax.rate, taxMode: tax.mode }),
-        [doc.lines, doc.charges, tax],
+        () => computeBillFormTotals(pricedLines, doc.charges, { taxOn: tax.on, taxRate: tax.rate, taxMode: tax.mode }),
+        [pricedLines, doc.charges, tax],
     );
 
     // ── Vendor context ──────────────────────────────────────────────────────
@@ -293,6 +319,8 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     // ── Save ────────────────────────────────────────────────────────────────
     const validate = (): boolean => {
         if (!vendorId) { setActiveTab('items'); window.alert('Select a vendor first.'); return false; }
+        if (!orderDate) { window.alert('Enter an order date.'); return false; }
+        if (waitingForPrices || priceLookupFailed) { setActiveTab('items'); return false; }
         if (purchaseSettingsLoading || !orgSettings) { window.alert('Purchase settings are not loaded yet. Try again after they load.'); return false; }
         if (!Number.isInteger(autoCloseDays) || autoCloseDays < 0 || autoCloseDays > 3650) {
             setActiveTab('info'); window.alert('Auto-close days must be a whole number from 0 to 3650.'); return false;
@@ -321,7 +349,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
         taxAmount: totals.tax,
         totalAmount: totals.grandTotal,
         notes: [reference && `Ref: ${reference}`, notes].filter(Boolean).join(' | '),
-        lines: doc.lines
+        lines: pricedLines
             .filter((l) => l.description.trim())
             .map((l, idx) => ({
                 lineNo: idx + 1,
@@ -399,16 +427,20 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             />
             {showResults && itemSearch.trim() && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-neutral-200 rounded-lg shadow-lg max-h-[280px] overflow-y-auto z-50">
-                    {filteredProducts.length > 0 ? filteredProducts.map((p) => (
-                        <div key={p.id} onClick={() => addProduct(p)}
-                            className="px-3 py-2 flex justify-between items-center cursor-pointer border-b border-neutral-100 last:border-0 hover:bg-neutral-50">
-                            <div className="min-w-0">
-                                <div className="text-[13px] font-medium text-neutral-900 truncate">{firstStr(p.name, p.description)}</div>
-                                <div className="text-[11px] text-neutral-500">{firstStr(p.code, p.sku)} · Stock {num(p.currentStock ?? p.stock).toLocaleString()}</div>
-                            </div>
-                            <div className="text-[13px] font-semibold text-success-600 tabular-nums">{formatIDR(num(p.costPrice ?? p.price))}</div>
-                        </div>
-                    )) : (
+                    {filteredProducts.length > 0 ? filteredProducts.map((item) => {
+                        const supplierPrice = priceByItemAndUnit.get(supplierPriceKey(item.id, item.unit));
+                        return <button type="button" key={item.id} onClick={() => addProduct(item)}
+                            className="flex w-full cursor-pointer items-center justify-between border-b border-neutral-100 px-3 py-2 text-left last:border-0 hover:bg-neutral-50">
+                            <span className="min-w-0">
+                                <span className="block truncate text-[13px] font-medium text-neutral-900">{item.name || item.description}</span>
+                                <span className="block text-[11px] text-neutral-500">{item.code || item.sku} · Stock {item.currentStock.toLocaleString()}</span>
+                            </span>
+                            <span className="text-right">
+                                <span className="block text-[13px] font-semibold text-success-600 tabular-nums">{formatIDR(supplierPrice ?? item.cost)}</span>
+                                {supplierPrice !== undefined && <span className="block text-[11px] text-neutral-500">Supplier price</span>}
+                            </span>
+                        </button>;
+                    }) : (
                         <div onClick={addCustomLine} className="px-3 py-2.5 text-center text-[13px] text-primary-700 cursor-pointer hover:bg-primary-50">
                             <Package size={14} className="inline mr-1.5" />Add “{itemSearch.trim()}” as a custom line
                         </div>
@@ -419,7 +451,6 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     );
 
     const reopenedAt = typeof editingPO?.reopenedAt === 'string' ? editingPO.reopenedAt : null;
-    const companyTimezone = orgSettings?.timezone || 'Asia/Jakarta';
     const scheduledClose = autoCloseDeadline({ date: orderDate, reopenedAt, autoCloseEnabled, autoCloseDays }, companyTimezone);
     const autoClosePanel = (<div className="bg-neutral-0 border border-neutral-200 rounded-lg p-4 mt-3">
                     <div className="text-[11px] uppercase tracking-wide text-neutral-500 font-semibold mb-2">Purchase order auto-close</div>
@@ -526,7 +557,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
                     </div>
                     <div className="col-span-2">
                         <label className={lbl}>Order date <span className="text-danger-500">*</span></label>
-                        <input type="date" className={ctl} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
+                        <input type="date" aria-label="Order date" className={ctl} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} />
                     </div>
                     <div className="col-span-2">
                         <label className={lbl}>Expected</label>
@@ -542,7 +573,14 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             </div>
 
             {activeTab === 'items' && (
-                <LineItemsTable lines={doc.lines} lineTotal={billFormLineTotal} showTax={tax.on} onChange={doc.updateLine} onRemove={doc.removeLine} searchSlot={searchSlot} />
+                <>
+                    {waitingForPrices && <p className="text-sm text-neutral-600" role="status">Checking supplier prices…</p>}
+                    {priceLookupFailed && <div className="flex items-center gap-2 text-sm text-danger-700" role="alert">
+                        Could not load supplier prices. Retry or enter a price for each new item.
+                        <Button size="sm" variant="secondary" text="Retry" onClick={() => void supplierPrices.refetch()} />
+                    </div>}
+                    <LineItemsTable lines={pricedLines} lineTotal={billFormLineTotal} showTax={tax.on} onChange={updateLine} onRemove={doc.removeLine} searchSlot={searchSlot} />
+                </>
             )}
             {activeTab === 'costs' && (
                 <AdditionalCostsTable charges={doc.charges} onChange={doc.updateCharge} onRemove={doc.removeCharge} onAdd={doc.addCharge} accountOptions={accountOptions} />
@@ -612,7 +650,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
                     id: printNumber, date: orderDate, expectedDate, status: editingPORaw?.status || 'Draft',
                     notes: [reference && `Ref: ${reference}`, notes].filter(Boolean).join(' | '),
                 }} vendorName={firstStr(vendor?.name, editingPORaw?.vendorName) || '-'}
-                    lineItems={doc.lines.filter((line) => line.description.trim()).map((line) => ({ ...line, lineTotal: billFormLineTotal(line) }))}
+                    lineItems={pricedLines.filter((line) => line.description.trim()).map((line) => ({ ...line, lineTotal: billFormLineTotal(line) }))}
                     totals={totals} company={{ ...company }} options={printSettings} />
             </PrintPreviewModal>}
         </div>
