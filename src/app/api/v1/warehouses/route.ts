@@ -5,6 +5,7 @@ import { ApiError, err, logAudit, ok } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { warehouseInputSchema } from '@/types/api';
+import { requireMultipleWarehouses } from '@/lib/warehouse-access';
 
 export const runtime = 'nodejs';
 
@@ -43,6 +44,7 @@ export const GET = withPermission(readScope('warehouses'), async function GET(re
 export const POST = withPermission({ module: 'INV_ITEMS', action: 'create' }, async function POST(req: NextRequest) {
   const orgId = req.headers.get('x-org-id');
   if (!orgId) return err('Unauthenticated', 401);
+  await requireMultipleWarehouses(prisma, orgId);
 
   const body = await req.json();
   const payload = parseWarehousePayload(orgId, body);

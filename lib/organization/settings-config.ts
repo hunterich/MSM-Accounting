@@ -7,13 +7,13 @@ export const FEATURE_KEYS = [
   'salesOrders', 'salesReturns', 'recurringInvoices', 'subscriptions',
   'recurringExpenses', 'deliveryNotes', 'customerCategories', 'approvals',
   'shopIntegrations', 'purchaseOrders', 'vendorCategories', 'itemCategories',
-  'fixedAssets', 'hrPayroll',
+  'fixedAssets', 'hrPayroll', 'multiWarehouse',
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 export type Features = Record<FeatureKey, boolean>;
 
 export const DEFAULT_FEATURES: Features = FEATURE_KEYS.reduce(
-  (acc, k) => { acc[k] = true; return acc; }, {} as Features,
+  (acc, k) => { acc[k] = k !== 'multiWarehouse'; return acc; }, {} as Features,
 );
 
 export function normalizeFeatures(raw: unknown): Features {

@@ -7,6 +7,7 @@ import {
     type AccountDefaultsConfig,
 } from '../../lib/account-defaults';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from '../types';
+import { DEFAULT_FEATURES, type Features } from '../../lib/organization/settings-config';
 
 interface DocNumberingConfig {
     prefix:      string;
@@ -44,28 +45,9 @@ export interface SalesPolicySettings {
 
 /**
  * Org-level feature flags. Each toggle hides the corresponding sidebar item
- * (and its routes for users) when false. Defaults to all-on so existing orgs
- * keep their full UI on upgrade.
+ * (and its routes for users) when false. Multiple Warehouses is opt-in.
  */
-export interface FeatureFlags {
-    // Sales
-    salesOrders:        boolean;
-    salesReturns:       boolean;
-    recurringInvoices:  boolean;
-    subscriptions:      boolean;
-    recurringExpenses:  boolean;
-    deliveryNotes:      boolean;
-    customerCategories: boolean;
-    approvals:          boolean;
-    shopIntegrations:   boolean;
-    // Purchases
-    purchaseOrders:     boolean;
-    vendorCategories:   boolean;
-    // Inventory / Other
-    itemCategories:     boolean;
-    fixedAssets:        boolean;
-    hrPayroll:          boolean;
-}
+export type FeatureFlags = Features;
 
 /**
  * Per-module flag for whether create/edit operations require approval before
@@ -145,23 +127,6 @@ const DEFAULT_CUSTOMER_CREDIT_SETTINGS = {
 const DEFAULT_SALES_POLICY: SalesPolicySettings = {
     blockSellBelowCost: false,
     requireSalesOrder: false,
-};
-
-const DEFAULT_FEATURES: FeatureFlags = {
-    salesOrders: true,
-    salesReturns: true,
-    recurringInvoices: true,
-    subscriptions: true,
-    recurringExpenses: true,
-    deliveryNotes: true,
-    customerCategories: true,
-    approvals: true,
-    shopIntegrations: true,
-    purchaseOrders: true,
-    vendorCategories: true,
-    itemCategories: true,
-    fixedAssets: true,
-    hrPayroll: true,
 };
 
 const DEFAULT_APPROVAL_REQUIREMENTS: ApprovalRequirements = {

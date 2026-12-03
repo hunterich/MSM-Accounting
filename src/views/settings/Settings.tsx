@@ -634,6 +634,7 @@ const Settings = () => {
 
                         <h3 className="settings-section-title mt-6">Inventory &amp; Other</h3>
                         <FeatureRow label="Item Categories"        checked={features.itemCategories}    onChange={(v) => setFeatures({ ...features, itemCategories: v })} />
+                        <FeatureRow label="Multiple Warehouses"    checked={features.multiWarehouse}   onChange={(v) => setFeatures({ ...features, multiWarehouse: v })} />
                         <FeatureRow label="Fixed Assets"           checked={features.fixedAssets}       onChange={(v) => setFeatures({ ...features, fixedAssets: v })} />
                         <FeatureRow label="HR &amp; Payroll"       checked={features.hrPayroll}         onChange={(v) => setFeatures({ ...features, hrPayroll: v })} />
 

@@ -155,6 +155,8 @@ export const SUBITEM_PERMISSION_MAP: Record<string, string> = {
     '/ap/vendor-categories':  'ap_vendors',
     '/inventory':              'inv_items',
     '/inventory/items':        'inv_items',
+    '/inventory/warehouses':   'inv_items',
+    '/inventory/item-per-warehouse': 'inv_items',
     '/inventory/categories':   'inv_categories',
     '/inventory/adjustments':  'inv_adj',
     '/inventory/counts':       'inv_adj',
