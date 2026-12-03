@@ -40,6 +40,9 @@ const ItemCategories = lazy(() => import('./views/inventory/ItemCategories'))
 const InventoryAdjustments = lazy(() => import('./views/inventory/InventoryAdjustments'))
 const AdjustmentForm = lazy(() => import('./views/inventory/AdjustmentForm'))
 const StockValuation = lazy(() => import('./views/inventory/StockValuation'))
+const Warehouses = lazy(() => import('./views/inventory/Warehouses'))
+const ItemPerWarehouse = lazy(() => import('./views/inventory/ItemPerWarehouse'))
+const MultipleWarehousesRoute = lazy(() => import('./components/inventory/MultipleWarehousesRoute'))
 const StockCountForm = lazy(() => import('./views/inventory/StockCountForm'))
 const ModifierSettings = lazy(() => import('./views/pos/ModifierSettings'))
 const SalesTypeSettings = lazy(() => import('./views/pos/SalesTypeSettings'))
@@ -179,6 +182,8 @@ function App(): JSX.Element {
                     <Route path="inventory/counts/new" element={withPermission(<StockCountForm />, 'inv_adj', 'create')} />
                     <Route path="inventory/counts/edit" element={withPermission(<StockCountForm />, 'inv_adj', 'edit')} />
                     <Route path="inventory/valuation" element={withPermission(<StockValuation />, 'inv_items')} />
+                    <Route path="inventory/warehouses" element={withPermission(<MultipleWarehousesRoute><Warehouses /></MultipleWarehousesRoute>, 'inv_items')} />
+                    <Route path="inventory/item-per-warehouse" element={withPermission(<MultipleWarehousesRoute><ItemPerWarehouse /></MultipleWarehousesRoute>, 'inv_items')} />
 
                     {/* Point of Sale */}
                     <Route path="pos/modifiers" element={withPermission(<ModifierSettings />, 'pos_retail')} />

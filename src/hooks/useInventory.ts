@@ -286,13 +286,16 @@ export function useCreateStockAdjustment() {
 
 // ── Warehouses ────────────────────────────────────────────────────────────────
 
-export interface Warehouse {
+export type Warehouse = {
     id: string;
     name: string;
-    code?: string;
-    address?: string;
-    isActive?: boolean;
-}
+    code: string;
+    description: string | null;
+    contactName: string | null;
+    address: string | null;
+};
+
+type WarehouseDetails = Omit<Warehouse, 'id'>;
 
 export function useWarehouses(options: { enabled?: boolean } = {}) {
     return useQuery({
@@ -301,6 +304,32 @@ export function useWarehouses(options: { enabled?: boolean } = {}) {
         queryFn:  () => api.get<{ data?: Warehouse[] } | Warehouse[]>('/api/v1/warehouses'),
         select:   (res) => (Array.isArray(res) ? res : (res.data ?? [])),
         staleTime: 60_000,
+    });
+}
+
+export function useSaveWarehouse() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, details }: { id?: string; details: WarehouseDetails }) => id
+            ? api.put<Warehouse>(`/api/v1/warehouses/${id}`, details)
+            : api.post<Warehouse>('/api/v1/warehouses', details),
+        onSuccess: () => Promise.all([
+            queryClient.invalidateQueries({ queryKey: INV_KEYS.warehouses }),
+            queryClient.invalidateQueries({ queryKey: [...INV_KEYS.items, 'per-warehouse'] }),
+        ]),
+    });
+}
+
+type WarehouseBalances = {
+    item: { id: string; sku: string; name: string; unit: string };
+    rows: { warehouse: Pick<Warehouse, 'id' | 'code' | 'name' | 'address'> | null; quantity: string }[];
+};
+
+export function useItemPerWarehouse(itemId: string, asOfDate: string) {
+    return useQuery({
+        queryKey: [...INV_KEYS.items, 'per-warehouse', itemId, asOfDate],
+        enabled: Boolean(itemId && asOfDate),
+        queryFn: () => api.get<WarehouseBalances>('/api/v1/inventory/item-per-warehouse', { itemId, asOfDate }),
     });
 }
 

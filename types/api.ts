@@ -239,6 +239,9 @@ export const warehouseInputSchema = z.object({
   organizationId: z.string().trim().min(1),
   code: z.string().trim().min(1, 'Warehouse code is required'),
   name: z.string().trim().min(1, 'Warehouse name is required'),
+  description: z.string().trim().max(500).nullable().optional(),
+  contactName: z.string().trim().max(120).nullable().optional(),
+  address: z.string().trim().max(500).nullable().optional(),
 });
 
 const optionalNullableString = z.union([z.string(), z.null()]).optional();

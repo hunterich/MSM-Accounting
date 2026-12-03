@@ -10,7 +10,6 @@ import type {
   CreditNote,     RawCreditNote,
   DebitNote,      RawDebitNote,
   CustomerCategory, RawCustomerCategory,
-  Warehouse,
   ReturnStatus, CreditNoteStatus, DebitNoteStatus,
 } from '../types';
 
@@ -25,7 +24,6 @@ export const RETURN_KEYS = {
   creditNote:      (id: string) => ['creditNotes', id] as const,
   debitNotes:      (f?: Record<string, unknown>) => ['debitNotes', f ?? {}] as const,
   debitNote:       (id: string) => ['debitNotes', id] as const,
-  warehouses:      ['warehouses'] as const,
 };
 
 export const CATEGORY_KEYS = {
@@ -541,15 +539,7 @@ export function useDeleteDebitNote() {
 
 // ─── Warehouses ───────────────────────────────────────────────────────────────
 
-export function useWarehouses() {
-  return useQuery({
-    queryKey: RETURN_KEYS.warehouses,
-    queryFn:  () => api.get<Warehouse[]>('/api/v1/warehouses').then((data) =>
-      Array.isArray(data) ? data : []
-    ),
-    staleTime: 60_000,
-  });
-}
+export { useWarehouses } from './useInventory';
 
 // ─── Customer Categories ──────────────────────────────────────────────────────
 

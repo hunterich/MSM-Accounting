@@ -109,6 +109,7 @@ export function useUpdateOrganizationSettings() {
 export function useHydrateCompanyInfoFromOrg(enabled = true) {
   const setCompanyInfo = useSettingsStore((s) => s.setCompanyInfo);
   const updatePrintSettings = useSettingsStore((s) => s.updatePrintSettings);
+  const updateFeatures = useSettingsStore((s) => s.updateFeatures);
   const { data } = useQuery({
     queryKey: ORG_SETTINGS_KEY,
     queryFn: () => api.get<RawOrganizationSettings & { needsInventoryValuationSetup?: boolean }>('/api/v1/organization/settings'),
@@ -130,7 +131,8 @@ export function useHydrateCompanyInfoFromOrg(enabled = true) {
       locale: data.locale,
     });
     updatePrintSettings(data.printSettings);
-  }, [data, setCompanyInfo, updatePrintSettings]);
+    updateFeatures({ multiWarehouse: data.features.multiWarehouse === true });
+  }, [data, setCompanyInfo, updatePrintSettings, updateFeatures]);
 }
 
 /** Convenience hook returning just the org's account-defaults map. */
