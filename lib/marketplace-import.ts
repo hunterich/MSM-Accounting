@@ -181,7 +181,6 @@ export async function importMarketplaceOrders(
           where: {
             organizationId: orgId,
             poNumber: order.orderNo,
-            ...(paymentMode ? { marketplaceConnectionId: conn.id, marketplacePaymentMode: paymentMode } : {}),
             status: { not: 'VOID' },
           },
           select: { id: true, shippingAddress: true, shippingCarrier: true, trackingNumber: true },
@@ -248,6 +247,7 @@ export async function importMarketplaceOrders(
             number,
             customerId,
             poNumber: order.orderNo,
+            ...(paymentMode ? { marketplaceConnectionId: conn.id, marketplacePaymentMode: paymentMode } : {}),
             shippingAddress: order.shippingAddress || null,
             shippingCarrier: order.shippingCarrier || null,
             trackingNumber: order.trackingNumber || null,
