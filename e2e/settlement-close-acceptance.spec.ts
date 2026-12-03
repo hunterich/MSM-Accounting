@@ -162,6 +162,9 @@ for (const kind of ['ar', 'ap'] as const) {
       expect(dialog.message()).toContain('closed/locked')
       await dialog.dismiss(); await click
       expect(await snapshot(f)).toEqual(beforeClosed)
+      // The refused payment is still unsaved, so closing its tab asks first.
+      await page.locator('.secondary-row .workbench-doc-tab.active .workbench-doc-tab-close').click()
+      await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
       await closeOrReopen(f, false)
       const last = await submit(page, f, 0.01)
       await act(f, last, 'approve')

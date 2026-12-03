@@ -3,6 +3,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import Modal from '../UI/Modal';
 import Button from '../UI/Button';
+import { useDiscardChanges } from '../UI/DiscardChangesDialog';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { TAB_CAP, MODULE_CAP } from '../../stores/workspace/types';
 import { moduleKeyOf, docModuleTitle } from '../../stores/workspace/modules';
@@ -22,14 +23,12 @@ const TabCapPrompt = (): React.ReactElement | null => {
     const resolveCapPrompt = useWorkspaceStore((s) => s.resolveCapPrompt);
     const resolveCapPromptByModule = useWorkspaceStore((s) => s.resolveCapPromptByModule);
     const dismissCapPrompt = useWorkspaceStore((s) => s.dismissCapPrompt);
+    const discardChanges = useDiscardChanges();
 
     if (!capPrompt) return null;
 
     const pendingKey = moduleKeyOf(capPrompt.target);
     const isDocCap = tabs.some((t) => moduleKeyOf(t.target) === pendingKey);
-
-    const confirmIfDirty = (dirty: boolean) =>
-        !dirty || window.confirm('That tab has unsaved changes. Close it and discard them?');
 
     // ── Module cap: list distinct open modules; closing one frees a slot ──────
     if (!isDocCap) {
@@ -44,10 +43,12 @@ const TabCapPrompt = (): React.ReactElement | null => {
             seen.set(key, m);
             modules.push(m);
         }
-        const closeModuleAndOpen = (key: string, dirty: boolean) => { if (confirmIfDirty(dirty)) resolveCapPromptByModule(key); };
+        const closeModuleAndOpen = (key: string, dirty: boolean) =>
+            discardChanges.close(dirty, () => resolveCapPromptByModule(key));
         const oldest = modules[0];
         return (
             <Modal isOpen onClose={dismissCapPrompt} size="sm" title={`You have ${MODULE_CAP} modules open`}>
+                {discardChanges.dialog}
                 <p className="text-sm text-neutral-600 m-0 mb-4">
                     Close a module to open <span className="font-semibold text-neutral-800">“{capPrompt.title}”</span>.
                 </p>
@@ -74,11 +75,13 @@ const TabCapPrompt = (): React.ReactElement | null => {
     //    it doesn't hold a doc slot); closing one frees a slot. ──────────────
     const moduleTabs = tabs.filter((t) => moduleKeyOf(t.target) === pendingKey && t.kind !== 'list');
     const moduleTitle = docModuleTitle(pendingKey) ?? moduleTabs[0]?.title ?? 'this area';
-    const closeAndOpen = (id: string, dirty: boolean) => { if (confirmIfDirty(dirty)) resolveCapPrompt(id); };
+    const closeAndOpen = (id: string, dirty: boolean) =>
+        discardChanges.close(dirty, () => resolveCapPrompt(id));
     const oldestClean = moduleTabs.find((t) => t.status === 'clean') ?? moduleTabs[0];
 
     return (
         <Modal isOpen onClose={dismissCapPrompt} size="sm" title={`“${moduleTitle}” already has ${TAB_CAP} tabs`}>
+            {discardChanges.dialog}
             <p className="text-sm text-neutral-600 m-0 mb-4">
                 Close a tab in this module to open <span className="font-semibold text-neutral-800">“{capPrompt.title}”</span>.
             </p>

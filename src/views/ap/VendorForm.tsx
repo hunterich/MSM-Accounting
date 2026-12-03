@@ -7,6 +7,7 @@ import Input from '../../components/UI/Input';
 import { useCreateVendor, useUpdateVendor, useVendorCategories, useVendors } from '../../hooks/useAP';
 import { useChartOfAccounts } from '../../hooks/useGL';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { resolveAccountDefaults } from '../../../lib/account-defaults';
 
 interface VendorLike {
@@ -97,6 +98,7 @@ interface VendorFormProps { recordId?: string; mode?: 'create' | 'edit' | 'view'
 
 const VendorForm = ({ recordId, mode: modeProp, workspaceTabId }: VendorFormProps = {}) => {
     const navigate = useNavigate();
+    const closeSavedTab = useWorkspaceStore((s) => s.closeSavedTab);
     const [searchParams] = useSearchParams();
 
     // In the workspace, identity comes from the owning tab (props), not the URL.
@@ -193,7 +195,8 @@ const VendorForm = ({ recordId, mode: modeProp, workspaceTabId }: VendorFormProp
             } else if (isEditMode && formData.recordId) {
                 await updateVendor.mutateAsync({ id: formData.recordId, ...payload } as any);
             }
-            navigate('/ap/vendors');
+            if (workspaceTabId) closeSavedTab(workspaceTabId);
+            else navigate('/ap/vendors');
         } catch (error) {
             window.alert(`Failed to save vendor: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }

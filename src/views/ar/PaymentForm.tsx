@@ -40,12 +40,14 @@ import { paymentAllocation } from '../../utils/paymentAllocation';
 import { useBankAccounts } from '../../hooks/useBanking';
 import { useChartOfAccounts } from '../../hooks/useGL';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { isAccountUsableForRole, resolveAccountDefaults, resolveBankLinkedAssetAccountId, selectPaymentCashAccounts } from '../../../lib/account-defaults';
 
 interface PaymentFormProps { recordId?: string; mode?: PaymentMode; workspaceTabId?: string }
 
 const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: PaymentFormProps = {}) => {
     const navigate = useNavigate();
+    const closeSavedTab = useWorkspaceStore((s) => s.closeSavedTab);
     const location = useLocation();
     // In the workspace, identity comes from the owning tab (props), not router
     // state/URL, which are global and race across keep-alive tabs.
@@ -449,7 +451,8 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: PaymentFormPr
             } else {
                 await createARPayment.mutateAsync(newPayment as any);
             }
-            navigate('/ar/payments');
+            if (workspaceTabId) closeSavedTab(workspaceTabId);
+            else navigate('/ar/payments');
         } catch (err) {
             window.alert(`Failed to save payment: ${err instanceof Error ? err.message : 'Unknown error'}`);
         }

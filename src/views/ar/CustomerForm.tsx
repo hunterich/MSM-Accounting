@@ -5,6 +5,7 @@ import FormPage from '../../components/Layout/FormPage';
 import Input from '../../components/UI/Input';
 import Button from '../../components/UI/Button';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useCustomers, useCreateCustomer, useUpdateCustomer, useNextCustomerCode } from '../../hooks/useAR';
 import { DEFAULT_CUSTOMER_CODE_PREFIX } from '../../../lib/customer-code';
 import { useCustomerCategories } from '../../hooks/useReturns';
@@ -85,6 +86,7 @@ interface CustomerFormProps { recordId?: string; mode?: 'create' | 'edit' | 'vie
 
 const CustomerForm = ({ recordId, mode: modeProp, workspaceTabId }: CustomerFormProps = {}) => {
     const navigate = useNavigate();
+    const closeSavedTab = useWorkspaceStore((s) => s.closeSavedTab);
     const [searchParams] = useSearchParams();
 
     // In the workspace, identity comes from props (the owning tab), not the
@@ -201,7 +203,8 @@ const CustomerForm = ({ recordId, mode: modeProp, workspaceTabId }: CustomerForm
             } else if (isEditMode) {
                 await updateCustomerMutation.mutateAsync(formData as any);
             }
-            navigate('/ar/customers');
+            if (workspaceTabId) closeSavedTab(workspaceTabId);
+            else navigate('/ar/customers');
         } catch (err) {
             window.alert(`Failed to save customer: ${err instanceof Error ? err.message : 'Unknown error'}`);
         }

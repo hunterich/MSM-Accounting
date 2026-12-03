@@ -52,6 +52,41 @@ describe('reopen closed', () => {
         expect(useWorkspaceStore.getState().reopenClosed()).toBe(false);
     });
 
+    it('reopens a closed editor without the discarded draft', () => {
+        const store = useWorkspaceStore.getState();
+        const tab = mkTab('A', 'edit');
+        store.openTab(tab);
+        store.saveDraft(tab.id, { notes: 'Unsaved notes' });
+        store.closeTab(tab.id);
+
+        expect(store.reopenClosed()).toBe(true);
+        expect(store.getTab(tab.id)?.status).toBe('clean');
+        expect(store.getTab(tab.id)?.draft).toBeUndefined();
+    });
+
+    it('keeps the return details of a pending note when its tab is reopened', () => {
+        const store = useWorkspaceStore.getState();
+        const target: TabTarget = { module: 'ap', entity: 'debit-note', recordId: 'new-debit:PR-1', mode: 'create' };
+        const tab: WorkspaceTab = { id: makeTabId(target), kind: 'doc-form', title: 'Debit note', target, path: '/ap/debits/new?fromReturn=PR-1', status: 'clean' };
+        store.openTab(tab);
+        store.saveDraft(tab.id, { returnDraft: { id: 'PR-1' } });
+        store.closeTab(tab.id);
+
+        expect(store.reopenClosed()).toBe(true);
+        expect(store.getTab(tab.id)?.draft).toEqual({ returnDraft: { id: 'PR-1' } });
+    });
+
+    it('closes a saved form and shows its list, leaving nothing unsaved', () => {
+        const store = useWorkspaceStore.getState();
+        const target: TabTarget = { module: 'ar', entity: 'payment', recordId: null, mode: 'create' };
+        store.openTab({ id: 'new-payment', kind: 'doc-form', title: 'Record payment', target, path: '/ar/payments/new', status: 'new' });
+        store.closeSavedTab('new-payment');
+
+        const { tabs, activeTabId } = useWorkspaceStore.getState();
+        expect(tabs).toHaveLength(1);
+        expect(tabs[0]).toMatchObject({ id: activeTabId, kind: 'list', path: '/ar/payments', status: 'clean' });
+    });
+
     it('records tabs closed via closeAll so they can be reopened', () => {
         const s = useWorkspaceStore.getState();
         s.openTab(mkTab('A'));

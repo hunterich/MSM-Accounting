@@ -28,6 +28,7 @@ import {
 import { useAllItems } from '../../../hooks/useInventory';
 import { useAccountsByType, useChartOfAccounts } from '../../../hooks/useGL';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useOrganizationSettings } from '../../../hooks/useOrganizationSettings';
 import { DEFAULT_PURCHASE_POLICY } from '../../../../lib/organization/settings-config';
 import { autoCloseDeadline } from '../../../../lib/purchase-order-auto-close-config';
@@ -71,6 +72,7 @@ interface POFormV2Props {
 
 const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspaceTabId }) => {
     const navigate = useNavigate();
+    const closeSavedTab = useWorkspaceStore((s) => s.closeSavedTab);
     const [searchParams] = useSearchParams();
     // In the workspace, identity comes from the owning tab (props), not the URL
     // which is shared and races across keep-alive tabs.
@@ -367,8 +369,12 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     };
 
     const goBack = () => navigate('/ap/pos');
-    const handleSaveDraft = async () => { if (await persist('Draft')) goBack(); };
-    const handleConfirm = async () => { if (await persist('Approved')) goBack(); };
+    const finishSave = () => {
+        if (workspaceTabId) closeSavedTab(workspaceTabId);
+        else goBack();
+    };
+    const handleSaveDraft = async () => { if (await persist('Draft')) finishSave(); };
+    const handleConfirm = async () => { if (await persist('Approved')) finishSave(); };
 
     // ── UI ──────────────────────────────────────────────────────────────────
     const lbl = 'block mb-1 text-[12px] font-medium text-neutral-700';
