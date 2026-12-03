@@ -13,6 +13,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Caddy answers 502 until the backend is listening, so wait for it first.
+for attempt in $(seq 1 60); do
+  if curl -s -o /dev/null http://127.0.0.1:3000/; then break; fi
+  sleep 1
+done
+
 docker run -d --rm --name "$container_name" --network host --add-host backend:127.0.0.1 \
   -e SITE_HOST=localhost:18443 -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
   caddy:2 caddy run --config /etc/caddy/Caddyfile >/dev/null
