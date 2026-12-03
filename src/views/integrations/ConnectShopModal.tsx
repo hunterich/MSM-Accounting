@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Modal from '../../components/UI/Modal';
+import { useDiscardChanges, useWarnBeforeUnload } from '../../components/UI/DiscardChangesDialog';
 import Button from '../../components/UI/Button';
 import Input from '../../components/UI/Input';
 import SearchableSelect from '../../components/UI/SearchableSelect';
@@ -42,6 +43,9 @@ const emptyMappings = (): ShopMappings => ({
     others: { notes: '' },
 });
 
+const comparableSettings = (value: object): string =>
+    JSON.stringify(value, (_key, entry: unknown) => entry === '' || entry === null ? undefined : entry);
+
 const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop }: Props): React.ReactElement => {
     const [tab, setTab] = useState<Tab>('general');
 
@@ -63,6 +67,20 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
     const [newAccountBank, setNewAccountBank] = useState('');
     const [newAccountNumber, setNewAccountNumber] = useState('');
     const [newAccountError, setNewAccountError] = useState('');
+    const discardChanges = useDiscardChanges();
+    const initialSettings = {
+        platform: editShop?.platform ?? 'Shopee',
+        name: editShop?.name ?? '',
+        customerId: editShop?.customerId ?? '',
+        holdingAccountId: editShop?.holdingAccountId ?? '',
+        importStatusFilter: editShop?.importStatusFilter ?? 'Shipped',
+        mappings: { ...emptyMappings(), ...(editShop?.mappings ?? {}) },
+    };
+    const dirty = comparableSettings({ platform, name: name.trim(), customerId, holdingAccountId, importStatusFilter, mappings })
+        !== comparableSettings(initialSettings)
+        || (showNewCustomer && !!newCustomerName.trim())
+        || (showNewAccount && [newAccountName, newAccountBank, newAccountNumber].some(value => !!value.trim()));
+    useWarnBeforeUnload(isOpen && dirty);
 
     // Data
     const { data: customersData } = useCustomers();
@@ -131,6 +149,9 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
     };
 
     const close = () => { reset(); onClose(); };
+    const requestClose = () => {
+        if (!saving) discardChanges.close(dirty, close);
+    };
 
     const setMapping = <K extends keyof ShopMappings>(key: K, value: ShopMappings[K]) => {
         setMappings((prev) => ({ ...prev, [key]: value }));
@@ -251,7 +272,8 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
         errors[k] ? <div className="form-feedback invalid-feedback">{errors[k]}</div> : null;
 
     return (
-        <Modal title={editShop ? `Edit accounting settings — ${editShop.name}` : "Connect New Shop"} isOpen={isOpen} onClose={close} size="lg">
+        <Modal title={editShop ? `Edit accounting settings — ${editShop.name}` : "Connect New Shop"} isOpen={isOpen} onClose={requestClose} size="lg">
+            {discardChanges.dialog}
             <div className="border-b border-neutral-200 -mx-6 -mt-6 px-6 mb-4">
                 <div className="flex gap-1">
                     {tabBtn('general', 'General')}
@@ -640,7 +662,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
             )}
 
             <div className="integrations-modal-actions mt-6 pt-4 border-t border-neutral-200">
-                <Button text="Cancel" variant="tertiary" onClick={close} />
+                <Button text="Cancel" variant="tertiary" onClick={requestClose} />
                 <Button
                     text={saving ? 'Saving...' : 'Save Connection'}
                     variant="primary"

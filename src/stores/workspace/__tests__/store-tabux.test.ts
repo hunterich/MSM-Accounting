@@ -52,6 +52,18 @@ describe('reopen closed', () => {
         expect(useWorkspaceStore.getState().reopenClosed()).toBe(false);
     });
 
+    it('reopens a closed editor without the discarded draft', () => {
+        const store = useWorkspaceStore.getState();
+        const tab = mkTab('A', 'edit');
+        store.openTab(tab);
+        store.saveDraft(tab.id, { notes: 'Unsaved notes' });
+        store.closeTab(tab.id);
+
+        expect(store.reopenClosed()).toBe(true);
+        expect(store.getTab(tab.id)?.status).toBe('clean');
+        expect(store.getTab(tab.id)?.draft).toBeUndefined();
+    });
+
     it('records tabs closed via closeAll so they can be reopened', () => {
         const s = useWorkspaceStore.getState();
         s.openTab(mkTab('A'));

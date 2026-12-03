@@ -8,6 +8,7 @@ import { TAB_CAP, MODULE_CAP } from '../../stores/workspace/types';
 import TabContextMenu, { type TabMenuItem } from './TabContextMenu';
 import { useLanguageStore } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
+import { useDiscardChanges, useWarnBeforeUnload } from '../UI/DiscardChangesDialog';
 
 /**
  * Two-level tab bar (Accurate-style):
@@ -32,6 +33,8 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
     const t = (text: string) => translate(language, text);
 
     const [menu, setMenu] = useState<{ x: number; y: number; tabId: string } | null>(null);
+    const discardChanges = useDiscardChanges();
+    useWarnBeforeUnload(tabs.some(tab => tab.status !== 'clean'));
 
     if (tabs.length === 0) return null;
 
@@ -51,14 +54,10 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
         modules.push(m);
     }
 
-    const handleCloseModule = (key: string, dirty: boolean) => {
-        if (dirty && !window.confirm(t('This module has unsaved changes. Close it and discard them?'))) return;
-        closeModule(key);
-    };
-    const handleCloseDoc = (id: string, dirty: boolean) => {
-        if (dirty && !window.confirm(t('Discard unsaved changes in this tab?'))) return;
-        closeTab(id);
-    };
+    const handleCloseModule = (key: string, dirty: boolean) =>
+        discardChanges.close(dirty, () => closeModule(key));
+    const handleCloseDoc = (id: string, dirty: boolean) =>
+        discardChanges.close(dirty, () => closeTab(id));
 
     // Row 2: documents of the active document module.
     const docModule = activeModuleKey && isDocumentModule(activeModuleKey) ? DOC_MODULES[activeModuleKey] : null;
@@ -84,18 +83,18 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
         const anyDirty = tabs.some((t) => t.status !== 'clean');
         const hasOthers = tabs.length > 1;
         const hasRight = idx < tabs.length - 1;
-        const confirmBulk = (dirty: boolean, msg: string) => !dirty || window.confirm(msg);
         return [
             { label: t('Close'), icon: <X size={15} />, onClick: () => handleCloseDoc(id, self?.status !== 'clean') },
-            { label: t('Close others'), icon: <Copy size={15} />, disabled: !hasOthers, onClick: () => { if (confirmBulk(othersDirty, t('Some other tabs have unsaved changes. Close them and discard?'))) closeOthers(id); } },
-            { label: t('Close to the right'), icon: <ChevronRight size={15} />, disabled: !hasRight, onClick: () => { if (confirmBulk(rightDirty, t('Tabs to the right have unsaved changes. Close them and discard?'))) closeToRight(id); } },
-            { label: t('Close all'), icon: <XCircle size={15} />, onClick: () => { if (confirmBulk(anyDirty, t('Some tabs have unsaved changes. Close all and discard?'))) closeAll(); } },
+            { label: t('Close others'), icon: <Copy size={15} />, disabled: !hasOthers, onClick: () => discardChanges.close(othersDirty, () => closeOthers(id)) },
+            { label: t('Close to the right'), icon: <ChevronRight size={15} />, disabled: !hasRight, onClick: () => discardChanges.close(rightDirty, () => closeToRight(id)) },
+            { label: t('Close all'), icon: <XCircle size={15} />, onClick: () => discardChanges.close(anyDirty, closeAll) },
             { label: t('Reopen closed tab'), icon: <RotateCcw size={15} />, disabled: closedStack.length === 0, onClick: () => reopenClosed() },
         ];
     };
 
     return (
         <div className="workbench-doc-tabs">
+            {discardChanges.dialog}
             <div className="workbench-doc-tab-row">
                 {modules.map((m) => (
                     <button

@@ -10,8 +10,12 @@ import * as R from './workspace/reducers';
 const CLOSED_STACK_MAX = 10;
 /** Only real document tabs are worth reopening (not catalogs / page shells). */
 const isReopenable = (t: WorkspaceTab) => t.kind === 'doc-form' || t.kind === 'doc-view';
-const removedTabs = (before: WorkspaceTab[], after: WorkspaceTab[]) =>
-    before.filter((t) => !after.some((n) => n.id === t.id));
+const closedDocuments = (before: WorkspaceTab[], after: WorkspaceTab[]) =>
+    before.filter((tab) => isReopenable(tab) && !after.some((open) => open.id === tab.id)).map((tab) => {
+        const remembered: WorkspaceTab = { ...tab, status: tab.status === 'new' ? 'new' : 'clean' };
+        delete remembered.draft;
+        return remembered;
+    });
 
 /**
  * Two-level workspace store: a flat `tabs` array tagged by module (via
@@ -112,7 +116,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                     const mk = moduleKeyOfId(next.tabs, next.activeTabId);
                     if (mk) moduleActive[mk] = next.activeTabId;
                 }
-                const closedStack = pushClosed(state.closedStack, removedTabs(state.tabs, next.tabs).filter(isReopenable), CLOSED_STACK_MAX);
+                const closedStack = pushClosed(state.closedStack, closedDocuments(state.tabs, next.tabs), CLOSED_STACK_MAX);
                 set({ ...next, moduleActive, closedStack });
             },
 
@@ -128,28 +132,28 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                 if (activeKey === moduleKey || !tabs.some((t) => t.id === activeTabId)) {
                     activeTabId = tabs.length ? tabs[tabs.length - 1].id : null;
                 }
-                const closedStack = pushClosed(state.closedStack, removedTabs(state.tabs, tabs).filter(isReopenable), CLOSED_STACK_MAX);
+                const closedStack = pushClosed(state.closedStack, closedDocuments(state.tabs, tabs), CLOSED_STACK_MAX);
                 set({ tabs, activeTabId, moduleActive, closedStack });
             },
 
             closeOthers: (id) => {
                 const state = get();
                 const next = R.closeOthers(state, id);
-                const closedStack = pushClosed(state.closedStack, removedTabs(state.tabs, next.tabs).filter(isReopenable), CLOSED_STACK_MAX);
+                const closedStack = pushClosed(state.closedStack, closedDocuments(state.tabs, next.tabs), CLOSED_STACK_MAX);
                 set({ ...next, closedStack });
             },
 
             closeToRight: (id) => {
                 const state = get();
                 const next = R.closeToRight(state, id);
-                const closedStack = pushClosed(state.closedStack, removedTabs(state.tabs, next.tabs).filter(isReopenable), CLOSED_STACK_MAX);
+                const closedStack = pushClosed(state.closedStack, closedDocuments(state.tabs, next.tabs), CLOSED_STACK_MAX);
                 set({ ...next, closedStack });
             },
 
             closeAll: () => {
                 const state = get();
                 const next = R.closeAll(state);
-                const closedStack = pushClosed(state.closedStack, removedTabs(state.tabs, next.tabs).filter(isReopenable), CLOSED_STACK_MAX);
+                const closedStack = pushClosed(state.closedStack, closedDocuments(state.tabs, next.tabs), CLOSED_STACK_MAX);
                 const moduleActive = next.activeTabId
                     ? { [moduleKeyOfId(next.tabs, next.activeTabId) ?? '']: next.activeTabId }
                     : {};
