@@ -616,6 +616,8 @@ model SalesInvoice {
   dueDate         DateTime?
   shippingDate    DateTime?
   poNumber        String?
+  marketplaceConnectionId String?
+  marketplacePaymentMode   MarketplacePaymentMode?
   shippingCarrier String?
   trackingNumber  String?
   email           String?
@@ -647,6 +649,7 @@ model SalesInvoice {
   customer           Customer           @relation(fields: [customerId], references: [id], onDelete: Restrict)
   recurringInvoice   RecurringInvoice?  @relation(fields: [recurringInvoiceId], references: [id], onDelete: SetNull)
   salesType          SalesType?         @relation(fields: [salesTypeId], references: [id], onDelete: SetNull)
+  marketplaceConnection EcommerceConnection? @relation(fields: [marketplaceConnectionId], references: [id], onDelete: SetNull)
   lines              SalesInvoiceLine[]
   charges            SalesInvoiceCharge[]
   attachments        SalesInvoiceAttachment[]
@@ -663,6 +666,7 @@ model SalesInvoice {
   @@index([organizationId, status])
   @@index([organizationId, status, issueDate])
   @@index([organizationId, poNumber])
+  @@index([marketplaceConnectionId])
   @@index([customerId, status])
   @@index([migrationBatchId])
   @@index([salesTypeId])
@@ -1824,6 +1828,11 @@ model PayrollLine {
   @@index([payrollRunId])
 }
 
+enum MarketplacePaymentMode {
+  DIRECT
+  SETTLEMENT_IMPORT
+}
+
 model EcommerceConnection {
   id                 String            @id @default(cuid())
   organizationId     String
@@ -1845,6 +1854,7 @@ model EcommerceConnection {
   holdingAccount BankAccount? @relation(fields: [holdingAccountId], references: [id], onDelete: SetNull)
   salesType      SalesType?   @relation(fields: [salesTypeId], references: [id], onDelete: SetNull)
   arPayments     ARPayment[]
+  salesInvoices  SalesInvoice[]
 
   @@unique([organizationId, platform, shopName])
 }

@@ -21,6 +21,7 @@ import { postOpeningStockIfNeeded } from '../../inventory-opening';
 import { postSalesReturnOnApproval } from '../../sales-return-posting';
 import { postCreditNoteOnApply } from '../../credit-note-posting';
 import { voidCreditNote } from '../../note-void';
+import { voidArPayment } from '../../payment-void';
 import {
   prisma,
   createTestOrg,
@@ -37,6 +38,7 @@ import { POST as previewImport } from '@/src/app/api/v1/integrations/[id]/import
 import { POST as submitImport } from '@/src/app/api/v1/integrations/[id]/import/route';
 import { POST as submitSettlement } from '@/src/app/api/v1/integrations/[id]/settlement-import/route';
 import { PUT as updateInvoice } from '@/src/app/api/v1/invoices/[id]/route';
+import { DELETE as deleteShop } from '@/src/app/api/v1/integrations/[id]/route';
 
 const SEED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -145,6 +147,7 @@ async function seedImportedOrder(options: {
   tax?: boolean;
   shipmentDate?: string;
   recordPayment?: boolean;
+  paymentMode?: 'direct' | 'settlement_import';
   line?: Pick<ImportOrder['lines'][number], 'quantity' | 'unitPrice' | 'sourceLineAmount'>;
 } = {}): Promise<ImportedOrder> {
   const org = await createTestOrg();
@@ -169,6 +172,7 @@ async function seedImportedOrder(options: {
       customerId,
       holdingAccountId: bankId,
       mappings: {
+        ...(options.paymentMode ? { paymentMode: options.paymentMode } : {}),
         fees: {
           platformFeeAccountId: exp1,
           affiliateFeeAccountId: exp2,
@@ -272,6 +276,80 @@ function laterRefund(noteNumber: string, amount: number) {
 }
 
 describe('settlement reconciliation service', () => {
+  it('leaves configured Unpaid Shopee sales open and creates one receipt only on a valid settlement', async () => {
+    const s = await seedImportedOrder({ paymentMode: 'settlement_import', recordPayment: true });
+    try {
+      const invoice = () => prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.orgId, poNumber: 'ORD1' } });
+      const receipts = () => prisma.aRPayment.findMany({ where: { organizationId: s.orgId, ecommerceConnectionId: s.connectionId } });
+      expect(await invoice()).toMatchObject({ status: 'SENT', marketplaceConnectionId: s.connectionId, marketplacePaymentMode: 'SETTLEMENT_IMPORT' });
+      expect(await receipts()).toHaveLength(0);
+      const order = { orderId: 'ORD1', settlementDate: '2026-07-22', netReleased: s.gross - 100, charges: { commissionFee: 100 } };
+      const wrongAmount = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{ ...order, netReleased: s.gross }] });
+      expect(wrongAmount.failed[0]?.reason).toContain('differs');
+      expect(await receipts()).toHaveLength(0);
+      expect((await invoice()).status).toBe('SENT');
+
+      expect(await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [order] })).toMatchObject({ posted: 1, failed: [] });
+      const [receipt] = await receipts();
+      expect(receipt.date.toISOString()).toBe('2026-07-22T00:00:00.000Z');
+      expect(receipt.settlementJournalId).toBeTruthy();
+      expect((await invoice()).status).toBe('PAID');
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBe(order.netReleased);
+      expect(await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [order] })).toMatchObject({ posted: 0, alreadySettled: 1 });
+      expect(await receipts()).toHaveLength(1);
+      await assertTrialBalanced(s.orgId);
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('settles an Unpaid Shopee sale again after its receipt is voided, without repeating the fees', async () => {
+    const s = await seedImportedOrder({ paymentMode: 'settlement_import' });
+    try {
+      const settle = (fee: number) => importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{
+        orderId: 'ORD1', settlementDate: '2026-07-22', netReleased: s.gross - fee, charges: { commissionFee: fee },
+      }] });
+      expect(await settle(100)).toMatchObject({ posted: 1, failed: [] });
+      const receipt = await prisma.aRPayment.findFirstOrThrow({ where: { organizationId: s.orgId, status: 'COMPLETED' } });
+      await prisma.$transaction(tx => voidArPayment(tx, s.orgId, receipt.id, { date: new Date('2026-07-23') }));
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBe(0);
+
+      expect(await settle(250)).toMatchObject({ posted: 1, failed: [] });
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBe(s.gross - 250);
+      expect((await prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.orgId, poNumber: 'ORD1' } })).status).toBe('PAID');
+      await assertTrialBalanced(s.orgId);
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('keeps a shop while its Unpaid invoices still need a settlement import', async () => {
+    const s = await seedImportedOrder({ paymentMode: 'settlement_import' });
+    try {
+      const remove = () => deleteShop(new NextRequest(`http://localhost/api/v1/integrations/${s.connectionId}`, {
+        method: 'DELETE', headers: { 'x-org-id': s.orgId, 'x-user-id': s.userId, 'x-role-type': 'ADMIN' },
+      }), { params: Promise.resolve({ id: s.connectionId }) });
+      const refused = await remove();
+      expect(refused.status).toBe(409);
+      expect((await refused.json()).error).toContain('1 unpaid invoice waiting');
+      expect(await prisma.ecommerceConnection.count({ where: { id: s.connectionId } })).toBe(1);
+
+      await settleGross(s);
+      expect((await remove()).ok).toBe(true);
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('records configured Paid Shopee sales immediately and leaves fees to a manual journal', async () => {
+    const s = await seedImportedOrder({ paymentMode: 'direct', recordPayment: false });
+    try {
+      const invoice = await prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.orgId, poNumber: 'ORD1' } });
+      expect(invoice).toMatchObject({ status: 'PAID', marketplacePaymentMode: 'DIRECT' });
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBe(s.gross);
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{
+        orderId: 'ORD1', settlementDate: '2026-07-22', netReleased: s.gross - 100, charges: { commissionFee: 100 },
+      }] });
+      expect(result.posted).toBe(0);
+      expect(result.failed[0]?.reason).toContain('manual payment journal');
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBe(s.gross);
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
   it('keeps a posted Rp6.67 marketplace invoice and its journals unchanged when editing notes', async () => {
     const s = await seedImportedOrder({ recordPayment: false, line: { quantity: '3', unitPrice: '2.22', sourceLineAmount: '6.67' } });
     try {

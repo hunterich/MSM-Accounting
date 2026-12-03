@@ -10,14 +10,14 @@ import { settlementPostingCharges, totalSettlementPayout, type SettlementCharges
 export interface SettlementOrder {
   orderId: string;
   netReleased: string;
-  charges: SettlementCharges<string>; // positive magnitudes in posting precision
+  charges: SettlementCharges<string>; // in posting precision; TikTok fee credits can be negative
   settlementDate?: string;
   requireMappedCharges?: boolean;
 }
 export interface SettlementParseResult {
   orders: SettlementOrder[];
   totalNetReleased: string;
-  nonOrderRows: Array<{ orderId: string; type: string; amount: number }>;
+  nonOrderRows: Array<{ orderId: string; type: string; amount: number; linkedOrderId?: string }>;
 }
 
 export async function parseShopeeSettlement(file: File): Promise<SettlementParseResult> {

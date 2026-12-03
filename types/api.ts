@@ -870,6 +870,7 @@ const feesSchema = z.object({
   platformFeeAccountId: accountIdField,
   adjustmentAccountId: accountIdField,
   affiliateFeeAccountId: accountIdField,
+  advertisingFeeAccountId: accountIdField,
   growthXtraAccountId: accountIdField,
   freeShippingXtraAccountId: accountIdField,
   otherPlatformFeeAccountId: accountIdField,

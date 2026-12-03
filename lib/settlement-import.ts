@@ -34,6 +34,9 @@ import { normalizeJournalAmounts } from './journal-amounts';
 import { KEY_TO_SLOT, PPN_BEARING_FEE_KEYS, SettlementFeeKey } from '@/src/utils/settlementMapping';
 import { assertPeriodOpen } from './period-guard';
 import { matchMarketplaceRefund } from './marketplace-refund';
+import { createMarketplaceReceipt } from './marketplace-receipt';
+import { loadBankPostingContext } from './bank-transaction-posting';
+import { resolveBankLinkedAssetAccountId } from './account-defaults';
 
 /**
  * Charge keys whose magnitude flows INTO the wallet (revenue / subsidy), so they
@@ -47,7 +50,7 @@ export interface SettlementOrderInput {
   /** Calendar date on which this order's settlement was released, YYYY-MM-DD. */
   settlementDate?: string;
   netReleased: string | number;
-  /** Canonical fee key → magnitude (always positive). */
+  /** Canonical fee key → amount. TikTok can supply negative amounts for reversals. */
   charges: Record<string, string | number>;
   /** A later refund debit only; it must not contain the original payout again. */
   refundOnly?: boolean;
@@ -63,6 +66,15 @@ export interface SettlementResult {
   failed: Array<{ orderId: string; reason: string }>;
 }
 
+function settlementDate(value: string | undefined): Date {
+  const dateText = value ?? '';
+  const date = new Date(`${dateText}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText) || !Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== dateText) {
+    throw new Error('Enter the actual settlement date in YYYY-MM-DD format.');
+  }
+  return date;
+}
+
 export async function importSettlement(
   orgId: string,
   userId: string,
@@ -74,6 +86,8 @@ export async function importSettlement(
   });
   if (!conn) throw new Error('Connection not found');
   if (!conn.holdingAccountId) throw new Error('Connection has no settlement/holding account');
+  const holdingAccountId = conn.holdingAccountId;
+  let holdingGlAccount: Promise<string | null> | undefined;
 
   const m =
     conn.mappings && typeof conn.mappings === 'object' && !Array.isArray(conn.mappings)
@@ -114,21 +128,50 @@ export async function importSettlement(
           // 1. Find ②'s invoice (gross X) for this marketplace order.
           const invoice = await tx.salesInvoice.findFirst({
             where: { organizationId: orgId, poNumber: order.orderId, status: { not: 'VOID' } },
-            select: { id: true, number: true, totalAmount: true },
+            select: {
+              id: true, number: true, totalAmount: true, customerId: true, status: true,
+              marketplaceConnectionId: true, marketplacePaymentMode: true,
+            },
           });
           if (!invoice) return 'skipped';
+          if (invoice.marketplacePaymentMode && invoice.marketplaceConnectionId !== connectionId) return 'skipped';
+          if (invoice.marketplacePaymentMode === 'DIRECT') {
+            throw new Error('This Shopee invoice uses Paid. Record its fees in a manual payment journal.');
+          }
+          const gross = new MoneyDecimal(invoice.totalAmount);
 
-          // 2. Find ②'s settlement receipt via its allocation.
-          const alloc = await tx.aRPaymentAllocation.findFirst({
+          // 2. Reuse the original wallet receipt or create it on the actual
+          // release date for Shopee invoices imported with Unpaid.
+          let alloc = await tx.aRPaymentAllocation.findFirst({
             where: { invoiceId: invoice.id, payment: { organizationId: orgId, ecommerceConnectionId: connectionId, source: 'MARKETPLACE_IMPORT', status: 'COMPLETED' } },
             select: { paymentId: true, amountApplied: true },
           });
           if (!alloc) {
             const unverified = await tx.aRPaymentAllocation.findFirst({
-              where: { invoiceId: invoice.id }, select: { paymentId: true },
+              // A voided receipt no longer settles an Unpaid Shopee invoice.
+              // voidArPayment has already reversed its settlement journal.
+              where: {
+                invoiceId: invoice.id,
+                ...(invoice.marketplacePaymentMode === 'SETTLEMENT_IMPORT' ? { payment: { status: { not: 'VOID' } } } : {}),
+              },
+              select: { paymentId: true },
             });
             if (unverified) throw new Error('The allocated receipt cannot be verified as a completed import for this shop. It may be a legacy receipt; review its provenance before settlement.');
-            return 'skipped';
+            if (invoice.marketplacePaymentMode !== 'SETTLEMENT_IMPORT') return 'skipped';
+            if (order.refundOnly) throw new Error('Reconcile the original payout before importing a later refund.');
+            if ((invoice.status !== 'SENT' && invoice.status !== 'OVERDUE') || !gross.gt(0)) {
+              throw new Error('Review the open Shopee invoice before creating a settlement receipt.');
+            }
+            const date = settlementDate(order.settlementDate);
+            holdingGlAccount ??= loadBankPostingContext(prisma, orgId).then(ctx =>
+              resolveBankLinkedAssetAccountId(ctx.bankAccounts, ctx.accounts, ctx.settings, holdingAccountId));
+            const depositAccountId = await holdingGlAccount;
+            if (!depositAccountId) throw new Error('Link the Shopee holding account to an active cash or bank GL account before importing settlement.');
+            const payment = await createMarketplaceReceipt(tx, {
+              orgId, connectionId, orderNo: order.orderId, invoiceId: invoice.id,
+              customerId: invoice.customerId, date, total: gross, depositAccountId,
+            });
+            alloc = { paymentId: payment.id, amountApplied: gross };
           }
           const receipt = await tx.aRPayment.findFirst({
             where: { id: alloc.paymentId, organizationId: orgId, ecommerceConnectionId: connectionId, source: 'MARKETPLACE_IMPORT', status: 'COMPLETED' },
@@ -137,7 +180,6 @@ export async function importSettlement(
           if (!receipt) throw new Error('The allocated receipt cannot be verified as a completed import for this shop. It may be a legacy receipt; review its provenance before settlement.');
           if (!receipt.depositAccountId || !receipt.journalEntryId) throw new Error('The original settlement account is missing from this receipt; review it before settlement.');
 
-          const gross = new MoneyDecimal(invoice.totalAmount);
           if (!gross.eq(alloc.amountApplied) || !gross.eq(receipt.totalAmount)) {
             throw new Error('The saved invoice, original marketplace receipt and allocation differ. Review the clearing balance before settlement.');
           }
@@ -177,13 +219,13 @@ export async function importSettlement(
             if (key === 'refund') continue; // already posted by the linked credit note
             const rawAmount = new MoneyDecimal(value);
             if (rawAmount.isZero()) continue;
-            if (rawAmount.lt(0)) throw new Error(`Invalid negative magnitude for ${key}; review before posting.`);
+            if (rawAmount.lt(0) && conn.platform !== 'TIKTOK') throw new Error(`Invalid negative magnitude for ${key}; review before posting.`);
             if (!Object.hasOwn(KEY_TO_SLOT, key)) {
               if (strict) throw new Error(`Unrecognised settlement charge ${key}; review before posting.`);
               continue;
             }
-            const mag = roundMoneyDecimal(rawAmount);
-            if (mag.isZero()) continue;
+            const signedAmount = roundMoneyDecimal(rawAmount);
+            if (signedAmount.isZero()) continue;
             if (key === 'growthXtraFee' && !m.fees?.growthXtraAccountId) {
               throw new Error('Select a Growth Xtra fee account in the shop connection before importing this settlement.');
             }
@@ -194,38 +236,41 @@ export async function importSettlement(
             const acct = accountFor(key);
             if (!acct) continue;
             const income = INCOME_KEYS.includes(key);
+            const credit = income !== signedAmount.isNegative();
             // PPN included in a platform fee: fee × rate / (100 + rate), rounded per fee
             // so net + PPN equals the statement amount exactly.
             const ppn = feePpn && !income && PPN_BEARING_FEE_KEYS.has(key)
-              ? roundMoneyDecimal(mag.mul(feePpn.rate).div(feePpn.rate.plus(100)))
+              ? roundMoneyDecimal(signedAmount.mul(feePpn.rate).div(feePpn.rate.plus(100)))
               : new MoneyDecimal(0);
             feeInputTax = feeInputTax.plus(ppn);
-            const amount = mag.minus(ppn);
+            const amount = signedAmount.minus(ppn).abs();
             if (amount.isZero()) continue;
             lines.push({
               accountId: acct,
               description: `${key} - ${invoice.number}`,
-              debit: income ? 0 : amount,
-              credit: income ? amount : 0,
+              debit: credit ? 0 : amount,
+              credit: credit ? amount : 0,
             });
           }
-          if (feePpn && feeInputTax.gt(0)) {
+          if (feePpn && !feeInputTax.isZero()) {
             lines.push({
               accountId: feePpn.accountId,
               description: `PPN Masukan on marketplace fees - ${invoice.number}`,
-              debit: feeInputTax,
-              credit: 0,
+              debit: feeInputTax.gt(0) ? feeInputTax : 0,
+              credit: feeInputTax.lt(0) ? feeInputTax.negated() : 0,
             });
           }
 
           // 4. Credit the difference still unbooked after linked refund notes.
           const walletCredit = gross.minus(netReleased).minus(refund);
-          lines.push({
-            accountId: receipt.depositAccountId,
-            description: `Wallet settlement - ${invoice.number}`,
-            debit: walletCredit.lt(0) ? walletCredit.negated() : 0,
-            credit: walletCredit.gt(0) ? walletCredit : 0,
-          });
+          if (!walletCredit.isZero() || !invoice.marketplacePaymentMode) {
+            lines.push({
+              accountId: receipt.depositAccountId,
+              description: `Wallet settlement - ${invoice.number}`,
+              debit: walletCredit.lt(0) ? walletCredit.negated() : 0,
+              credit: walletCredit.gt(0) ? walletCredit : 0,
+            });
+          }
 
           // 5. Validate at the precision the journal actually stores.
           const { totalDebit, totalCredit } = normalizeJournalAmounts(lines);
@@ -251,25 +296,21 @@ export async function importSettlement(
           // 6. Post and stamp the receipt as settled.
           // Treat the statement's local calendar date as a date-only value, not
           // a server-local timestamp (which can shift the accounting period).
-          const dateText = order.settlementDate ?? '';
-          const settledOn = new Date(`${dateText}T00:00:00.000Z`);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText) || !Number.isFinite(settledOn.valueOf()) || settledOn.toISOString().slice(0, 10) !== dateText) {
-            throw new Error('Enter the actual settlement date in YYYY-MM-DD format.');
-          }
+          const settledOn = settlementDate(order.settlementDate);
           // The receipt retains the import timestamp; the journal uses the
           // statement date, already stored as a Jakarta accounting date.
           const settledAt = new Date();
           await assertPeriodOpen(tx, orgId, settledOn);
-          const je = await postJournalEntry(tx, {
+          const je = lines.length ? await postJournalEntry(tx, {
             organizationId: orgId,
             date: settledOn,
             memo: `Settlement: ${invoice.number}`,
             source: 'SYSTEM',
             lines,
-          });
+          }) : null;
           await tx.aRPayment.update({
             where: { id: receipt.id },
-            data: { settledAt, settlementJournalId: je.id },
+            data: { settledAt, settlementJournalId: je?.id ?? null },
           });
           if (matched) await tx.creditNote.updateMany({ where: { id: { in: matched.noteIds } }, data: {
             marketplaceRefundReceiptId: receipt.id, marketplaceRefundReconciledAt: new Date(),

@@ -2,12 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import { parseTikTokSettlement } from '../tiktokSettlement';
 
-function fakeTikTok(): File {
-  const detail: unknown[][] = [
-    ['ID Pesanan/Penyesuaian', 'Jenis transaksi', 'Jumlah penyelesaian pembayaran', 'Biaya komisi platform', 'Komisi Afiliasi', 'Diskon penjual'],
-    ['ORD1', 'Pesanan', 44885, -3069, -2046, -1000],
-    ['ADJ1', 'Pembayaran GMV untuk Iklan TikTok', -11100000, 0, 0, 0],
-  ];
+function fakeTikTok(detail: unknown[][]): File {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(detail), 'Detail pesanan');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Laporan']]), 'Laporan');
@@ -17,7 +12,11 @@ function fakeTikTok(): File {
 
 describe('parseTikTokSettlement', () => {
   it('extracts Pesanan orders with mapped charges + net; reports non-order rows', async () => {
-    const res = await parseTikTokSettlement(fakeTikTok());
+    const res = await parseTikTokSettlement(fakeTikTok([
+      ['ID Pesanan/Penyesuaian', 'Jenis transaksi', 'Jumlah penyelesaian pembayaran', 'Biaya komisi platform', 'Komisi Afiliasi', 'Diskon penjual'],
+      ['ORD1', 'Pesanan', 44885, -3069, -2046, -1000],
+      ['ADJ1', 'Pembayaran GMV untuk Iklan TikTok', -11100000, 0, 0, 0],
+    ]));
     expect(res.orders).toHaveLength(1);
     const o = res.orders[0];
     expect(o.orderId).toBe('ORD1');
@@ -57,5 +56,36 @@ describe('parseTikTokSettlement', () => {
     const result = await parseTikTokSettlement(new File([buf], 'income.xlsx'));
     expect(result.orders[0].charges).toEqual({ commissionFee: '0.01', serviceFee: '0.01' });
     expect(result.totalNetReleased).toBe('6.66');
+  });
+  const currentHeaders = [
+    'ID Pesanan/Penyesuaian', 'Jenis transaksi', 'Jumlah penyelesaian pembayaran',
+    'Subtotal setelah diskon penjual', 'Diskon penjual', 'Subtotal pengembalian dana setelah diskon penjual',
+    'Total Biaya', 'Biaya komisi platform', 'Biaya komisi sebelum diskon', 'Komisi dinamis',
+    'Biaya layanan Mall', 'Biaya layanan cashback bonus', 'Ongkir', 'Biaya layanan logistik',
+    'Komisi Afiliasi', 'Komisi Iklan Toko afiliasi', 'Biaya pemrosesan pesanan', 'PPh Pasal 22 dipungut', 'ID pesanan terkait',
+  ];
+  it('reconciles the current seller report using signed net fees and leaves adjustments separate', async () => {
+    const result = await parseTikTokSettlement(fakeTikTok([
+      currentHeaders,
+      ['ORD1', 'Pesanan', 55, 100, -12, -20, -25, 4, -10, -6, -2, -3, -8, -5, -4, -3, -2, -1],
+      ['ADJ1', 'Penggantian dana oleh platform', 9, ...Array(15).fill(null), 'ORD1'],
+    ]));
+    expect(result.orders).toEqual([{
+      orderId: 'ORD1', netReleased: '55.00', requireMappedCharges: true,
+      charges: {
+        refund: '20.00', commissionFee: '2.00', platformServiceFee: '5.00',
+        shippingVariance: '8.00', serviceFee: '4.00', advertisingFee: '3.00',
+        orderProcessingFee: '2.00', customTax: '1.00',
+      },
+    }]);
+    expect(result.totalNetReleased).toBe('55.00');
+    expect(result.nonOrderRows).toEqual([{ orderId: 'ADJ1', linkedOrderId: 'ORD1', type: 'Penggantian dana oleh platform', amount: 9 }]);
+  });
+  it('requires the mapped fee components to agree with Total Biaya in the current report', async () => {
+    const file = fakeTikTok([
+      [...currentHeaders, 'New unknown fee'],
+      ['ORD1', 'Pesanan', 90, 100, 0, 0, -10, -8, ...Array(11).fill(null), -2],
+    ]);
+    await expect(parseTikTokSettlement(file)).rejects.toThrow('Mapped fees for ORD1 do not match Total Biaya');
   });
 });

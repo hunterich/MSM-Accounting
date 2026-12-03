@@ -1,15 +1,17 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import type { Decimal } from '@prisma/client/runtime/index-browser.js';
 import * as XLSX from 'xlsx';
 import Modal from '../UI/Modal';
 import Button from '../UI/Button';
-import { Upload, CheckCircle, AlertTriangle, Loader, XCircle, PackageX, Info } from 'lucide-react';
+import { Upload, CheckCircle, AlertTriangle, Loader, XCircle, PackageX } from 'lucide-react';
 import { useImportSettlement, type SettlementImportResult } from '../../hooks/useIntegrations';
 import { parseShopeeSettlement, type SettlementParseResult } from '../../utils/shopeeSettlement';
 import { parseTikTokSettlement } from '../../utils/tiktokSettlement';
 import { isShopeeSettlement, isTikTokSettlement } from '../../utils/marketplaceFormat';
 import { formatIDR } from '../../utils/formatters';
-import { roundMoneyDecimal } from '@/lib/money-decimal';
+import { MoneyDecimal, roundMoneyDecimal } from '@/lib/money-decimal';
 import { readMarketplaceDecimal } from '../../utils/marketplaceMoney';
+import { TIKTOK_SETTLEMENT_CHARGE_LABELS, type SettlementFeeKey } from '../../utils/settlementMapping';
 
 const effectiveSettlementDate = (order: { settlementDate?: string }, fallback: string) =>
     order.settlementDate || fallback;
@@ -37,6 +39,17 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
     const [refundNotes, setRefundNotes] = useState<Record<string, string>>({});
     const [manualRefund, setManualRefund] = useState({ orderId: '', amount: '', notes: '' });
     const needsSettlementDate = parsed?.orders.some(o => !o.settlementDate) ?? true;
+    const tiktokTotals = useMemo(() => {
+        if (!parsed || platform !== 'TikTok') return null;
+        const charges = new Map<SettlementFeeKey, Decimal>();
+        for (const order of parsed.orders) {
+            for (const key of Object.keys(order.charges) as SettlementFeeKey[]) {
+                charges.set(key, (charges.get(key) ?? new MoneyDecimal(0)).plus(order.charges[key] ?? 0));
+            }
+        }
+        const adjustments = parsed.nonOrderRows.reduce((sum, row) => sum.plus(row.amount), new MoneyDecimal(0));
+        return { charges, adjustments, statementTotal: adjustments.plus(parsed.totalNetReleased) };
+    }, [parsed, platform]);
     const previewDateCounts = new Map<string, number>();
     if (step === 'preview' && !refundOnly) {
         for (const order of parsed?.orders ?? []) {
@@ -76,7 +89,7 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
             const sheets = XLSX.read(buf, { type: 'array' }).SheetNames;
             const detected = isShopeeSettlement(sheets) ? 'Shopee' : isTikTokSettlement(sheets) ? 'TikTok' : null;
             if (!detected) {
-                setError('Unrecognised settlement file — expected a Shopee (Summary/Income/Adjustment) or TikTok (Detail pesanan/Laporan) statement.');
+                setError('Choose a settlement statement. For TikTok, use the income workbook with Detail pesanan and Laporan. For Shopee, use the report with Summary, Income and Adjustment.');
                 setParsing(false);
                 return;
             }
@@ -100,7 +113,7 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
 
     // ── Step 2 → 3: Confirm & post ─────────────────────────────────────────────
     const handleImport = async (): Promise<void> => {
-        if (!parsed || (!refundOnly && needsSettlementDate && !settlementDate)) return;
+        if (!parsed?.orders.length || (!refundOnly && needsSettlementDate && !settlementDate)) return;
         setError('');
         setStep('importing');
         try {
@@ -190,6 +203,26 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
         </div>
     );
 
+    const renderNonOrderRows = (): React.ReactNode => {
+        if (!parsed?.nonOrderRows.length) return null;
+        return (
+            <details className="w-full p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
+                <summary className="cursor-pointer font-semibold">
+                    {parsed.nonOrderRows.length.toLocaleString()} non-order {parsed.nonOrderRows.length === 1 ? 'transaction' : 'transactions'} for manual review
+                    {tiktokTotals && ` (${formatIDR(tiktokTotals.adjustments.toFixed(2))} net)`}
+                </summary>
+                <ul className="mt-2 max-h-48 overflow-y-auto space-y-1 text-xs">
+                    {parsed.nonOrderRows.map((row, idx) => (
+                        <li key={`${row.orderId}-${idx}`} className="grid grid-cols-[1fr_auto] gap-2 py-1 border-b border-amber-100 last:border-0">
+                            <span>{row.type}{row.orderId ? ` · ${row.orderId}` : ''}{row.linkedOrderId ? ` · Order ${row.linkedOrderId}` : ''}</span>
+                            <span className="text-right tabular-nums">{formatIDR(row.amount)}</span>
+                        </li>
+                    ))}
+                </ul>
+            </details>
+        );
+    };
+
     const renderPreview = (): React.ReactElement => (
         <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3">
@@ -198,18 +231,37 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
                     <div className="text-sm font-semibold mt-1">{(parsed?.orders.length ?? 0).toLocaleString()}</div>
                 </div>
                 <div className="bg-neutral-50 rounded-md p-3 text-center">
-                    <div className="text-xs text-neutral-500">Total Net Released</div>
+                    <div className="text-xs text-neutral-500">Net Released for Orders</div>
                     <div className="text-sm font-semibold mt-1">{formatIDR(parsed?.totalNetReleased ?? 0)}</div>
                 </div>
             </div>
+
+            {tiktokTotals && (
+                <section aria-labelledby="settlement-preview-fees" className="rounded-md border border-neutral-200 p-3">
+                    <h4 id="settlement-preview-fees" className="text-sm font-semibold">TikTok settlement breakdown</h4>
+                    <dl className="mt-2 text-sm">
+                        {[...tiktokTotals.charges].map(([key, amount]) => (
+                            <div key={key} className="flex justify-between gap-4 py-1">
+                                <dt>{TIKTOK_SETTLEMENT_CHARGE_LABELS[key] ?? key}</dt>
+                                <dd className="tabular-nums">{formatIDR(amount.toFixed(2))}</dd>
+                            </div>
+                        ))}
+                        <div className="mt-1 flex justify-between gap-4 border-t border-neutral-200 pt-2 font-semibold">
+                            <dt>Net released including adjustments</dt>
+                            <dd className="tabular-nums">{formatIDR(tiktokTotals.statementTotal.toFixed(2))}</dd>
+                        </div>
+                    </dl>
+                </section>
+            )}
+            {renderNonOrderRows()}
 
             <div className="text-xs text-neutral-500">
                 Each order is reconciled against its marketplace wallet receipt. For a return or a shipped order cancelled before completion, create a linked sales return and apply a refund credit note to the original marketplace clearing account first. Receive stock only when goods actually arrive, using the defect warehouse if needed.
             </div>
             {!refundOnly && !needsSettlementDate && <p className="text-xs text-neutral-500">Each order uses its payout completed date from the Shopee report. Orders with missing fee accounts or an unexplained difference are held for review.</p>}
-            {!refundOnly && needsSettlementDate && <label className="block text-sm">Actual settlement date for orders without a date in the file
+            {!refundOnly && needsSettlementDate && !!parsed?.orders.length && <label className="block text-sm">Actual settlement date for orders without a date in the file
                 <input type="date" className="w-full h-10 px-3 rounded-md border border-neutral-300" value={settlementDate} onChange={e => setSettlementDate(e.target.value)} />
-                <span className="text-xs text-neutral-500">Check the statement. If orders settled on different dates, split them into separate files by date.</span>
+                <span className="text-xs text-neutral-500">Use the date the platform released the funds. If orders settled on different dates, import a separate settlement file for each release date.</span>
             </label>}
             {!refundOnly && previewDateCounts.size > 0 && (
                 <section aria-labelledby="settlement-preview-dates" className="rounded-md border border-neutral-200 p-3">
@@ -237,15 +289,6 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
                         placeholder="Credit note numbers, separated by commas" />
                 </label>
             ))}
-
-            {(parsed?.nonOrderRows?.length ?? 0) > 0 && (
-                <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-800">
-                    <Info size={14} className="shrink-0 mt-0.5" />
-                    <span>
-                        <strong>{parsed!.nonOrderRows.length}</strong> non-order row{parsed!.nonOrderRows.length > 1 ? 's' : ''} (ads/adjustments) will be listed on the completion screen, not posted — book them manually.
-                    </span>
-                </div>
-            )}
 
             {error && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
@@ -331,24 +374,7 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
                         </div>
                     )}
 
-                    {(parsed?.nonOrderRows?.length ?? 0) > 0 && (
-                        <div className="w-full p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
-                            <div className="flex items-center gap-2 font-semibold mb-2">
-                                <Info size={14} />
-                                {parsed!.nonOrderRows.length} non-order row{parsed!.nonOrderRows.length > 1 ? 's' : ''} — book manually
-                            </div>
-                            <div className="max-h-48 overflow-y-auto">
-                                <ul className="space-y-1 text-xs">
-                                    {parsed!.nonOrderRows.map((row, idx) => (
-                                        <li key={`${row.orderId}-${idx}`} className="grid grid-cols-2 gap-2 py-1 border-b border-amber-100 last:border-0">
-                                            <span className="text-amber-900">{row.type}{row.orderId ? ` — ${row.orderId}` : ''}</span>
-                                            <span className="text-amber-700 text-right">{formatIDR(row.amount)}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        </div>
-                    )}
+                    {renderNonOrderRows()}
                 </>
             )}
         </div>
@@ -382,7 +408,7 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
                             text={`Confirm & Post ${(parsed?.orders.length ?? 0).toLocaleString()} Orders`}
                             variant="primary"
                             onClick={() => void handleImport()}
-                            disabled={!refundOnly && needsSettlementDate && !settlementDate}
+                            disabled={!parsed?.orders.length || (!refundOnly && needsSettlementDate && !settlementDate)}
                         />
                     )}
                     {step === 'done' && (

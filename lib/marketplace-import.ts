@@ -23,8 +23,8 @@ import { calculateInvoiceTotals } from './invoice-totals';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { nextInvoiceNumber } from './invoice-number';
 import { postInvoiceSend } from './invoice-send-posting';
-import { postArPaymentIfNeeded } from './payment-posting';
-import { nextNumber } from './api-utils';
+import { createMarketplaceReceipt } from './marketplace-receipt';
+import { shopeePaymentMode } from './marketplace-payment-mode';
 import { loadBankPostingContext } from './bank-transaction-posting';
 import { resolveBankLinkedAssetAccountId } from './account-defaults';
 import { isMarketplaceReversalStatus, isMarketplaceShippedStatus } from '@/src/utils/marketplaceLifecycle';
@@ -117,8 +117,10 @@ export async function importMarketplaceOrders(
   }
   assertSupportedOrderImportPlatform(conn.platform);
 
-  if (options.recordPayment && !conn.holdingAccountId) {
-    throw new Error('Choose a settlement/holding account for this shop before recording payments');
+  const paymentMode = shopeePaymentMode(conn.platform, conn.mappings);
+  const recordPayment = paymentMode ? paymentMode === 'DIRECT' : options.recordPayment;
+  if ((paymentMode || recordPayment) && !conn.holdingAccountId) {
+    throw new Error('Choose a settlement/holding account for this shop before importing orders.');
   }
 
   const customerId = options.customerId || conn.customerId;
@@ -151,7 +153,7 @@ export async function importMarketplaceOrders(
   // bank-transaction posting does. If it resolves null, postArPaymentIfNeeded
   // falls back to the org default bankAsset account.
   let settlementGlAccountId: string | null = null;
-  if (options.recordPayment && conn.holdingAccountId) {
+  if (recordPayment && conn.holdingAccountId) {
     const ctx = await loadBankPostingContext(prisma, orgId);
     settlementGlAccountId = resolveBankLinkedAssetAccountId(
       ctx.bankAccounts,
@@ -159,6 +161,9 @@ export async function importMarketplaceOrders(
       ctx.settings,
       conn.holdingAccountId,
     );
+    if (paymentMode === 'DIRECT' && !settlementGlAccountId) {
+      throw new Error('Link the Shopee holding account to an active cash or bank GL account before importing paid orders.');
+    }
   }
 
   for (const order of orders) {
@@ -242,6 +247,7 @@ export async function importMarketplaceOrders(
             number,
             customerId,
             poNumber: order.orderNo,
+            ...(paymentMode ? { marketplaceConnectionId: conn.id, marketplacePaymentMode: paymentMode } : {}),
             shippingAddress: order.shippingAddress || null,
             shippingCarrier: order.shippingCarrier || null,
             trackingNumber: order.trackingNumber || null,
@@ -278,34 +284,10 @@ export async function importMarketplaceOrders(
         // 5. Settlement receipt — record the marketplace payout against the
         // invoice and mark it PAID. Uses the batch-resolved settlement GL account.
         const invoiceTotal = invoice.totalAmount;
-        if (options.recordPayment && conn.holdingAccountId && invoiceTotal.gt(0)) {
-          const paymentNumber = await nextNumber(tx, 'ARPayment', 'number', 'ARP');
-          const payment = await tx.aRPayment.create({
-            data: {
-              organizationId: orgId,
-              number: paymentNumber,
-              customerId,
-              date: issueDate,
-              method: 'BANK_TRANSFER',
-              status: 'COMPLETED',
-              source: 'MARKETPLACE_IMPORT',
-              ecommerceConnectionId: conn.id,
-              marketplaceOrderNo: order.orderNo,
-              depositAccountId: settlementGlAccountId ?? undefined,
-              totalAmount: invoiceTotal,
-              allocations: {
-                create: [{ invoiceId: invoice.id, amountApplied: invoiceTotal }],
-              },
-            },
-            select: { id: true },
-          });
-          await postArPaymentIfNeeded(tx, orgId, payment.id, {}, settlementGlAccountId ? {
-            source: 'MARKETPLACE_HOLDING',
-            accountId: settlementGlAccountId,
-          } : undefined);
-          await tx.salesInvoice.update({
-            where: { id: invoice.id },
-            data: { status: 'PAID' },
+        if (recordPayment && conn.holdingAccountId && invoiceTotal.gt(0)) {
+          await createMarketplaceReceipt(tx, {
+            orgId, connectionId: conn.id, invoiceId: invoice.id, orderNo: order.orderNo,
+            customerId, date: issueDate, total: invoiceTotal, depositAccountId: settlementGlAccountId,
           });
         }
 

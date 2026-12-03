@@ -9,7 +9,12 @@ const state = vi.hoisted(() => {
     aRPaymentAllocation: { findFirst: vi.fn() },
     aRPayment: { findFirst: vi.fn(), update: vi.fn() },
   };
-  return { tx, prisma: { ecommerceConnection: { findFirst: vi.fn() }, $transaction: vi.fn(async (fn: any) => fn(tx)) }, post: vi.fn(), guard: vi.fn() };
+  return {
+    tx,
+    prisma: { account: { findFirst: vi.fn() }, ecommerceConnection: { findFirst: vi.fn() }, $transaction: vi.fn(async (fn: any) => fn(tx)) },
+    post: vi.fn(),
+    guard: vi.fn(),
+  };
 });
 vi.mock('@/lib/prisma', () => ({ prisma: state.prisma }));
 vi.mock('@/lib/journal-posting', () => ({ postJournalEntry: state.post }));
@@ -87,6 +92,29 @@ describe('marketplace settlement original account', () => {
     const valid = await importSettlement('org', 'user', 'connection', { orders: [order] });
     expect(valid.posted).toBe(1);
     expect(postedAmount('shipping-fee', 'debit')).toBe(10);
+  });
+  it('credits a TikTok commission reversal and its PPN while posting ads, withholding and net shipping to their own accounts', async () => {
+    state.prisma.ecommerceConnection.findFirst.mockResolvedValue({
+      platform: 'TIKTOK', holdingAccountId: 'wallet',
+      mappings: {
+        fees: { platformFeeAccountId: 'platform', advertisingFeeAccountId: 'ads', shippingVarianceAccountId: 'shipping' },
+        others: { withholdingTaxAccountId: 'wht' },
+        tax: { feesIncludePpn: true, feePpnRate: 11, inputTaxAccountId: 'ppn' },
+      },
+    });
+    state.prisma.account.findFirst.mockResolvedValue({ id: 'ppn' });
+    const result = await importSettlement('org', 'user', 'connection', { orders: [{
+      orderId: 'order', settlementDate: '2026-07-22', netReleased: 92.1,
+      charges: { commissionFee: -11.1, advertisingFee: 10, shippingVariance: 8, customTax: 1 },
+    }] });
+    expect(result.failed).toEqual([]);
+    expect(result.posted).toBe(1);
+    expect(postedAmount('platform', 'credit')).toBe(10);
+    expect(postedAmount('ppn', 'credit')).toBe(1.1);
+    expect(postedAmount('ads', 'debit')).toBe(10);
+    expect(postedAmount('shipping', 'debit')).toBe(8);
+    expect(postedAmount('wht', 'debit')).toBe(1);
+    expect(postedAmount('original-wallet-gl', 'credit')).toBe(7.9);
   });
   it('permits a legacy adjustment when the caller explicitly opts in', async () => {
     const order = { orderId: 'order', settlementDate: '2026-06-15', netReleased: '99.99', charges: {} };

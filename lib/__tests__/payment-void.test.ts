@@ -25,8 +25,10 @@ function makeApTx(payment: any, claimCount = 1) {
 }
 function makeArTx(payment: any, claimCount = 1) {
   return {
+    creditNote: { updateMany: vi.fn(async () => ({ count: 0 })) },
     aRPayment: {
-      findFirst: vi.fn(async () => payment),
+      // The second read looks for a Shopee settlement to undo; most have none.
+      findFirst: vi.fn(async (): Promise<any> => null).mockResolvedValueOnce(payment),
       updateMany: vi.fn(async () => ({ count: claimCount })),
     },
     aRPaymentAllocation: { findMany: vi.fn(async () => []), deleteMany: vi.fn(async () => ({ count: 1 })) },
@@ -92,6 +94,19 @@ describe('voidArPayment', () => {
       data: { status: 'VOID' },
     });
     expect(reverseJournalEntry).toHaveBeenCalledWith(tx, 'je-2', { date: DATE, memo: 'Void AR receipt: RCPT-0001' });
+    expect(reverseJournalEntry).toHaveBeenCalledTimes(1);
     expect(tx.aRPaymentAllocation.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('also reverses the settlement of an Unpaid Shopee invoice and releases its refund notes', async () => {
+    const tx = makeArTx(arPaid());
+    tx.aRPayment.findFirst.mockResolvedValueOnce({ number: 'RCPT-0001', settlementJournalId: 'je-settlement' });
+    await voidArPayment(tx as never, 'org-a', 'rcpt-1', { date: DATE });
+
+    expect(reverseJournalEntry).toHaveBeenCalledWith(tx, 'je-settlement', { date: DATE, memo: 'Void marketplace settlement: RCPT-0001' });
+    expect(tx.creditNote.updateMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-a', marketplaceRefundReceiptId: 'rcpt-1' },
+      data: { marketplaceRefundReceiptId: null, marketplaceRefundReconciledAt: null },
+    });
   });
 });

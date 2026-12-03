@@ -311,8 +311,8 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     className="mt-0.5"
                                 />
                                 <span className="text-sm">
-                                    <strong>Direct payment</strong>
-                                    <span className="block text-neutral-500 text-xs">Sales are recorded as paid immediately.</span>
+                                    <strong>{platform === 'Shopee' ? 'Paid · Record fees manually' : 'Direct payment'}</strong>
+                                    <span className="block text-neutral-500 text-xs">{platform === 'Shopee' ? 'Record a receipt into the marketplace clearing account at order import. Enter fees later in a payment journal.' : 'Sales are recorded as paid immediately.'}</span>
                                 </span>
                             </label>
                             <label className="flex items-start gap-2 cursor-pointer">
@@ -324,8 +324,8 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     className="mt-0.5"
                                 />
                                 <span className="text-sm">
-                                    <strong>Pay via settlement import</strong>
-                                    <span className="block text-neutral-500 text-xs">Sales are unpaid until you import the platform settlement file.</span>
+                                    <strong>{platform === 'Shopee' ? 'Unpaid · Import settlement' : 'Pay via settlement import'}</strong>
+                                    <span className="block text-neutral-500 text-xs">{platform === 'Shopee' ? 'Leave invoices open. Import the Shopee income report to record the receipt and the mapped fees.' : 'Sales are unpaid until you import the platform settlement file.'}</span>
                                 </span>
                             </label>
                         </div>
@@ -385,6 +385,19 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     />
                                     {fieldErr('fees.affiliateFeeAccountId')}
                                 </div>
+                                {platform === 'TikTok' && (
+                                    <div>
+                                        <label className="form-label">Advertising Fee</label>
+                                        <SearchableSelect
+                                            options={expenseOptions}
+                                            value={mappings.fees?.advertisingFeeAccountId ?? ''}
+                                            onChange={(v) => setFee('advertisingFeeAccountId', v)}
+                                            placeholder="Select expense account..."
+                                        />
+                                        <span className="integrations-field-hint">Required when a settlement includes this fee.</span>
+                                        {fieldErr('fees.advertisingFeeAccountId')}
+                                    </div>
+                                )}
                                 <div>
                                     <label className="form-label">TikTok Growth Xtra Fee</label>
                                     <SearchableSelect
