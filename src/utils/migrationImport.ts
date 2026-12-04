@@ -6,15 +6,14 @@
  * mapping to produce clean object rows ready to POST to the migration API.
  *
  * Number parsing follows the Indonesian convention (`1.500.000` = 1500000) and
- * dates are normalised to `YYYY-MM-DD`. Both are delegated to the battle-tested
- * `parseNum` / `parseDateCell` helpers in `shopeeImport.ts` (exported there so
- * we reuse rather than reinvent the coercion logic).
+ * dates are normalised to `YYYY-MM-DD`. Numeric values use strict validation;
+ * date parsing reuses `parseDateCell` from `shopeeImport.ts`.
  */
 
 import * as XLSX from 'xlsx';
 import { ENTITY_FIELDS, type MigrationEntity } from './migrationFields';
 import { normalizeHeader } from './headerUtils';
-import { parseNum, parseDateCell } from './shopeeImport';
+import { parseDateCell } from './shopeeImport';
 
 /** Fields whose values must be coerced to a number. */
 const NUMERIC_FIELDS = new Set([
@@ -103,7 +102,8 @@ export function autoMapColumns(
 
   for (const spec of ENTITY_FIELDS[entity]) {
     const aliasNorms = spec.aliases.map(normalizeHeader);
-    const match = normalizedHeaders.find((h) => aliasNorms.includes(h.norm));
+    const match = normalizedHeaders.find((h) => h.norm === normalizeHeader(spec.field))
+      ?? normalizedHeaders.find((h) => aliasNorms.includes(h.norm));
     result[spec.field] = match ? match.original : null;
   }
 
@@ -113,6 +113,16 @@ export function autoMapColumns(
 /** Is the cell effectively empty (null/undefined/blank string)? */
 function isBlank(cell: unknown): boolean {
   return cell == null || String(cell).trim() === '';
+}
+
+/** Reject malformed amounts instead of silently staging a partial value or zero. */
+function migrationNumber(cell: unknown): number | string {
+  if (isBlank(cell)) return 0;
+  if (typeof cell === 'number' && Number.isFinite(cell)) return cell;
+  const text = String(cell).trim();
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(text)) return `Invalid number: ${text}`;
+  const value = Number(text.replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(value) ? value : `Invalid number: ${text}`;
 }
 
 /**
@@ -150,7 +160,7 @@ export function applyMapping(
       const cell = idx === undefined ? '' : row[idx];
 
       if (NUMERIC_FIELDS.has(field)) {
-        obj[field] = parseNum(cell);
+        obj[field] = field === 'amount' && isBlank(cell) ? 'Invalid number: required amount is blank' : migrationNumber(cell);
       } else if (DATE_FIELDS.has(field)) {
         // parseDateCell already returns a `YYYY-MM-DD` string (or null);
         // omit the field for blank/unparseable dates.

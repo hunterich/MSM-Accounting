@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { validateRows } from '../lib/migration/schemas';
 
 test('rejected migration rows stay visible until the complete corrected file is staged', async ({ page }) => {
   const requests: unknown[] = [];
@@ -60,4 +61,23 @@ test('a lost stage response prevents skipping until a complete retry succeeds', 
   await page.getByRole('button', { name: 'Next: preview' }).click();
   await page.getByRole('button', { name: 'Stage 1 row' }).click();
   await expect(page.getByText('Step completed')).toBeVisible();
+});
+
+test('invalid opening amounts remain visible and are rejected', async ({ page }) => {
+  await page.route('**/api/v1/migration/batches/test-batch/stage', async route => {
+    const body = route.request().postDataJSON();
+    expect(body.rows[0].debit).toBe('Invalid number: 12oops');
+    const result = validateRows('opening-journal', body.rows);
+    await route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ staged: result.valid.length, errors: result.errors }) });
+  });
+  await page.goto('/e2e/fixtures/migration-stage.html?entity=opening-journal');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'opening.csv', mimeType: 'text/csv', buffer: Buffer.from('accountCode,debit\n1110,12oops'),
+  });
+  await page.getByRole('button', { name: 'Next: preview' }).click();
+  await expect(page.getByText('Invalid number: 12oops')).toBeVisible();
+  await page.getByRole('button', { name: 'Stage 1 row' }).click();
+  await expect(page.getByText(/Row 2:/)).toBeVisible();
+  await expect(page.getByText('Step completed')).toHaveCount(0);
 });
