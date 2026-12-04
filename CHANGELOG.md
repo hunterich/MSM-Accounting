@@ -7,6 +7,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added — supplier prices on purchase orders (#309)
+- Purchases → **Supplier Prices**: record a price per supplier and item with an effective date; corrections are audited. A purchase order fills in the price effective on its order date (the latest one on or before it), falling back to the item's recorded cost. Prices typed by hand and prices on saved order lines are never replaced.
+- Operator action: apply migration `20261203110000_supplier_prices` with the deployment. Finance should confirm that orders dated before and on an effective date pick the expected price.
+
+### Added — warehouse pages in Inventory (#308)
+- A company setting, **Multiple Warehouses**, shows two Inventory pages: Warehouses (create and edit, with optional description, contact and address) and Item per Warehouse (posted stock on hand by item and business date; stock without a warehouse shows as Unassigned). The migration adds the optional warehouse fields.
+
+### Changed — TikTok settlement fees and Shopee payment mode (#306)
+- TikTok settlement previews break fees down by category, post signed fees to their mapped accounts, check each mapped fee total against the statement and keep non-order adjustments visible for review. PPN on fees (#244) follows the sign of each fee.
+- The saved Shopee payment mode now applies to new sales: **Paid** records the clearing receipt at once; **Unpaid** creates it at settlement and posts the mapped fees in the same transaction. New invoices keep the mode and shop so reconciliation can enforce them.
+
+### Added — print previews with XLS and PDF downloads (#305)
+- Sales, purchasing, reports and POS open one shared print preview with Print, Download XLS and Download PDF. Spreadsheets keep numbers numeric and identifiers with leading zeroes; paginated aging reports export the full filtered result. Documents print on A4 or A5, POS receipts at 80 mm, with row-aware PDF pages.
+
+### Changed — confirm before discarding unsaved changes (#307)
+- Closing a workspace tab or the shop settings with unsaved changes (one at a time, in bulk or at the tab limit) asks first; Keep editing preserves the draft and Discard removes it from tab history. The browser warns before leaving while changes are pending.
+
+### Fixed — migration wizard rejects malformed amounts (#304, toward #167)
+- Amounts are read strictly in Indonesian format (`1.234,56`): text such as `12oops` or `1.2.3` is rejected with a visible error instead of being staged as 12 or 0, numeric spreadsheet cells are kept as they are, and a blank required opening amount is refused. Downloaded template headers (e.g. `accountCode`) now map automatically. Text in English decimal format (`1234.56`) is reported as invalid rather than guessed.
+
 ### Security — five of the nine moderate dependency advisories cleared (#303)
 - `next` 15.5.28 → 15.5.29 ([GHSA-7qx7-33qx-rqx2](https://github.com/advisories/GHSA-7qx7-33qx-rqx2), [GHSA-f3mh-rxg3-f5g2](https://github.com/advisories/GHSA-f3mh-rxg3-f5g2), [GHSA-pc58-hwjq-p385](https://github.com/advisories/GHSA-pc58-hwjq-p385)). Exposure was low: the API does not use `next/image` and the middleware runs on the Node.js runtime, not Edge.
 - `google-auth-library` 10.6.1 → 10.9.1 brings `gaxios` 7.3.1, which no longer depends on `rimraf`. That removes the flagged `rimraf` → `glob` 10 → `minimatch` 9 chain (30 packages fewer in the lockfile).
