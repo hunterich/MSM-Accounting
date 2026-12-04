@@ -67,6 +67,7 @@ model Organization {
   itemCategories         ItemCategory[]
   customers              Customer[]
   vendors                Vendor[]
+  supplierPrices         SupplierPrice[]
   items                  Item[]
   warehouses             Warehouse[]
   invoices               SalesInvoice[]
@@ -472,6 +473,7 @@ model Vendor {
   organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   vendorCategory   VendorCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   purchaseOrders   PurchaseOrder[]
+  supplierPrices   SupplierPrice[]
   bills            Bill[]
   recurringBills   RecurringBill[]
   apPayments       APPayment[]
@@ -506,6 +508,28 @@ model VendorCategory {
   @@unique([organizationId, name])
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
+}
+
+model SupplierPrice {
+  id             String   @id @default(cuid())
+  organizationId String
+  vendorId       String
+  itemId         String
+  unit           String
+  effectiveDate  DateTime @db.Date
+  price          Decimal  @db.Decimal(18, 2)
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  vendor       Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  item         Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, vendorId, itemId, unit, effectiveDate(sort: Desc)], map: "SupplierPrice_revision_key")
+  @@index([organizationId, effectiveDate(sort: Desc), id(sort: Desc)], map: "SupplierPrice_history_idx")
+  @@index([vendorId])
+  @@index([itemId])
 }
 
 model ItemCategory {
@@ -562,6 +586,7 @@ model Item {
   category           ItemCategory? @relation(fields: [categoryId], references: [id])
   invoiceLines       SalesInvoiceLine[]
   poLines            PurchaseOrderLine[]
+  supplierPrices     SupplierPrice[]
   billLines          BillLine[]
   salesReturnLines   SalesReturnLine[]
   purchaseReturnLines PurchaseReturnLine[]

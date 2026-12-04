@@ -28,6 +28,7 @@ const PurchaseOrders = lazy(() => import('./views/ap/PurchaseOrders'))
 const POFormV2 = lazy(() => import('./components/ap/forms/POFormV2'))
 const BillFormV2 = lazy(() => import('./components/ap/forms/BillFormV2'))
 const VendorCategories = lazy(() => import('./views/ap/VendorCategories'))
+const SupplierPrices = lazy(() => import('./views/ap/SupplierPrices'))
 const VendorForm = lazy(() => import('./views/ap/VendorForm'))
 const APPaymentForm = lazy(() => import('./views/ap/PaymentForm'))
 const RecurringExpenses = lazy(() => import('./views/ap/RecurringExpenses'))
@@ -168,6 +169,7 @@ function App(): JSX.Element {
                     <Route path="ap/debits/edit" element={withPermission(<DebitNoteForm />, 'ap_debits', 'edit')} />
                     <Route path="ap/recurring" element={withPermission(<RecurringExpenses />, 'ap_bills')} />
                     <Route path="ap/vendor-categories" element={withPermission(<VendorCategories />, 'ap_vendors')} />
+                    <Route path="ap/supplier-prices" element={withPermission(<SupplierPrices />, 'ap_vendors')} />
                     <Route path="ap/vendors/new" element={withPermission(<VendorForm />, 'ap_vendors', 'create')} />
                     <Route path="ap/vendors/edit" element={withPermission(<VendorForm />, 'ap_vendors', 'edit')} />
 
