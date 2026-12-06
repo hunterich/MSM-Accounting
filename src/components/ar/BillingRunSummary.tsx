@@ -11,14 +11,15 @@ type Summary = {
 
 export default function BillingRunSummary({ kind }: { kind: 'recurring-invoices' | 'subscriptions' }) {
   const orgId = useAuthStore(state => state.org?.id);
+  const userId = useAuthStore(state => state.user?.id);
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['billing-runs', orgId, kind],
+    queryKey: ['billing-runs', orgId, userId, kind],
     queryFn: () => api.get<Summary | null>('/api/v1/billing-runs', { kind }),
-    enabled: Boolean(orgId),
+    enabled: Boolean(orgId && userId),
     refetchInterval: 30_000,
   });
   return <Card title="Billing run results">
-    {!orgId || isLoading ? <p>Loading run results…</p> : isError
+    {!orgId || !userId || isLoading ? <p>Loading run results…</p> : isError
       ? <p role="alert">{(error as Error).message}</p>
       : !data ? <p>No billing run has been recorded yet.</p>
       : <div className="space-y-2 text-sm">
