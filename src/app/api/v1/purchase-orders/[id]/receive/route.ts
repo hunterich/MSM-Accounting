@@ -1,5 +1,5 @@
 // POST /api/v1/purchase-orders/[id]/receive
-// Body: { lines: [{ purchaseOrderLineId, qtyReceived }], notes? }
+// Body: { lines: [{ purchaseOrderLineId, qtyReceived }], warehouseId?, notes? }
 // Creates a draft Bill pre-filled with the received lines. Returns { billId }.
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -11,6 +11,7 @@ import { allocatePoReceiptLine, updatePoReceiptStatus } from '@/lib/po-receipt-a
 import { lockPurchaseOrder } from '@/lib/purchase-order-auto-close';
 import { assertPeriodOpen } from '@/lib/period-guard';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
+import { multipleWarehousesEnabled, requireWarehouse } from '@/lib/warehouse-access';
 import { z } from 'zod';
 
 export const runtime = 'nodejs';
@@ -24,6 +25,7 @@ const receiptSchema = z.object({
     'Each purchase order line may only appear once in a receipt',
   ),
   notes: z.string().optional(),
+  warehouseId: z.string().trim().min(1).optional(),
 });
 
 export async function OPTIONS() {
@@ -42,7 +44,7 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
   const dateOverride = { overrideDateRestriction: await canOverrideTransactionDate(req) };
   const parsed = receiptSchema.safeParse(await req.json());
   if (!parsed.success) return err(parsed.error.issues[0].message, 400);
-  const { lines, notes } = parsed.data;
+  const { lines, notes, warehouseId: selectedWarehouseId } = parsed.data;
 
   const receiptDate = new Date();
 
@@ -53,6 +55,20 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
     if (!po) throw new ApiError('Purchase order not found', 404);
     if (!['APPROVED', 'PARTIAL_RECEIVED'].includes(po.status)) {
       throw new ApiError('PO must be APPROVED or PARTIAL_RECEIVED to receive goods', 422);
+    }
+
+    let warehouseId = po.warehouseId;
+    if (warehouseId) {
+      if (selectedWarehouseId && selectedWarehouseId !== warehouseId) {
+        throw new ApiError('Receive the remaining items into the warehouse already assigned to this purchase order.', 422);
+      }
+    } else if (await multipleWarehousesEnabled(tx, orgId)) {
+      if (!selectedWarehouseId) throw new ApiError('Select a warehouse to receive this purchase order.', 422);
+      await requireWarehouse(tx, orgId, selectedWarehouseId);
+      warehouseId = selectedWarehouseId;
+      await tx.purchaseOrder.update({ where: { id: po.id }, data: { warehouseId } });
+    } else if (selectedWarehouseId) {
+      throw new ApiError('Enable Multiple Warehouses in Settings → Features first.', 403);
     }
 
     // Refuse to receive into a closed/locked accounting period.
@@ -95,6 +111,7 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
         number: billNumber,
         vendorId: po.vendorId,
         poId: po.id,
+        receiptWarehouseId: warehouseId,
         issueDate: receiptDate,
         status: 'DRAFT',
         taxRate: po.taxRate,
@@ -124,6 +141,7 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
     // account is unconfigured, so cost layers and the GL never diverge.
     await postGoodsReceiptToLedger(tx, orgId, {
       billId: created.id,
+      warehouseId,
       poNumber: po.number,
       date: receiptDate,
       taxInclusive: po.taxable && po.taxInclusive,

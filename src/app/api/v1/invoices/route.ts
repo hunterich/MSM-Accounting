@@ -16,6 +16,7 @@ import { getInvoiceAccessContext } from '@/lib/document-access';
 import { invoiceListWhere } from '@/lib/invoice-list-filter';
 import { assertItemsActive } from '@/lib/item-availability';
 import { assertDocumentOffsetAccounts } from '@/lib/document-offset-accounts';
+import { requireMultipleWarehouses, requireWarehouse } from '@/lib/warehouse-access';
 
 export const runtime = 'nodejs';
 
@@ -100,6 +101,10 @@ export const POST = withPermission({ module: 'AR_INVOICES', action: 'create' }, 
       'Customer not found in organization',
     );
     await assertItemsActive(tx, payload.organizationId, payload.lines.map((line) => line.itemId));
+    if (payload.warehouseId) {
+      await requireMultipleWarehouses(tx, orgId);
+      await requireWarehouse(tx, orgId, payload.warehouseId);
+    }
 
     const totals = calculateInvoiceTotals(payload, {
       taxEnabled: organization.taxEnabled,
@@ -126,6 +131,7 @@ export const POST = withPermission({ module: 'AR_INVOICES', action: 'create' }, 
         createdById: userId,
         number,
         customerId: payload.customerId,
+        warehouseId: payload.warehouseId,
         invoiceType: payload.invoiceType,
         salesTypeId: payload.salesTypeId || null,
         issueDate: parseIsoDate(payload.issueDate),

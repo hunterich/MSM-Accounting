@@ -14,6 +14,7 @@ import { exportToCsv } from '../../utils/exportCsv';
 import { formatDateID, formatIDR } from '../../utils/formatters';
 import { usePurchaseOrders, AP_KEYS } from '../../hooks/useAP';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import WarehouseSelect from '../../components/UI/WarehouseSelect';
 import { useModulePermissions } from '../../hooks/useModulePermissions';
 import { api } from '../../api/apiClient';
 
@@ -44,6 +45,7 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
     const purchaseOrders = posResult?.data ?? [];
     const company = useSettingsStore((s) => s.companyInfo);
     const printSettings = useSettingsStore((s) => s.printSettings);
+    const multiWarehouse = useSettingsStore((s) => s.features.multiWarehouse);
 
     const [searchTerm, setSearchTerm] = useState<string>('');
     const [filters, setFilters] = useState<POFilters>({ status: '' });
@@ -65,8 +67,11 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
     const [receiveModalOpen, setReceiveModalOpen] = useState(false);
     const [receivePoData, setReceivePoData] = useState<any>(null);
     const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);
+    const [receiptWarehouseId, setReceiptWarehouseId] = useState('');
+    const destinationWarehouseId = receivePoData?.warehouseId || (multiWarehouse ? receiptWarehouseId : '');
     const [receiveLoading, setReceiveLoading] = useState(false);
-    const receiptValid = receiveLines.some(line => line.qtyReceived > 0) && receiveLines.every((line, idx) =>
+    const receiptValid = (!multiWarehouse || Boolean(destinationWarehouseId))
+        && receiveLines.some(line => line.qtyReceived > 0) && receiveLines.every((line, idx) =>
         Number.isFinite(line.qtyReceived) && line.qtyReceived >= 0 &&
         line.qtyReceived <= Math.max(0, Number(receivePoData?.lines?.[idx]?.quantity ?? 0) - Number(receivePoData?.lines?.[idx]?.receivedQty ?? 0)));
 
@@ -122,6 +127,7 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
             const res = await api.get<any>(`/api/v1/purchase-orders/${row['_id'] as string}`);
             const po = res.data ?? res;
             setReceivePoData(po);
+            setReceiptWarehouseId('');
             const lines: ReceiveLine[] = (po.lines ?? []).map((line: any) => ({
                 purchaseOrderLineId: line.id,
                 qtyReceived: Math.max(0, (line.quantity ?? 0) - (line.receivedQty ?? 0)),
@@ -140,6 +146,7 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
         try {
             const res = await api.post<any>(`/api/v1/purchase-orders/${receivePoData.id}/receive`, {
                 lines: receiveLines.filter(line => line.qtyReceived > 0),
+                warehouseId: destinationWarehouseId || undefined,
                 notes: '',
             });
             const billNumber = res.data?.billNumber ?? res.billNumber ?? '';
@@ -154,7 +161,7 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
         } finally {
             setReceiveLoading(false);
         }
-    }, [receivePoData, receiveLines, queryClient, navigate, canCreate, receiptValid, receiveLoading]);
+    }, [receivePoData, receiveLines, destinationWarehouseId, queryClient, navigate, canCreate, receiptValid, receiveLoading]);
 
     // Close PO
     const handleClosePO = useCallback(async (row: Record<string, unknown>) => {
@@ -271,6 +278,17 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
                         <p className="text-sm text-neutral-500 mb-4">
                             PO #{receivePoData.number} &mdash; {receivePoData.vendor?.name ?? ''}
                         </p>
+                        {(multiWarehouse || Boolean(destinationWarehouseId)) && (
+                            <div className="mb-4 max-w-xs">
+                                <WarehouseSelect
+                                    label="Receiving warehouse"
+                                    value={destinationWarehouseId}
+                                    onChange={setReceiptWarehouseId}
+                                    required
+                                    disabled={receiveLoading || Boolean(receivePoData.warehouseId)}
+                                />
+                            </div>
+                        )}
                         <div className="overflow-x-auto mb-4">
                             <table className="w-full text-sm border-collapse">
                                 <thead>

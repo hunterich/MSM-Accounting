@@ -84,6 +84,7 @@ function normalizeInvoice(raw: RawInvoice): Invoice {
         id:           raw.id,
         number:       raw.number    || '',
         customerId:   raw.customerId || '',
+        warehouseId:  raw.warehouseId ?? null,
         customerName: raw.customer?.name || '',
         customerCode: raw.customer?.code || '',
         customerEmail: raw.customer?.email || '',
@@ -485,7 +486,11 @@ export function useSubmitInvoiceApproval() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (invoiceId: string) => api.post(`/api/v1/invoices/${invoiceId}/submit-approval`),
-        onSuccess: () => qc.invalidateQueries({ queryKey: AR_KEYS.invoices }),
+        onSuccess: (_, id) => {
+            qc.invalidateQueries({ queryKey: AR_KEYS.invoices });
+            qc.invalidateQueries({ queryKey: AR_KEYS.invoice(id) });
+            qc.invalidateQueries({ queryKey: ['invItems'] });
+        },
     });
 }
 
@@ -493,7 +498,11 @@ export function useApproveInvoice() {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (invoiceId: string) => api.post(`/api/v1/invoices/${invoiceId}/approve`),
-        onSuccess: () => qc.invalidateQueries({ queryKey: AR_KEYS.invoices }),
+        onSuccess: (_, id) => {
+            qc.invalidateQueries({ queryKey: AR_KEYS.invoices });
+            qc.invalidateQueries({ queryKey: AR_KEYS.invoice(id) });
+            qc.invalidateQueries({ queryKey: ['invItems'] });
+        },
     });
 }
 
@@ -512,7 +521,11 @@ export function useSendInvoiceEmail() {
             invoiceId: string; to: string; cc?: string; message?: string; pdfBase64?: string; pdfName?: string;
         }) => api.post(`/api/v1/invoices/${invoiceId}/send-email`, { to, cc, message, pdfBase64, pdfName }),
         // Sending a draft finalizes it, so the list and detail status can change.
-        onSuccess: () => qc.invalidateQueries({ queryKey: AR_KEYS.invoices }),
+        onSuccess: (_, { invoiceId }) => {
+            qc.invalidateQueries({ queryKey: AR_KEYS.invoices });
+            qc.invalidateQueries({ queryKey: AR_KEYS.invoice(invoiceId) });
+            qc.invalidateQueries({ queryKey: ['invItems'] });
+        },
     });
 }
 

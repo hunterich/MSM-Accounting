@@ -13,6 +13,7 @@ import Table, { TableColumn } from '../../UI/Table';
 import Button from '../../UI/Button';
 import StatusTag from '../../UI/StatusTag';
 import PrintPreviewModal from '../../UI/PrintPreviewModal';
+import WarehouseSelect from '../../UI/WarehouseSelect';
 import PurchaseOrderPrintTemplate from '../../print/PurchaseOrderPrintTemplate';
 import { exportToCsv } from '../../../utils/exportCsv';
 import { formatDateID, formatIDR } from '../../../utils/formatters';
@@ -30,6 +31,7 @@ const POListPane = (): React.ReactElement => {
     const { open } = useWorkspaceNav();
     const company = useSettingsStore((s) => s.companyInfo);
     const printSettings = useSettingsStore((s) => s.printSettings);
+    const multiWarehouse = useSettingsStore((s) => s.features.multiWarehouse);
 
     const [searchTerm, setSearchTerm] = useState('');
     const [status, setStatus] = useState('');
@@ -45,8 +47,11 @@ const POListPane = (): React.ReactElement => {
     const [receiveModalOpen, setReceiveModalOpen] = useState(false);
     const [receivePoData, setReceivePoData] = useState<any>(null);
     const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);
+    const [receiptWarehouseId, setReceiptWarehouseId] = useState('');
+    const destinationWarehouseId = receivePoData?.warehouseId || (multiWarehouse ? receiptWarehouseId : '');
     const [receiveLoading, setReceiveLoading] = useState(false);
-    const receiptValid = receiveLines.some(line => line.qtyReceived > 0) && receiveLines.every((line, idx) =>
+    const receiptValid = (!multiWarehouse || Boolean(destinationWarehouseId))
+        && receiveLines.some(line => line.qtyReceived > 0) && receiveLines.every((line, idx) =>
         Number.isFinite(line.qtyReceived) && line.qtyReceived >= 0 &&
         line.qtyReceived <= Math.max(0, Number(receivePoData?.lines?.[idx]?.quantity ?? 0) - Number(receivePoData?.lines?.[idx]?.receivedQty ?? 0)));
 
@@ -71,6 +76,7 @@ const POListPane = (): React.ReactElement => {
             const res = await api.get<any>(`/api/v1/purchase-orders/${row['_id'] as string}`);
             const po = res.data ?? res;
             setReceivePoData(po);
+            setReceiptWarehouseId('');
             setReceiveLines((po.lines ?? []).map((line: any) => ({ purchaseOrderLineId: line.id, qtyReceived: Math.max(0, (line.quantity ?? 0) - (line.receivedQty ?? 0)) })));
             setReceiveModalOpen(true);
         } catch { setToast('Failed to load PO details'); }
@@ -79,12 +85,16 @@ const POListPane = (): React.ReactElement => {
         if (!receivePoData || !canCreate || !receiptValid || receiveLoading) return;
         setReceiveLoading(true);
         try {
-            const res = await api.post<any>(`/api/v1/purchase-orders/${receivePoData.id}/receive`, { lines: receiveLines.filter(line => line.qtyReceived > 0), notes: '' });
+            const res = await api.post<any>(`/api/v1/purchase-orders/${receivePoData.id}/receive`, {
+                lines: receiveLines.filter(line => line.qtyReceived > 0),
+                warehouseId: destinationWarehouseId || undefined,
+                notes: '',
+            });
             const billNumber = res.data?.billNumber ?? res.billNumber ?? '';
             setReceiveModalOpen(false); setReceivePoData(null); setReceiveLines([]);
             setToast(`Bill created: ${billNumber}`); queryClient.invalidateQueries();
         } catch (error) { setToast(error instanceof Error ? error.message : 'Failed to receive goods'); } finally { setReceiveLoading(false); }
-    }, [receivePoData, receiveLines, queryClient, canCreate, receiptValid, receiveLoading]);
+    }, [receivePoData, receiveLines, destinationWarehouseId, queryClient, canCreate, receiptValid, receiveLoading]);
     const handleClosePO = useCallback(async (row: Record<string, unknown>) => {
         if (!window.confirm(`Close PO ${row['id'] as string}? Its undelivered balance can no longer be received unless staff with approval rights reopen it.`)) return;
         try { await api.post(`/api/v1/purchase-orders/${row['_id'] as string}/close`); setToast('PO closed'); queryClient.invalidateQueries({ queryKey: AP_KEYS.pos }); }
@@ -139,6 +149,17 @@ const POListPane = (): React.ReactElement => {
                     <div role="dialog" aria-modal="true" aria-labelledby="po-receipt-title" className="bg-white rounded-lg shadow-xl w-full max-w-2xl p-6">
                         <h2 id="po-receipt-title" className="text-lg font-semibold text-neutral-900 mb-1">Receive Goods</h2>
                         <p className="text-sm text-neutral-500 mb-4">PO #{receivePoData.number} &mdash; {receivePoData.vendor?.name ?? ''}</p>
+                        {(multiWarehouse || Boolean(destinationWarehouseId)) && (
+                            <div className="mb-4 max-w-xs">
+                                <WarehouseSelect
+                                    label="Receiving warehouse"
+                                    value={destinationWarehouseId}
+                                    onChange={setReceiptWarehouseId}
+                                    required
+                                    disabled={receiveLoading || Boolean(receivePoData.warehouseId)}
+                                />
+                            </div>
+                        )}
                         <div className="overflow-x-auto mb-4">
                             <table className="w-full text-sm border-collapse">
                                 <thead><tr className="bg-neutral-50 border-b border-neutral-200">

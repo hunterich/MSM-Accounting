@@ -15,7 +15,8 @@ import { assertItemsActive } from '@/lib/item-availability';
 import { lockInventoryItems, assertCorrectedSalesValue } from '@/lib/inventory-costing';
 import { calculateInvoiceTotals, sameInvoiceLinePricing } from '@/lib/invoice-totals';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
-import { updateInvoiceAmountsSchema } from '@/types/api';
+import { createInvoiceInputSchema, updateInvoiceAmountsSchema } from '@/types/api';
+import { requireMultipleWarehouses, requireWarehouse } from '@/lib/warehouse-access';
 
 export const runtime = 'nodejs';
 
@@ -75,12 +76,15 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
     const {
       lines: _lines, charges: _charges, discountPct: _discountPct,
       taxEnabled: _taxEnabled, taxInclusive: _taxInclusive, taxRate: _taxRate,
-      subtotal, discountAmount, taxAmount, totalAmount, ...header
+      subtotal, discountAmount, taxAmount, totalAmount, warehouseId, warehouse: _warehouse, ...header
     } = body;
     delete header.organizationId;
     delete header.createdById;
     delete header.postingTracked;
     delete header.postingJournalIds;
+    const warehouseInput = createInvoiceInputSchema.shape.warehouseId.safeParse(warehouseId);
+    if (!warehouseInput.success) throw new ApiError('Select a valid warehouse.', 400);
+    if (warehouseInput.data !== undefined) header.warehouseId = warehouseInput.data;
 
     // Voiding a posted invoice must reverse its journal entries and restore the
     // sold stock — that only happens through the dedicated endpoint. A bare
@@ -128,6 +132,10 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
       }
       if (header.customerId && !await tx.customer.findFirst({ where: { id: header.customerId, organizationId: orgId }, select: { id: true } })) {
         throw new AccessError('Customer not found in organization.', 422);
+      }
+      if (warehouseInput.data && warehouseInput.data !== existing.warehouseId) {
+        await requireMultipleWarehouses(tx, orgId);
+        await requireWarehouse(tx, orgId, warehouseInput.data);
       }
 
       if (lines) {

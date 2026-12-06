@@ -27,6 +27,7 @@ export async function postInvoiceSend(
     where: { id: invoiceId, organizationId: orgId },
     select: {
       number: true,
+      warehouseId: true,
       issueDate: true,
       discountAmount: true,
       totalAmount: true,
@@ -42,6 +43,7 @@ export async function postInvoiceSend(
   }
 
   const invoiceNumber = invoice.number;
+  const warehouseId = opts.warehouseId === undefined ? invoice.warehouseId : opts.warehouseId;
   await assertDocumentOffsetAccounts(tx, orgId, invoice.charges.map(charge => charge.accountId));
   const postingJournalIds: string[] = [];
   const invoiceLines = await tx.salesInvoiceLine.findMany({
@@ -221,14 +223,14 @@ export async function postInvoiceSend(
 
           const lots = await tx.inventoryLot.findMany({ where: {
             organizationId: orgId, itemId: line.itemId, qtyBalance: { gt: 0 },
-            ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+            ...(warehouseId ? { warehouseId } : {}),
           }, include: { inboundLedgerEntry: { select: { inventoryPostingAccountId: true } } } });
 
           const cogs = await calculateAndPostCOGS(
             tx,
             orgId,
             line.itemId,
-            opts.warehouseId ?? null,
+            warehouseId ?? null,
             qty,
             InventoryDocumentType.SALES,
             invoiceId,

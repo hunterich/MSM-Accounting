@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useChartOfAccounts } from '../../hooks/useGL';
 import OffsetAccountSelect from '../../components/UI/OffsetAccountSelect';
+import WarehouseSelect from '../../components/UI/WarehouseSelect';
 import { computeInvoiceFormTotals, invoiceFormLineInput, invoiceFormLineTotal } from './invoiceFormTotals';
 
 interface InvoiceChargeDraft { label: string; accountId: string; amount: number; taxRate: number }
@@ -29,6 +30,7 @@ interface InvoiceFormData {
     charges: InvoiceChargeDraft[];
     id?:             string;
     customerId:      string;
+    warehouseId:     string;
     email:           string;
     billingAddress:  string;
     shippingAddress: string;
@@ -131,6 +133,7 @@ interface InvoiceFormProps {
 interface InvoiceDraft {
     charges: InvoiceChargeDraft[];
     customerId: string;
+    warehouseId?: string;
     email: string;
     billingAddress: string;
     shippingAddress: string;
@@ -194,6 +197,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
     const salesPolicy = useSettingsStore((s) => s.salesPolicy);
     const company = useSettingsStore((s) => s.companyInfo);
     const printSettings = useSettingsStore((s) => s.printSettings);
+    const multiWarehouse = useSettingsStore((s) => s.features.multiWarehouse);
     const [isPrintOpen, setIsPrintOpen] = useState(false);
     const canBypassBelowCost = useExtraAction('ar_invoices', 'sellBelowCost');
     const canBypassRequireSO = useExtraAction('ar_invoices', 'invoiceWithoutSO');
@@ -204,6 +208,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
     const [formData, setFormData] = useState<InvoiceFormData>({
         charges: draftSeed?.charges ?? [],
         customerId: draftSeed?.customerId ?? '',
+        warehouseId: draftSeed?.warehouseId ?? '',
         email: draftSeed?.email ?? '',
         billingAddress: draftSeed?.billingAddress ?? '',
         shippingAddress: draftSeed?.shippingAddress ?? '',
@@ -254,6 +259,10 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                 const saved = invoices.find(invoice => invoice.id === resolvedEditId);
                 if (saved) setFormData(prev => ({ ...prev, charges: (saved.charges ?? []).map(charge => ({ label: charge.label, accountId: charge.accountId || '', amount: Number(charge.amount), taxRate: Number(charge.taxRate) })) }));
             }
+            if (draftSeed.warehouseId === undefined && invoiceDetail?.warehouseId) {
+                const warehouseId = invoiceDetail.warehouseId;
+                setFormData(prev => ({ ...prev, warehouseId }));
+            }
             if (resolvedEditId) hydratedInvoiceId.current = resolvedEditId;
             return;
         }
@@ -269,6 +278,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                 setFormData(prev => ({
                     ...prev,
                     customerId: exists.customerId || '',
+                    warehouseId: exists.warehouseId || '',
                     email: exists.email || '',
                     billingAddress: exists.billingAddress || '',
                     shippingAddress: exists.shippingAddress || '',
@@ -450,8 +460,13 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
     const { data: chargeAccounts = [] } = useChartOfAccounts({ withControlFlags: 1 }, { enabled: formData.charges.length > 0 });
     const { data: organizationSettings } = useOrganizationSettings();
     const isPostedCorrection = isEditMode && ['Sent', 'Overdue'].includes(invoices.find(inv => inv.id === editingInvoiceId)?.status ?? '');
+    const needsWarehouse = multiWarehouse && !isPostedCorrection && formData.items.some(line => {
+        const item = products.find(product => product.id === line.productId);
+        return item?.type === 'PRODUCT' || item?.type === 'RAW_MATERIAL';
+    });
     const snapshot = useMemo<InvoiceDraft>(() => ({
         customerId: formData.customerId,
+        warehouseId: formData.warehouseId,
         email: formData.email,
         billingAddress: formData.billingAddress,
         shippingAddress: formData.shippingAddress,
@@ -473,7 +488,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
     useDraftAutosave(resolvedEditId && (!editingInvoiceId || chargeRecoveryPending) ? undefined : workspaceTabId, snapshot);
 
     const dirty = formData.items.length > 0 || !!formData.customerId
-        || !!formData.poNumber || !!formData.notes || formData.discount > 0;
+        || !!formData.poNumber || !!formData.notes || !!formData.warehouseId || formData.discount > 0;
 
     const setStatus = useWorkspaceStore((s) => s.setStatus);
     useEffect(() => {
@@ -545,6 +560,10 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
         if (!formData.customerId) { window.alert('Select a customer first.'); return; }
         if (!formData.issueDate) { window.alert('Invoice date is required.'); return; }
         if (cleanedItems.length === 0) { window.alert('Add at least one line item.'); return; }
+        if (!saveAsDraft && needsWarehouse && !formData.warehouseId) {
+            window.alert('Select a warehouse for the stocked items on this invoice.');
+            return;
+        }
 
         const currentStatus = editingInvoiceId
             ? (invoices.find(inv => inv.id === editingInvoiceId)?.status || 'Draft')
@@ -563,6 +582,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                 await updateInvoiceMutation.mutateAsync({
                     id: editingInvoiceId,
                     customerId: formData.customerId,
+                    ...(multiWarehouse && formData.warehouseId && { warehouseId: formData.warehouseId }),
                     invoiceType: formData.invoiceType || 'Sales Invoice',
                     salesTypeId: formData.salesTypeId || null,
                     ...(formData.issueDate !== invoiceDetail?.issueDate && { issueDate: new Date(formData.issueDate).toISOString() }),
@@ -588,6 +608,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                 // the server assigns the number and computes totals).
                 const created = await createInvoice.mutateAsync({
                     customerId: formData.customerId,
+                    ...(multiWarehouse && formData.warehouseId && { warehouseId: formData.warehouseId }),
                     invoiceType: formData.invoiceType || 'Sales Invoice',
                     ...(formData.salesTypeId && { salesTypeId: formData.salesTypeId }),
                     issueDate: formData.issueDate,
@@ -616,6 +637,11 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                 }
             }
         } catch (err) {
+            if (!editingInvoiceId && savedInvoiceId) {
+                setEditingInvoiceId(savedInvoiceId);
+                setNumberingMode('manual');
+                setFormData(prev => ({ ...prev, number: savedNumber }));
+            }
             window.alert(`Failed to save invoice: ${err instanceof Error ? err.message : 'Unknown error'}`);
             return;
         }
@@ -878,6 +904,17 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                     </div>
                                 </div>
                             </div>
+                            {(multiWarehouse || Boolean(formData.warehouseId)) && (
+                                <div className="col-span-12 sm:col-span-4">
+                                    <WarehouseSelect
+                                        label="Warehouse"
+                                        value={formData.warehouseId}
+                                        onChange={warehouseId => setFormData(prev => ({ ...prev, warehouseId }))}
+                                        required={needsWarehouse}
+                                        disabled={!multiWarehouse}
+                                    />
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -920,7 +957,9 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                                         >
                                                             <div>
                                                                 <div className="font-semibold text-[0.95rem]">{p.name}</div>
-                                                                <div className="text-xs text-neutral-500">{p.code} • Stock: {(p.currentStock ?? p.stock ?? 0).toLocaleString()}</div>
+                                                                <div className="text-xs text-neutral-500">
+                                                                    {p.code} • {multiWarehouse || formData.warehouseId ? 'Stock across warehouses' : 'Stock'}: {(p.currentStock ?? p.stock ?? 0).toLocaleString()}
+                                                                </div>
                                                             </div>
                                                             <div className="font-bold text-success-600">
                                                                 {formatIDR(p.price)}
@@ -971,7 +1010,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                                         placeholder="Description"
                                                     />
                                                     {(() => {
-                                                        if (!item.productId) return null;
+                                                        if (!item.productId || formData.warehouseId) return null;
                                                         const prod = products.find((p: InventoryItem) => p.id === item.productId);
                                                         if (!prod) return null;
                                                         const original = editingInvoiceId ? invoices.find(inv => inv.id === editingInvoiceId) : undefined;

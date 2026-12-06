@@ -95,8 +95,9 @@ async function assertSufficientStock(
       select: { sku: true, name: true },
     })
     const label = item ? `${item.sku} — ${item.name}` : itemId
+    const location = warehouseId ? ' in the selected warehouse' : ''
     throw new ApiError(
-      `Insufficient stock for ${label}: requested ${qty}, available ${available}. ` +
+      `Insufficient stock for ${label}${location}: requested ${qty}, available ${available}. ` +
         `Receive more stock or enable "allow negative stock" in Settings.`,
       422,
     )

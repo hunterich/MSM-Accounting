@@ -22,6 +22,7 @@ interface ReceiptLine {
 
 interface GoodsReceiptPostingArgs {
   billId: string;
+  warehouseId?: string | null;
   poNumber: string;
   date: Date;
   taxInclusive: boolean;
@@ -77,7 +78,7 @@ export async function postGoodsReceiptToLedger(
   // cost-layer service), but require no Inventory/GRIR receipt journal.
   if (grirNet.isZero()) {
     for (const layer of layers) {
-      await addCostLayer(tx, orgId, layer.itemId, null, layer.qty, layer.unitCost, InventoryDocumentType.PURCHASE, args.billId, args.date, layer.value, undefined, true);
+      await addCostLayer(tx, orgId, layer.itemId, args.warehouseId ?? null, layer.qty, layer.unitCost, InventoryDocumentType.PURCHASE, args.billId, args.date, layer.value, undefined, true);
     }
     return;
   }
@@ -98,7 +99,7 @@ export async function postGoodsReceiptToLedger(
   const grirAccountId = await ensureGrIrAccount(tx, orgId);
 
   for (const [index, layer] of layers.entries()) {
-    await addCostLayer(tx, orgId, layer.itemId, null, layer.qty, layer.unitCost, InventoryDocumentType.PURCHASE, args.billId, args.date, layer.value, layerAccounts[index], true);
+    await addCostLayer(tx, orgId, layer.itemId, args.warehouseId ?? null, layer.qty, layer.unitCost, InventoryDocumentType.PURCHASE, args.billId, args.date, layer.value, layerAccounts[index], true);
   }
 
   const journal = await postJournalEntry(tx, {

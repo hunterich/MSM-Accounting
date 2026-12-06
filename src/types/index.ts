@@ -53,6 +53,7 @@ export interface RawInvoice {
   id: string;
   number?: string | null;
   customerId?: string | null;
+  warehouseId?: string | null;
   customer?: { name?: string; code?: string; email?: string | null } | null;
   invoiceType?: string | null;
   salesTypeId?: string | null;
@@ -596,6 +597,7 @@ export interface Invoice {
   id: string;
   number: string;
   customerId: string;
+  warehouseId?: string | null;
   customerName: string;
   customerCode: string;
   /** The customer record's email, used as the default recipient when emailing. */
