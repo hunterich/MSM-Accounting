@@ -4,6 +4,7 @@ import { prisma, createTestOrg, createCustomer, createVendor, cleanupOrg, discon
 import { runDueRecurringInvoices } from '../../recurring-invoices';
 import { runDueRecurringBills } from '../../recurring-bills';
 import { runDueSubscriptions } from '../../subscription-billing';
+import { recordBillingRun } from '../../billing-run-summary';
 
 afterAll(disconnect);
 const now = new Date('2026-10-08T01:00:00Z');
@@ -16,6 +17,31 @@ async function fixtures() {
   await prisma.userOrganization.create({ data: { organizationId: org.orgId, roleId: role.id, userId: user.id } });
   return { org, user };
 }
+
+it('records a failed recurring invoice and its successful retry without duplicate documents', async () => {
+  const { org, user } = await fixtures();
+  try {
+    const customerId = await createCustomer(org.orgId);
+    const item = await prisma.item.create({ data: { organizationId: org.orgId, sku: 'INACTIVE-1', name: 'Inactive item', isActive: false } });
+    const template = await prisma.recurringInvoice.create({ data: { organizationId: org.orgId, customerId,
+      title: 'Retry invoice', frequency: 'MONTHLY', startDate: due, nextRunDate: due, autoPost: false,
+      lines: { create: [{ lineNo: 1, itemId: item.id, description: 'Service', quantity: 1, price: 100 }] } } });
+    const run = () => recordBillingRun(org.orgId, 'recurring-invoices', () => runDueRecurringInvoices(org.orgId, user.id, now));
+    expect(await run()).toMatchObject({ generated: 0, errors: [{ templateId: template.id }] });
+    const failed = await prisma.billingRunSummary.findUniqueOrThrow({ where: { organizationId_kind: { organizationId: org.orgId, kind: 'recurring-invoices' } } });
+    expect(failed.errorCount).toBe(1);
+    expect(JSON.stringify(failed.details)).toContain('An item is inactive or unavailable.');
+    expect(await prisma.salesInvoice.count({ where: { recurringInvoiceId: template.id } })).toBe(0);
+    await prisma.item.update({ where: { id: item.id }, data: { isActive: true } });
+    const result = await run();
+    expect(result).toMatchObject({ generated: 1, errors: [] });
+    expect(await prisma.salesInvoice.count({ where: { recurringInvoiceId: template.id } })).toBe(1);
+    const succeeded = await prisma.billingRunSummary.findUniqueOrThrow({ where: { organizationId_kind: { organizationId: org.orgId, kind: 'recurring-invoices' } } });
+    expect(succeeded.generated).toBe(1);
+    expect(succeeded.errorCount).toBe(0);
+    expect(JSON.stringify(succeeded.details)).toContain(result.invoices[0].invoiceId);
+  } finally { await cleanupOrg(org.orgId); await prisma.user.delete({ where: { id: user.id } }); }
+});
 
 it('subscription invoice and journal dates follow the Jakarta business day across midnight, with unchanged retry safety', async () => {
   for (const [instant, label] of [['2026-10-08T16:59:00Z', '2026-10-08'], ['2026-10-08T17:01:00Z', '2026-10-09']]) {

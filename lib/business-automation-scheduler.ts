@@ -5,6 +5,7 @@ import { runDueRecurringBills } from './recurring-bills';
 import { runDueSubscriptions } from './subscription-billing';
 import { normalizeFeatures } from './organization/settings-config';
 import { queueFinanceNotifications, deliverFinanceNotifications } from './finance-notifications';
+import { recordBillingRun } from './billing-run-summary';
 
 const state = globalThis as typeof globalThis & { businessAutomationTask?: ScheduledTask; businessAutomationRunning?: boolean };
 
@@ -13,9 +14,9 @@ export async function runBusinessAutomation(now = new Date()): Promise<void> {
   for (const org of orgs) {
     const features = normalizeFeatures(org.features);
     for (const [name, enabled, run] of [
-      ['recurring-invoices', features.recurringInvoices, () => runDueRecurringInvoices(org.id, null, now)],
+      ['recurring-invoices', features.recurringInvoices, () => recordBillingRun(org.id, 'recurring-invoices', () => runDueRecurringInvoices(org.id, null, now))],
       ['recurring-bills', features.recurringExpenses, () => runDueRecurringBills(org.id, null, now)],
-      ['subscriptions', features.subscriptions, () => runDueSubscriptions(org.id, null, now)],
+      ['subscriptions', features.subscriptions, () => recordBillingRun(org.id, 'subscriptions', () => runDueSubscriptions(org.id, null, now))],
     ] as const) {
       if (!enabled) continue;
       try {

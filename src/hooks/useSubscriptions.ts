@@ -116,6 +116,9 @@ export function useGenerateSubscriptionInvoices() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post('/api/v1/subscriptions/generate-invoices'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: SUB_KEYS.subscriptions }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: SUB_KEYS.subscriptions });
+      void qc.invalidateQueries({ queryKey: ['billing-runs'] });
+    },
   });
 }
