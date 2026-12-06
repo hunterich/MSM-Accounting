@@ -41,6 +41,7 @@ export async function applyBillPoReceipt(tx: Tx, orgId: string, bill: BillWithLi
   const byId = new Map(poLines.map(line => [line.id, line]));
   const receiptLines: BillWithLines['lines'] = [];
   const poNumbers = new Map<string, string>();
+  const warehouseIds = new Set<string | null>();
   for (const line of lines) {
     const poLine = byId.get(line.purchaseOrderLineId!);
     if (!poLine || (bill.poId && bill.poId !== poLine.purchaseOrderId) || poLine.purchaseOrder.vendorId !== bill.vendorId) {
@@ -64,21 +65,27 @@ export async function applyBillPoReceipt(tx: Tx, orgId: string, bill: BillWithLi
       data: { receivedQty: { increment: allocated.quantity } },
     });
     poNumbers.set(po.id, po.number);
+    warehouseIds.add(po.warehouseId);
   }
 
+  if (warehouseIds.size > 1) {
+    throw new ApiError('Receive purchase orders with different warehouse destinations separately.', 422);
+  }
+  const receiptWarehouseId = warehouseIds.values().next().value ?? null;
   for (const poId of poNumbers.keys()) await updatePoReceiptStatus(tx, orgId, poId);
   const receiptById = new Map(receiptLines.map(line => [line.id, line]));
   const updatedLines = bill.lines.map(line => receiptById.get(line.id) ?? line);
   const { subtotal, taxAmount, withholdingAmount, totalAmount } = calculateBillAmounts({ ...bill, lines: updatedLines });
   const updated = await tx.bill.update({
     where: { id: bill.id, organizationId: orgId },
-    data: { subtotal, taxAmount, withholdingAmount, totalAmount },
+    data: { subtotal, taxAmount, withholdingAmount, totalAmount, receiptWarehouseId },
   });
   // Both receipt stock and any separate bill stock must be locked before
   // journal numbering, in the same order used by other stock postings.
   await lockInventoryItems(tx, orgId, updatedLines.flatMap(line => line.itemId ? [line.itemId] : []));
   await postGoodsReceiptToLedger(tx, orgId, {
     billId: bill.id, poNumber: [...poNumbers.values()].join(', '), date: bill.issueDate,
+    warehouseId: receiptWarehouseId,
     taxInclusive: bill.taxable && bill.taxInclusive, taxRate: bill.taxRate, lines: receiptLines,
   });
   return { ...bill, ...updated, lines: updatedLines };

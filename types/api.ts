@@ -74,6 +74,7 @@ const invoiceChargeInputSchema = documentChargeSchema.extend({
 export const createInvoiceInputSchema = z.object({
   organizationId: z.string().trim().min(1),
   customerId: z.string().trim().min(1),
+  warehouseId: z.string().trim().min(1).optional(),
   /** A manually typed number ("Manual" on the form); empty/absent = auto-numbered per org settings. */
   number: z.string().trim().max(64).optional(),
   invoiceType: z.string().trim().default('Sales Invoice'),

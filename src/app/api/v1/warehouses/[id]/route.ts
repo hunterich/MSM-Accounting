@@ -96,6 +96,9 @@ export const DELETE = withPermission({ module: 'INV_ITEMS', action: 'delete' }, 
           purchaseReturns: true,
           stockAdjustments: true,
           ledgerEntries: true,
+          salesInvoices: true,
+          purchaseOrders: true,
+          goodsReceipts: true,
         },
       },
     },
@@ -103,14 +106,8 @@ export const DELETE = withPermission({ module: 'INV_ITEMS', action: 'delete' }, 
 
   if (!warehouse) return err('Not found', 404);
 
-  const references =
-    warehouse._count.salesReturns +
-    warehouse._count.purchaseReturns +
-    warehouse._count.stockAdjustments +
-    warehouse._count.ledgerEntries;
-
-  if (references > 0) {
-    throw new ApiError('Cannot delete a warehouse that has inventory activity', 400);
+  if (Object.values(warehouse._count).some(count => count > 0)) {
+    throw new ApiError('Cannot delete a warehouse referenced by a document or stock movement.', 400);
   }
 
   await prisma.warehouse.delete({
