@@ -11,7 +11,7 @@ import { voidPurchaseReturn, voidSalesReturn } from '@/lib/return-void'
 import { voidStockAdjustment } from '@/lib/stock-adjustment-void'
 import { NextRequest } from 'next/server'
 import { PUT as editBill } from '@/src/app/api/v1/bills/[id]/route'
-import { prisma, createTestOrg, createItem, createCustomer, createVendor, cleanupOrg, disconnect, accountBalance, inventoryLedgerValue, inventoryLotValue } from './harness'
+import { prisma, createTestOrg, createItem, createCustomer, createVendor, cleanupOrg, disconnect, accountBalance, inventoryLedgerValue, inventoryLotValue, TEST_ACTOR_ID } from './harness'
 
 afterAll(disconnect)
 const date = new Date('2026-09-10')
@@ -54,7 +54,7 @@ describe('WA inbound void follows actual stock issue order', () => {
       }
       for (const price of [1400, 1300]) {
         const response = await editBill(new NextRequest(`http://localhost/api/v1/bills/${targetId}`, { method: 'PUT',
-          headers: { 'x-org-id': org.orgId, 'x-user-id': 'reviewer', 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
+          headers: { 'x-org-id': org.orgId, 'x-user-id': TEST_ACTOR_ID, 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
           body: JSON.stringify({ totalAmount: price * 5, subtotal: price * 5,
             lines: [{ lineNo: 1, itemId, description: 'Corrected', quantity: 5, price, lineTotal: price * 5 }] }) }), { params: Promise.resolve({ id: targetId }) })
         expect(response.status, JSON.stringify(await response.json())).toBe(200)

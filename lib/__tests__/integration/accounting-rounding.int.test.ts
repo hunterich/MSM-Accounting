@@ -5,7 +5,7 @@ import { POST as createJournal } from '@/src/app/api/v1/journal-entries/route';
 import { PUT as updateJournal } from '@/src/app/api/v1/journal-entries/[id]/route';
 import { POST as createBill } from '@/src/app/api/v1/bills/route';
 import { PUT as updateBill } from '@/src/app/api/v1/bills/[id]/route';
-import { cleanupOrg, createTestOrg, createVendor, disconnect, prisma, type TestOrg } from './harness';
+import { cleanupOrg, createTestOrg, createVendor, disconnect, prisma, type TestOrg, TEST_ACTOR_ID } from './harness';
 
 afterAll(disconnect);
 
@@ -14,7 +14,7 @@ const day = '2026-06-15';
 function request(org: TestOrg, path: string, method: 'POST' | 'PUT', body: object) {
   return new NextRequest(`http://localhost/api/v1/${path}`, {
     method,
-    headers: { 'x-org-id': org.orgId, 'x-user-id': 'rounding-test', 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
+    headers: { 'x-org-id': org.orgId, 'x-user-id': TEST_ACTOR_ID, 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }

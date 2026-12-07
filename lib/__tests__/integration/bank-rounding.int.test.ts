@@ -7,7 +7,7 @@ import { PUT as editTransaction } from '@/src/app/api/v1/bank-transactions/[id]/
 import { POST as autoMatch } from '@/src/app/api/v1/bank-statements/match/route';
 import { PUT as editStatementLine } from '@/src/app/api/v1/bank-statements/[lineId]/route';
 import { GET as bankReport } from '@/src/app/api/v1/reports/banking/route';
-import { accountBalance, assertTrialBalanced, cleanupOrg, createTestOrg, disconnect, prisma } from './harness';
+import { accountBalance, assertTrialBalanced, cleanupOrg, createTestOrg, disconnect, prisma, TEST_ACTOR_ID } from './harness';
 
 afterAll(disconnect);
 const day = '2026-06-01';
@@ -16,7 +16,7 @@ const date = new Date(day);
 function request(orgId: string, path: string, method: 'GET' | 'POST' | 'PUT', body?: unknown) {
   return new NextRequest(`http://localhost/api/v1/${path}`, {
     method,
-    headers: { 'x-org-id': orgId, 'x-user-id': 'bank-rounding-test', 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
+    headers: { 'x-org-id': orgId, 'x-user-id': TEST_ACTOR_ID, 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
