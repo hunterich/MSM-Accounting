@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../components/Layout/PageHeader';
 import RecurringInvoices from './RecurringInvoices';
 import SubscriptionsPage from './Subscriptions';
+import BillingRunSummary from '../../components/ar/BillingRunSummary';
 
 type BillingTab = 'templates' | 'subscriptions' | 'plans';
 
@@ -48,6 +49,7 @@ const RecurringBilling = () => {
 
             {activeTab === 'templates' && <RecurringInvoices />}
             {activeTab !== 'templates' && <SubscriptionsPage tab={activeTab} />}
+            {activeTab !== 'plans' && <BillingRunSummary kind={activeTab === 'templates' ? 'recurring-invoices' : 'subscriptions'} />}
         </div>
     );
 };

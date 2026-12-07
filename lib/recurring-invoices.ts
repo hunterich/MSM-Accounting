@@ -145,6 +145,7 @@ export async function runDueRecurringInvoices(orgId: string, actorId: string | n
   }
 
   const generated: string[] = [];
+  const invoices: Array<{ invoiceId: string; invoiceNumber: string }> = [];
   const errors: Array<{ templateId: string; error: string }> = [];
 
   for (const settled of results) {
@@ -153,6 +154,7 @@ export async function runDueRecurringInvoices(orgId: string, actorId: string | n
       if (r.ok && 'skipped' in r) continue;
       if (r.ok) {
         generated.push(r.invoiceNumber);
+        invoices.push({ invoiceId: r.invoiceId, invoiceNumber: r.invoiceNumber });
         logAudit({
           orgId,
           actorId,
@@ -178,6 +180,7 @@ export async function runDueRecurringInvoices(orgId: string, actorId: string | n
   return {
     generated: generated.length,
     invoiceNumbers: generated,
+    invoices,
     errors,
   };
 }

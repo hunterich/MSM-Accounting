@@ -159,7 +159,8 @@ const SubscriptionsPage: React.FC<SubscriptionsPageProps> = ({ tab: activeTab = 
   const handleGenerateInvoices = async () => {
     try {
       const result = await generateInvoices.mutateAsync();
-      window.alert(`Generated ${(result as any).generated} invoice(s).`);
+      const summary = result as { generated: number; errors: unknown[] };
+      window.alert(`Generated ${summary.generated} invoice(s). ${summary.errors.length} failed; see billing run results for details.`);
     } catch (e: any) {
       window.alert(e.message || 'Failed to generate invoices');
     }
