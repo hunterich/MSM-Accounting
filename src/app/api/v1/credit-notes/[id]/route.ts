@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { updateCreditNoteInputSchema } from '@/types/api';
@@ -170,10 +170,10 @@ export const PUT = withPermission({ module: 'AR_CREDITS', action: 'edit' }, asyn
         await postCreditNoteOnApply(tx, id, dateOverride);
       }
 
+      await logAuditTx(tx, { orgId, actorId: userId, entityType: 'CreditNote', entityId: id, action: 'UPDATE', payload: d });
       return updated;
     });
 
-    logAudit({ orgId, actorId: userId, entityType: 'CreditNote', entityId: id, action: 'UPDATE', payload: d });
     return withCors(NextResponse.json(cn));
   } catch (error) {
     if ((error as { status?: number }).status === undefined) return unexpectedErrorResponse(error);

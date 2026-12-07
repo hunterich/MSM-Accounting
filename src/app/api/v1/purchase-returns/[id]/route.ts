@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { postPurchaseReturnOnApproval } from '@/lib/purchase-return-posting';
 import { routeForApproval } from '@/lib/approval/engine';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
@@ -138,13 +138,13 @@ export const PUT = withPermission({ module: 'AP_DEBITS', action: 'edit' }, async
         }
       }
 
+      await logAuditTx(tx, { orgId, actorId: userId, entityType: 'PurchaseReturn', entityId: id, action: 'UPDATE', payload: parsed.data });
       return tx.purchaseReturn.findUniqueOrThrow({
         where: { id },
         include: { lines: true },
       });
     });
 
-    logAudit({ orgId, actorId: userId, entityType: 'PurchaseReturn', entityId: id, action: 'UPDATE', payload: parsed.data });
     return withCors(NextResponse.json(pr));
   } catch (error) {
     if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);

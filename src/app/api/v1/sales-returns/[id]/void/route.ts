@@ -4,7 +4,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, requireOrg, withHandler, logAudit } from '@/lib/api-utils';
+import { ok, requireOrg, withHandler, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { voidSalesReturn } from '@/lib/return-void';
 
@@ -24,12 +24,12 @@ export const POST = withPermission({ module: 'AR_CREDITS', action: 'delete' }, a
 
   const salesReturn = await prisma.$transaction(async (tx) => {
     await voidSalesReturn(tx, orgId, id, { date });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'SalesReturn', entityId: id, action: 'VOID', payload: null });
     return tx.salesReturn.findFirst({
       where: { id, organizationId: orgId },
       include: { customer: { select: { id: true, name: true, code: true } }, lines: true },
     });
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'SalesReturn', entityId: id, action: 'VOID', payload: null });
   return ok(salesReturn);
 });

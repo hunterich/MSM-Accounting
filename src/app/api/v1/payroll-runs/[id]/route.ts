@@ -1,5 +1,5 @@
 import { lockPayroll } from '@/lib/payroll-posting';
-import { ApiError } from '@/lib/api-utils';
+import { ApiError, logAuditTx } from '@/lib/api-utils';
 import { z } from 'zod';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -78,15 +78,15 @@ export const PUT = withPermission(
             'Calculate payroll and resolve its review issues before marking it reviewed.',
             422,
           );
+        await logAuditTx(tx, {
+          orgId,
+          actorId: req.headers.get('x-user-id'),
+          entityType: 'PayrollRun',
+          entityId: id,
+          action: 'UPDATE',
+          payload: parsed.data,
+        });
         return tx.payrollRun.update({ where: { id }, data: parsed.data });
-      });
-      logAudit({
-        orgId,
-        actorId: req.headers.get('x-user-id'),
-        entityType: 'PayrollRun',
-        entityId: id,
-        action: 'UPDATE',
-        payload: parsed.data,
       });
       return ok(updated);
     } catch (e) {
@@ -115,14 +115,14 @@ export const DELETE = withPermission(
             409,
           );
         await tx.payrollRun.delete({ where: { id } });
-      });
-      logAudit({
-        orgId,
-        actorId: req.headers.get('x-user-id'),
-        entityType: 'PayrollRun',
-        entityId: id,
-        action: 'DELETE',
-        payload: null,
+        await logAuditTx(tx, {
+          orgId,
+          actorId: req.headers.get('x-user-id'),
+          entityType: 'PayrollRun',
+          entityId: id,
+          action: 'DELETE',
+          payload: null,
+        });
       });
       return ok({ deleted: true });
     } catch (e) {

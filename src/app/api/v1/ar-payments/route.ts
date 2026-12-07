@@ -4,7 +4,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, validateForeignKey, ApiError, nextNumber } from '@/lib/api-utils';
+import { err, listResponse, ok, parsePaginationParams, requireOrg, validateForeignKey, ApiError, nextNumber, logAuditTx } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { arPaymentInputSchema } from '@/types/api';
 import { postArPaymentIfNeeded } from '@/lib/payment-posting';
@@ -120,8 +120,8 @@ export const POST = withPermission({ module: 'AR_PAYMENTS', action: 'create' }, 
     // Roll the allocations up into the settled documents' status (PAID).
     await syncArPaymentSettlement(tx, orgId, created.id);
 
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'ARPayment', entityId: created.id, action: 'CREATE', payload: { number: created.number } });
     return created;
   });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'ARPayment', entityId: payment.id, action: 'CREATE', payload: { number: payment.number } });
   return ok(payment, 201);
 });

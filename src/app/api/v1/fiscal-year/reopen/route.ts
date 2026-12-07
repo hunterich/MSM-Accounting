@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, logAudit, ok, requireAuth } from '@/lib/api-utils';
+import { ApiError, ok, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { fiscalYearRange, lockFiscalYearChanges } from '@/lib/fiscal-year-close';
 import { resolveFiscalYearStart } from '@/lib/fiscal-year-start';
@@ -72,23 +72,22 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
     // (closingEntryId is onDelete: Cascade), so the two can never survive
     // apart from each other.
     await tx.journalEntry.delete({ where: { id: existing.closingEntryId } });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: userId,
+      entityType: 'FiscalYearClose',
+      entityId: existing.closingEntryId,
+      action: 'DELETE',
+      payload: {
+        action: 'reopen-fiscal-year',
+        fiscalYear: range.label,
+        // The row is gone, so the trail is the only record of who closed it.
+        deletedEntryNo: existing.closingEntry.entryNo,
+        previouslyClosedById: existing.closedById,
+        previouslyClosedAt: existing.closedAt.toISOString(),
+      },
+    });
     return existing;
-  });
-
-  logAudit({
-    orgId,
-    actorId: userId,
-    entityType: 'FiscalYearClose',
-    entityId: removed.closingEntryId,
-    action: 'DELETE',
-    payload: {
-      action: 'reopen-fiscal-year',
-      fiscalYear: range.label,
-      // The row is gone, so the trail is the only record of who closed it.
-      deletedEntryNo: removed.closingEntry.entryNo,
-      previouslyClosedById: removed.closedById,
-      previouslyClosedAt: removed.closedAt.toISOString(),
-    },
   });
 
   return ok({ reopened: true, fiscalYear: range.label, deletedEntryNo: removed.closingEntry.entryNo });

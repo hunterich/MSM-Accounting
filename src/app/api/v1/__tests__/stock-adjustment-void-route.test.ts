@@ -19,6 +19,7 @@ import { voidStockCountForAdjustment } from '@/lib/stock-count-void';
 import { ApiError } from '@/lib/errors';
 import { POST as voidRoute } from '../stock-adjustments/[id]/void/route';
 import { DELETE as deleteAdj } from '../stock-adjustments/[id]/route';
+import { withAuditLog } from './audit-tx-stub';
 
 const params = { params: Promise.resolve({ id: 'adj-1' }) };
 function post() {
@@ -32,7 +33,7 @@ beforeEach(() => vi.clearAllMocks());
 
 it('void route reverses and returns the adjustment', async () => {
   const tx = { stockAdjustment: { findFirst: vi.fn(async () => ({ id: 'adj-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
   const res = await voidRoute(post(), params);
   expect(res.status).toBe(200);
   expect(voidStockAdjustment).toHaveBeenCalledWith(tx, 'org-a', 'adj-1', expect.objectContaining({ date: expect.any(Date) }));
@@ -40,7 +41,7 @@ it('void route reverses and returns the adjustment', async () => {
 
 it('void route cascades to the owning stock count in the same transaction', async () => {
   const tx = { stockAdjustment: { findFirst: vi.fn(async () => ({ id: 'adj-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
   await voidRoute(post(), params);
   expect(voidStockCountForAdjustment).toHaveBeenCalledWith(tx, 'org-a', 'adj-1');
   // cascade runs only after the adjustment itself is voided
@@ -49,7 +50,7 @@ it('void route cascades to the owning stock count in the same transaction', asyn
 });
 
 it('void route maps a guard failure to its status', async () => {
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb({ stockAdjustment: { findFirst: vi.fn() } }));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog({ stockAdjustment: { findFirst: vi.fn() } })));
   vi.mocked(voidStockAdjustment).mockRejectedValueOnce(new ApiError('Stock adjustment is already voided', 422));
   const res = await voidRoute(post(), params);
   expect(res.status).toBe(422);
@@ -67,6 +68,7 @@ it('DELETE removes an unposted DRAFT adjustment', async () => {
   vi.mocked(prisma.stockAdjustment.findFirst).mockResolvedValueOnce({ id: 'adj-1', status: 'DRAFT' } as any);
   vi.mocked(prisma.inventoryLedgerEntry.count).mockResolvedValueOnce(0 as any);
   vi.mocked(prisma.stockAdjustment.delete).mockResolvedValueOnce({} as any);
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog({ stockAdjustment: prisma.stockAdjustment })));
   const res = await deleteAdj(del(), params);
   expect(res.status).toBe(200);
   expect(prisma.stockAdjustment.delete).toHaveBeenCalled();

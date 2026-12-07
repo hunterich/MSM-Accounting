@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { voidBill } from '@/lib/bill-void';
 import { ApiError } from '@/lib/errors';
 import { POST as voidRoute } from '../bills/[id]/void/route';
+import { withAuditLog } from './audit-tx-stub';
 
 function req() {
   return new NextRequest('http://localhost/api/v1/bills/bill-1/void', {
@@ -21,7 +22,7 @@ beforeEach(() => vi.clearAllMocks());
 
 it('voids the bill and returns it', async () => {
   const tx = { bill: { findFirst: vi.fn(async () => ({ id: 'bill-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
 
   const res = await voidRoute(req(), { params: Promise.resolve({ id: 'bill-1' }) });
   expect(res.status).toBe(200);
@@ -33,7 +34,7 @@ it('voids the bill and returns it', async () => {
 it('maps a guard failure to its status code', async () => {
   vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => {
     const tx = { bill: { findFirst: vi.fn() } };
-    return cb(tx);
+    return cb(withAuditLog(tx));
   });
   vi.mocked(voidBill).mockRejectedValueOnce(new ApiError('Cannot void a paid bill', 422));
 

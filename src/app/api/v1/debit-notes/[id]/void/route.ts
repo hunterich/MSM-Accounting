@@ -3,7 +3,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, requireOrg, withHandler, logAudit } from '@/lib/api-utils';
+import { ok, requireOrg, withHandler, logAuditTx } from '@/lib/api-utils';
 import { voidDebitNote } from '@/lib/note-void';
 import { withPermission } from '@/lib/authz';
 
@@ -23,12 +23,12 @@ export const POST = withPermission({ module: 'AP_DEBITS', action: 'delete' }, as
 
   const note = await prisma.$transaction(async (tx) => {
     await voidDebitNote(tx, orgId, id, { date });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'DebitNote', entityId: id, action: 'VOID', payload: null });
     return tx.debitNote.findFirst({
       where: { id, organizationId: orgId },
       include: { vendor: { select: { id: true, name: true, code: true } } },
     });
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'DebitNote', entityId: id, action: 'VOID', payload: null });
   return ok(note);
 });

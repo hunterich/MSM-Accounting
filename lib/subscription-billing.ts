@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { logAudit } from '@/lib/api-utils';
+import { logAudit, logAuditTx } from '@/lib/api-utils';
 import { calculateNextPeriod } from '@/lib/subscription';
 import { routeForApproval } from '@/lib/approval/engine';
 import { postInvoiceSend } from '@/lib/invoice-send-posting';
@@ -117,6 +117,17 @@ export async function runDueSubscriptions(orgId: string, actorId: string | null 
         // NOTHING behind a live SENT invoice → revenue silently unrecorded.
         await postInvoiceSend(tx, orgId, invoice.id);
       }
+
+      // Per-invoice audit row commits with the invoice (issue #237); the batch
+      // summary below stays a best-effort run log.
+      await logAuditTx(tx, {
+        orgId,
+        actorId,
+        entityType: 'SalesInvoice',
+        entityId: invoice.id,
+        action: 'CREATE',
+        payload: { number: invoice.number, subscriptionId: sub.id, source: 'SUBSCRIPTION' },
+      });
 
       return { subscriptionId: sub.id, invoiceId: invoice.id, invoiceNumber: invoice.number };
       });

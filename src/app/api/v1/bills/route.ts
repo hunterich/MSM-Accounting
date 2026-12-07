@@ -6,7 +6,7 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, requireOrg } from '@/lib/api-utils';
+import { ApiError, err, listResponse, ok, parsePaginationParams, requireOrg, logAuditTx } from '@/lib/api-utils';
 import { billInputSchema } from '@/types/api';
 import { createBillRecord } from '@/lib/bills';
 import { postBillToLedger } from '@/lib/bill-posting';
@@ -154,6 +154,17 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
       }
     }
 
+    if (createdBill) {
+      await logAuditTx(tx, {
+        orgId,
+        actorId: req.headers.get('x-user-id'),
+        entityType: 'Bill',
+        entityId: createdBill.id,
+        action: 'CREATE',
+        payload: { number: createdBill.number },
+      });
+    }
+
     // Post inventory + GL when the bill is created already finalized,
     // unless the approval engine routes the finalize for approval first.
     const billStatus = parsed.data.status as string;
@@ -194,13 +205,5 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
     throw error;
   }
 
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Bill',
-    entityId: bill!.id,
-    action: 'CREATE',
-    payload: { number: bill!.number },
-  });
   return ok(bill, 201);
 });

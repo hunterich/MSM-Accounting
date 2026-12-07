@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
+import { unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { billImportReviewDataSchema, finalizeBillImportInputSchema } from '@/types/api';
 import { createBillRecord } from '@/lib/bills';
 import { normalizeSupplierLabel, summarizeBillImportReview } from '@/lib/bill-imports';
@@ -204,31 +204,29 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
         },
       });
 
+      await logAuditTx(tx, {
+        orgId,
+        actorId: userId,
+        entityType: 'BillImportSession',
+        entityId: session.id,
+        action: 'UPDATE',
+        payload: {
+          createdBillId: bill!.id,
+          createdBillNumber: bill!.number,
+        },
+      });
+      await logAuditTx(tx, {
+        orgId,
+        actorId: userId,
+        entityType: 'Bill',
+        entityId: bill!.id,
+        action: 'CREATE',
+        payload: {
+          number: bill!.number,
+          importedFromSessionId: session.id,
+        },
+      });
       return bill;
-    });
-
-    logAudit({
-      orgId,
-      actorId: userId,
-      entityType: 'BillImportSession',
-      entityId: session.id,
-      action: 'UPDATE',
-      payload: {
-        createdBillId: createdBill!.id,
-        createdBillNumber: createdBill!.number,
-      },
-    });
-
-    logAudit({
-      orgId,
-      actorId: userId,
-      entityType: 'Bill',
-      entityId: createdBill!.id,
-      action: 'CREATE',
-      payload: {
-        number: createdBill!.number,
-        importedFromSessionId: session.id,
-      },
     });
 
     return withCors(NextResponse.json({

@@ -12,6 +12,7 @@ import { POST as voidSales } from '../sales-returns/[id]/void/route';
 import { POST as voidPurchase } from '../purchase-returns/[id]/void/route';
 import { PUT as putSales } from '../sales-returns/[id]/route';
 import { PUT as putPurchase } from '../purchase-returns/[id]/route';
+import { withAuditLog } from './audit-tx-stub';
 
 const srParams = { params: Promise.resolve({ id: 'sr-1' }) };
 const prParams = { params: Promise.resolve({ id: 'pr-1' }) };
@@ -30,14 +31,14 @@ beforeEach(() => vi.clearAllMocks());
 
 it('sales-return void route reverses and returns the record', async () => {
   const tx = { salesReturn: { findFirst: vi.fn(async () => ({ id: 'sr-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
   const res = await voidSales(post('/api/v1/sales-returns/sr-1/void'), srParams);
   expect(res.status).toBe(200);
   expect(voidSalesReturn).toHaveBeenCalledWith(tx, 'org-a', 'sr-1', expect.objectContaining({ date: expect.any(Date) }));
 });
 
 it('sales-return void route maps a guard failure to its status', async () => {
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb({ salesReturn: { findFirst: vi.fn() } }));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog({ salesReturn: { findFirst: vi.fn() } })));
   vi.mocked(voidSalesReturn).mockRejectedValueOnce(new ApiError('sales return is already voided', 422));
   const res = await voidSales(post('/api/v1/sales-returns/sr-1/void'), srParams);
   expect(res.status).toBe(422);
@@ -45,7 +46,7 @@ it('sales-return void route maps a guard failure to its status', async () => {
 
 it('purchase-return void route reverses and returns the record', async () => {
   const tx = { purchaseReturn: { findFirst: vi.fn(async () => ({ id: 'pr-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
   const res = await voidPurchase(post('/api/v1/purchase-returns/pr-1/void'), prParams);
   expect(res.status).toBe(200);
   expect(voidPurchaseReturn).toHaveBeenCalledWith(tx, 'org-a', 'pr-1', expect.objectContaining({ date: expect.any(Date) }));

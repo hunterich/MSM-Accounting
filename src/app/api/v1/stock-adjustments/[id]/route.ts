@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, ok, err, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ApiError, ok, err, validateForeignKey, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { updateStockAdjustmentInputSchema } from '@/types/api';
 import { assertDocumentOffsetAccounts } from '@/lib/document-offset-accounts';
@@ -77,6 +77,7 @@ export const PUT = withPermission({ module: 'INV_ADJ', action: 'edit' }, async (
           })),
         });
       }
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockAdjustment', entityId: id, action: 'UPDATE', payload: body });
       return tx.stockAdjustment.findFirst({
         where: { id, organizationId: orgId },
         include: {
@@ -87,7 +88,6 @@ export const PUT = withPermission({ module: 'INV_ADJ', action: 'edit' }, async (
       });
     });
     if (!updated) return err('Not found', 404);
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockAdjustment', entityId: id, action: 'UPDATE', payload: body });
     return ok(updated);
   } catch (error) {
     if (error instanceof ApiError) return err(error.message, error.status);
@@ -110,7 +110,9 @@ export const DELETE = withPermission({ module: 'INV_ADJ', action: 'delete' }, as
   if (postedMovements > 0) {
     return err('Cannot delete a posted stock adjustment — void it instead', 422);
   }
-  await prisma.stockAdjustment.delete({ where: { id, organizationId: orgId } });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockAdjustment', entityId: id, action: 'DELETE', payload: null });
+  await prisma.$transaction(async (tx) => {
+    await tx.stockAdjustment.delete({ where: { id, organizationId: orgId } });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockAdjustment', entityId: id, action: 'DELETE', payload: null });
+  });
   return ok({ deleted: true });
 });

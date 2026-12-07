@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, ApiError, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ok, err, ApiError, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import {
   postPayrollRunToLedger,
@@ -81,22 +81,22 @@ export const POST = withPermission(
           select: { id: true, entryNo: true },
         });
 
-        return {
+        const saved = {
           payrollRun: updated,
           journalEntry: { id: journalEntry.id, entryNo: journalEntry.entryNo },
         };
-      });
-
-      logAudit({
-        orgId,
-        actorId: userId,
-        entityType: 'PayrollRun',
-        entityId: id,
-        action: 'UPDATE',
-        payload: {
-          action: 'POST',
-          journalEntryId: result.journalEntry?.id ?? null,
-        },
+        await logAuditTx(tx, {
+          orgId,
+          actorId: userId,
+          entityType: 'PayrollRun',
+          entityId: id,
+          action: 'UPDATE',
+          payload: {
+            action: 'POST',
+            journalEntryId: saved.journalEntry?.id ?? null,
+          },
+        });
+        return saved;
       });
 
       return ok(result);

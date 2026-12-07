@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, requireOrg, logAudit } from '@/lib/api-utils';
+import { ok, err, requireOrg, logAuditTx } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { changeInventoryCostingMethod } from '@/lib/inventory-costing-switch';
 
@@ -16,8 +16,11 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
   const date = new Date(body.effectiveDate);
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== body.effectiveDate) return err('effectiveDate is invalid', 400);
   const options = { overrideDateRestriction: await canOverrideTransactionDate(req) };
-  const result = await prisma.$transaction(tx => changeInventoryCostingMethod(tx, orgId, body.newMethod, date, options));
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Organization', entityId: orgId,
-    action: 'UPDATE', payload: { ...result, newMethod: body.newMethod, effectiveDate: body.effectiveDate } });
+  const result = await prisma.$transaction(async (tx) => {
+    const changed = await changeInventoryCostingMethod(tx, orgId, body.newMethod, date, options);
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'Organization', entityId: orgId,
+      action: 'UPDATE', payload: { ...changed, newMethod: body.newMethod, effectiveDate: body.effectiveDate } });
+    return changed;
+  });
   return ok(result);
 });

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, logAudit, ok, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, err, ok, requireOrg, validateForeignKey, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { updateAssetInputSchema } from '@/types/api';
@@ -83,15 +83,14 @@ export const PUT = withPermission({ module: 'GL_JOURNAL', action: 'edit' }, asyn
     data: updateData,
     include: { category: { select: { id: true, name: true } } },
   });
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Asset',
-    entityId: id,
-    action: 'UPDATE',
-    payload: body,
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'Asset',
+      entityId: id,
+      action: 'UPDATE',
+      payload: body,
+    });
   });
 
   return ok(updated);
@@ -121,15 +120,14 @@ export const DELETE = withPermission({ module: 'GL_JOURNAL', action: 'delete' },
     where: { id },
     data: { deletedAt: new Date() },
   });
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Asset',
-    entityId: id,
-    action: 'DELETE',
-    payload: null,
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'Asset',
+      entityId: id,
+      action: 'DELETE',
+      payload: null,
+    });
   });
 
   return ok({ deleted: true });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ApiError, validateForeignKey, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { updateBillInputSchema } from '@/types/api';
 import { postBillToLedger } from '@/lib/bill-posting';
 import { assertStoredDocumentOffsets } from '@/lib/document-offset-accounts';
@@ -277,6 +277,10 @@ export const PUT = withPermission({ module: 'AP_BILLS', action: 'edit' }, async 
           }
         }
       }
+      await logAuditTx(tx, {
+        orgId, actorId: req.headers.get('x-user-id'), entityType: 'Bill', entityId: id, action: 'UPDATE',
+        payload: postedEditBefore ? { reposted: true, before: postedEditBefore, after: body } : body,
+      });
       return tx.bill.findFirst({
         where: { id, organizationId: orgId },
         include: { vendor: true, lines: { include: { asset: true } }, charges: true, attachments: true },
@@ -285,10 +289,6 @@ export const PUT = withPermission({ module: 'AP_BILLS', action: 'edit' }, async 
     if (!updated) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
     // For an edit-after-post, log the full before→after so the journal re-post is
     // attributable (who changed what); a plain draft edit logs the submitted body.
-    logAudit({
-      orgId, actorId: req.headers.get('x-user-id'), entityType: 'Bill', entityId: id, action: 'UPDATE',
-      payload: postedEditBefore ? { reposted: true, before: postedEditBefore, after: body } : body,
-    });
     return withCors(NextResponse.json(updated));
   } catch (error) {
     if (error instanceof ApiError) {
@@ -317,8 +317,8 @@ export const DELETE = withPermission({ module: 'AP_BILLS', action: 'delete' }, a
       const assetIds = existing.lines.flatMap(l => l.assetId ? [l.assetId] : []);
       if (assetIds.length) await tx.asset.updateMany({ where: { id: { in: assetIds }, organizationId: orgId, status: 'DRAFT' }, data: { deletedAt } });
       await tx.bill.update({ where: { id, organizationId: orgId }, data: { deletedAt } });
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'Bill', entityId: id, action: 'DELETE', payload: null });
     });
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Bill', entityId: id, action: 'DELETE', payload: null });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
     if (error instanceof ApiError) return withCors(NextResponse.json({ error: error.message }, { status: error.status }));

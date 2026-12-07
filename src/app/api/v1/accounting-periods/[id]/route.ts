@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, logAudit, ok } from '@/lib/api-utils';
+import { ApiError, err, ok, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { accountingPeriodInputSchema } from '@/types/api';
@@ -89,18 +89,20 @@ export const PUT = withPermission({ module: 'SETTINGS', action: 'edit' }, async 
 
   await ensureNoOverlap(orgId, payload.startDate, payload.endDate, id);
 
-  const period = await prisma.accountingPeriod.update({
-    where: { id, organizationId: orgId },
-    data: payload,
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'AccountingPeriod',
-    entityId: id,
-    action: 'UPDATE',
-    payload: body,
+  const period = await prisma.$transaction(async (tx) => {
+    const period = await tx.accountingPeriod.update({
+      where: { id, organizationId: orgId },
+      data: payload,
+    });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'AccountingPeriod',
+      entityId: id,
+      action: 'UPDATE',
+      payload: body,
+    });
+    return period;
   });
 
   return ok(period);
@@ -124,17 +126,18 @@ export const DELETE = withPermission({ module: 'SETTINGS', action: 'delete' }, a
     throw new ApiError('Cannot delete an accounting period with journal entries', 400);
   }
 
-  await prisma.accountingPeriod.delete({
-    where: { id, organizationId: orgId },
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'AccountingPeriod',
-    entityId: id,
-    action: 'DELETE',
-    payload: null,
+  await prisma.$transaction(async (tx) => {
+    await tx.accountingPeriod.delete({
+      where: { id, organizationId: orgId },
+    });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'AccountingPeriod',
+      entityId: id,
+      action: 'DELETE',
+      payload: null,
+    });
   });
 
   return ok({ deleted: true });

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, ok, parsePaginationParams, requireOrg, validateForeignKey, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { assetInputSchema } from '@/types/api';
@@ -64,7 +64,7 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
     // Generate asset number
     const assetNo = await nextAssetNumber(tx, orgId);
 
-    return tx.asset.create({
+    const created = await tx.asset.create({
       data: {
         organizationId: orgId,
         assetNo,
@@ -86,15 +86,15 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
       },
       include: { category: { select: { id: true, name: true } } },
     });
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Asset',
-    entityId: asset.id,
-    action: 'CREATE',
-    payload: { assetNo: asset.assetNo, name: asset.name },
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'Asset',
+      entityId: created.id,
+      action: 'CREATE',
+      payload: { assetNo: created.assetNo, name: created.name },
+    });
+    return created;
   });
 
   return ok(asset, 201);

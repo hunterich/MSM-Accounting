@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('@/lib/prisma', () => {
   const prisma = {
+    auditLog: { create: vi.fn(async () => ({})) },
     $queryRaw: vi.fn(),
     customer: {
       findFirst: vi.fn(),
