@@ -24,6 +24,9 @@ export const POST = withPermission({ module: 'POS_RETAIL', action: 'create' }, a
       tenders: parsed.data.tenders,
       date: new Date(),
     });
+    // A retry of an already-posted clientSaleId returns the original sale;
+    // the audit trail is append-only, so only the first post is recorded.
+    if (sale.replayed) return sale;
     await logAuditTx(tx, {
       orgId,
       actorId: userId,
@@ -35,5 +38,6 @@ export const POST = withPermission({ module: 'POS_RETAIL', action: 'create' }, a
     return sale;
   });
 
-  return ok(result, 201);
+  const { replayed: _replayed, ...body } = result;
+  return ok(body, 201);
 });
