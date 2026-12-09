@@ -72,7 +72,7 @@ export async function postStockCount(
   const adjLines = buildCountAdjustmentLines(count.lines, liveQtyByItem);
   if (adjLines.length === 0) return null;
 
-  const number = await nextNumber(tx, 'StockAdjustment', 'number', 'ADJ');
+  const number = await nextNumber(tx, 'StockAdjustment', 'number', 'ADJ', orgId);
   const adj = await tx.stockAdjustment.create({
     data: {
       organizationId: orgId,

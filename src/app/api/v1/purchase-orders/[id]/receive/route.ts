@@ -77,7 +77,7 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
     // Allocate the bill number INSIDE the transaction with `tx` so its advisory
     // lock stays held until the insert commits (calling it on the base `prisma`
     // client releases the lock before the insert → spurious 409s under load).
-    const billNumber = await nextNumber(tx, 'Bill', 'number', 'BILL');
+    const billNumber = await nextNumber(tx, 'Bill', 'number', 'BILL', orgId);
 
     // Validate and build bill lines
     const billLinesData = [];

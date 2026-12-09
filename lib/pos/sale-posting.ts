@@ -198,7 +198,7 @@ export async function postPosSale(
   const invoiceNumber = await nextPosInvoiceNumber(tx, orgId);
   // Match normal AR receipts: payment sequence before journal sequence.
   // Posting the invoice first inverted that order and deadlocked mixed traffic.
-  const paymentNumber = await nextNumber(tx, 'ARPayment', 'number', 'POS-PAY');
+  const paymentNumber = await nextNumber(tx, 'ARPayment', 'number', 'POS-PAY', orgId);
   const invoice = await tx.salesInvoice.create({
     data: {
       organizationId: orgId,

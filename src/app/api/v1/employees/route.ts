@@ -210,7 +210,7 @@ export const POST = withPermission(
     const employee = await prisma.$transaction(async (tx) => {
       const departmentId = await resolveDepartmentId(tx, orgId, parsed.data.departmentId, parsed.data.department);
       const positionId = await resolvePositionId(tx, orgId, parsed.data.positionId, parsed.data.position);
-      const employeeNo = await nextNumber(tx, 'Employee', 'employeeNo', 'EMP');
+      const employeeNo = await nextNumber(tx, 'Employee', 'employeeNo', 'EMP', orgId);
 
       await lockPayroll(tx, orgId);
       await validateEmployeePayrollFields(tx, orgId, parsed.data);

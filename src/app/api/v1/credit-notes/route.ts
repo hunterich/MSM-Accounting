@@ -70,7 +70,7 @@ export const POST = withPermission({ module: 'AR_CREDITS', action: 'create' }, a
       await validateForeignKey(tx.salesReturn, { id: d.salesReturnId, organizationId: orgId }, 'Sales return not found in organization');
     }
     await validateNoteRefundAccount(tx, orgId, d.settlementType, d.settlementAccountId, d.arAccountId);
-    const number = await nextNumber(tx, 'CreditNote', 'number', 'CRN');
+    const number = await nextNumber(tx, 'CreditNote', 'number', 'CRN', orgId);
     return tx.creditNote.create({
       data: {
         ...d,

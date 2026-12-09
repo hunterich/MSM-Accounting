@@ -25,7 +25,7 @@ export async function createBillRecord(
   options: CreateBillOptions = {},
 ) {
   const { lines, charges, ...header } = input;
-  const number = await nextNumber(tx, 'Bill', 'number', 'BILL');
+  const number = await nextNumber(tx, 'Bill', 'number', 'BILL', orgId);
 
   await validateForeignKey(tx.vendor, { id: header.vendorId, organizationId: orgId }, 'Vendor not found in organization');
 

@@ -90,7 +90,7 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
       const taken = await tx.purchaseOrder.findFirst({ where: { organizationId: orgId, number: manualNumber }, select: { id: true } });
       if (taken) throw new ApiError(`PO number ${manualNumber} is already used`, 409);
     }
-    const number = manualNumber || await nextNumber(tx, 'PurchaseOrder', 'number', 'PO');
+    const number = manualNumber || await nextNumber(tx, 'PurchaseOrder', 'number', 'PO', orgId);
     const created = await tx.purchaseOrder.create({
       data: {
         ...header,

@@ -42,7 +42,7 @@ async function generateFromTemplate(
       }
       await assertItemsActive(tx, orgId, template.lines.map((line) => line.itemId));
 
-      const billNumber = await nextNumber(tx, 'Bill', 'number', 'BILL');
+      const billNumber = await nextNumber(tx, 'Bill', 'number', 'BILL', orgId);
 
       const issueDate = new Date(template.nextRunDate);
       const dueDate = new Date(template.nextRunDate);

@@ -75,7 +75,7 @@ export const POST = withPermission({ module: 'AR_CREDITS', action: 'create' }, a
     }
     const { invoice, prepared, amounts } = await prepareSalesReturnValuation(tx, orgId, header.invoiceId, header.customerId, lines ?? []);
     assertReturnPreview(amounts, expectedValuation);
-    const number = await nextNumber(tx, 'SalesReturn', 'number', 'SRN');
+    const number = await nextNumber(tx, 'SalesReturn', 'number', 'SRN', orgId);
     const created = await tx.salesReturn.create({
       data: {
         ...header,
