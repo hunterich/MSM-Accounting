@@ -12,7 +12,7 @@ export async function createMarketplaceReceipt(tx: Prisma.TransactionClient, inp
   total: Prisma.Decimal;
   depositAccountId: string | null;
 }) {
-  const number = await nextNumber(tx, 'ARPayment', 'number', 'ARP');
+  const number = await nextNumber(tx, 'ARPayment', 'number', 'ARP', input.orgId);
   const payment = await tx.aRPayment.create({
     data: {
       organizationId: input.orgId,

@@ -31,7 +31,7 @@ import type { Prisma } from '@prisma/client';
 import { postJournalEntry, type JournalLineInput } from '@/lib/journal-posting';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { normalizeJournalAmounts } from './journal-amounts';
-import { KEY_TO_SLOT, PPN_BEARING_FEE_KEYS, SettlementFeeKey } from '@/src/utils/settlementMapping';
+import { FEE_GROUP_LABELS, FEE_LINES, KEY_TO_SLOT, PPN_BEARING_FEE_KEYS, SettlementFeeKey, detailedFeeAccount, groupFeeAccount } from '@/src/utils/settlementMapping';
 import { assertPeriodOpen } from './period-guard';
 import { matchMarketplaceRefund } from './marketplace-refund';
 import { createMarketplaceReceipt } from './marketplace-receipt';
@@ -43,6 +43,9 @@ import { resolveBankLinkedAssetAccountId } from './account-defaults';
  * credit their GL account and add to what the platform releases. Everything else
  * is a fee/cost the platform withholds and so debits its account.
  */
+/** Largest payout difference treated as marketplace rounding (whole rupiah per item line). */
+export const SETTLEMENT_ROUNDING_LIMIT = new MoneyDecimal(5);
+
 const INCOME_KEYS: SettlementFeeKey[] = ['buyerShipping', 'shippingRebate', 'platformRebate'];
 
 export interface SettlementOrderInput {
@@ -94,9 +97,21 @@ export async function importSettlement(
       ? (conn.mappings as Record<string, Record<string, string | null>>)
       : {};
   const adjustmentAccountId = m.fees?.adjustmentAccountId || null;
-  const accountFor = (key: SettlementFeeKey): string | null => {
+  // Marketplaces round each item line to whole rupiah, so a payout can miss the
+  // invoice by a rupiah or two. With a rounding account on the shop, that small
+  // difference posts there instead of stopping the order.
+  const roundingAccountId = m.others?.roundingAccountId || null;
+  const detailed = (m as { feeBreakdown?: unknown }).feeBreakdown === 'detailed';
+  // Detailed breakdown: a fee line's own account; otherwise its group account.
+  const mappedAccountFor = (key: SettlementFeeKey): string | null =>
+    detailedFeeAccount(m, key) ?? groupFeeAccount(m, key);
+  const accountFor = (key: SettlementFeeKey): string | null => mappedAccountFor(key) || adjustmentAccountId;
+  const lineLabels = new Map(FEE_LINES[conn.platform === 'TIKTOK' ? 'TIKTOK' : 'SHOPEE'].map((line) => [line.key, line.label]));
+  const feeLabel = (key: SettlementFeeKey): string => {
+    const own = detailedFeeAccount(m, key);
+    if (detailed && own) return lineLabels.get(key) ?? key;
     const [group, field] = KEY_TO_SLOT[key];
-    return (m[group]?.[field] as string) || adjustmentAccountId;
+    return FEE_GROUP_LABELS[`${group}.${field}`] ?? lineLabels.get(key) ?? key;
   };
 
   // PPN on the platform's fees (#244): off unless the shop says its fees include
@@ -211,8 +226,10 @@ export async function importSettlement(
           }
           if (matched?.alreadyReconciled) throw new Error('This refund was already reconciled; review the original settlement.');
 
-          // 3. One GL line per non-zero charge, routed to its configured account.
+          // 3. Route each non-zero charge to its account; one GL line per account
+          //    and direction, so several fee lines on one account post together.
           const lines: JournalLineInput<Prisma.Decimal.Value>[] = [];
+          const feeLines = new Map<string, { accountId: string; net: Prisma.Decimal; labels: string[] }>();
           let feeInputTax = new MoneyDecimal(0);
           for (const [k, value] of Object.entries(order.charges)) {
             const key = k as SettlementFeeKey;
@@ -226,12 +243,11 @@ export async function importSettlement(
             }
             const signedAmount = roundMoneyDecimal(rawAmount);
             if (signedAmount.isZero()) continue;
-            if (key === 'growthXtraFee' && !m.fees?.growthXtraAccountId) {
+            if (key === 'growthXtraFee' && !mappedAccountFor(key)) {
               throw new Error('Select a Growth Xtra fee account in the shop connection before importing this settlement.');
             }
-            if (strict) {
-              const [group, field] = KEY_TO_SLOT[key];
-              if (!m[group]?.[field]) throw new Error(`Configure the account for ${key} in the shop connection before importing this settlement.`);
+            if (strict && !mappedAccountFor(key)) {
+              throw new Error(`Configure the account for ${key} in the shop connection before importing this settlement.`);
             }
             const acct = accountFor(key);
             if (!acct) continue;
@@ -245,11 +261,21 @@ export async function importSettlement(
             feeInputTax = feeInputTax.plus(ppn);
             const amount = signedAmount.minus(ppn).abs();
             if (amount.isZero()) continue;
+            // Debit-positive net per account and side of the statement.
+            const label = feeLabel(key);
+            const entryKey = `${acct}|${income ? 'income' : 'fee'}`;
+            const entry = feeLines.get(entryKey) ?? { accountId: acct, net: new MoneyDecimal(0), labels: [] };
+            entry.net = entry.net.plus(credit ? amount.negated() : amount);
+            if (!entry.labels.includes(label)) entry.labels.push(label);
+            feeLines.set(entryKey, entry);
+          }
+          for (const { accountId, net, labels } of feeLines.values()) {
+            if (net.isZero()) continue;
             lines.push({
-              accountId: acct,
-              description: `${key} - ${invoice.number}`,
-              debit: credit ? 0 : amount,
-              credit: credit ? amount : 0,
+              accountId,
+              description: `${labels.join(', ')} - ${invoice.number}`,
+              debit: net.gt(0) ? net : 0,
+              credit: net.lt(0) ? net.negated() : 0,
             });
           }
           if (feePpn && !feeInputTax.isZero()) {
@@ -275,7 +301,14 @@ export async function importSettlement(
           // 5. Validate at the precision the journal actually stores.
           const { totalDebit, totalCredit } = normalizeJournalAmounts(lines);
           const plug = totalCredit.minus(totalDebit);
-          if (!plug.isZero()) {
+          if (!plug.isZero() && roundingAccountId && plug.abs().lte(SETTLEMENT_ROUNDING_LIMIT)) {
+            lines.push({
+              accountId: roundingAccountId,
+              description: `Settlement rounding - ${invoice.number}`,
+              debit: plug.gt(0) ? plug : 0,
+              credit: plug.lt(0) ? plug.negated() : 0,
+            });
+          } else if (!plug.isZero()) {
             if (strict) {
               const expected = netReleased.plus(plug);
               throw new Error(`Payout for ${order.orderId} differs by Rp${plug.abs().toFixed(2)} (statement Rp${netReleased.toFixed(2)}, expected Rp${expected.toFixed(2)} from the invoice and mapped charges). Please review the source documents before posting.`);

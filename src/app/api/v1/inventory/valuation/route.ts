@@ -25,13 +25,14 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
 
   // Fetch all items for the org (optionally filtered by category)
   // Deactivation is an operational selection rule, not an accounting write-off.
-  // Keep inactive items with residual quantity in inventory valuation.
+  // Keep inactive items that still hold quantity or value on the date. Read
+  // that from the ledger, not open cost layers: negative stock has no layers.
   const itemWhere: any = {
     organizationId: orgId,
     OR: [
       { isActive: true },
       { inventoryLots: { some: { qtyBalance: { not: 0 } } } },
-      ...(asOfDate ? [{ ledgerEntries: { some: { date: { lte: asOfDate } } } }] : []),
+      { ledgerEntries: { some: asOfDate ? { date: { lte: asOfDate } } : {} } },
     ],
   };
   if (categoryId) itemWhere.categoryId = categoryId;
@@ -45,6 +46,7 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
       categoryId: true,
       costPrice: true,
       unit: true,
+      isActive: true,
     },
     orderBy: { name: 'asc' },
   });
@@ -70,7 +72,12 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
 
   let summaryTotalValue = 0;
 
-  const items = itemsList.map((item) => {
+  const items = itemsList.filter((item) => {
+    // An inactive item with nothing left on the date is history, not stock.
+    if (item.isActive) return true;
+    const agg = valuationByItem.get(item.id);
+    return !!agg && (Math.abs(agg.totalQty) > 0.00005 || Math.abs(agg.totalValue) > 0.005);
+  }).map((item) => {
     const agg = valuationByItem.get(item.id);
     const totalQty = agg ? agg.totalQty : 0;
     const totalValue = agg ? agg.totalValue : 0;
@@ -85,6 +92,7 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
       name: item.name,
       categoryId: item.categoryId,
       unit: item.unit,
+      isActive: item.isActive,
       totalQty: Math.round(totalQty * 10000) / 10000,
       totalValue: Math.round(totalValue * 100) / 100,
       avgCost: Math.round(avgCost * 100) / 100,

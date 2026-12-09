@@ -157,6 +157,17 @@ export function useCustomers(filters: Record<string, unknown> = {}) {
     });
 }
 
+/** One customer with what it owes now, for the detail view; any status. */
+export function useCustomer(id: string | null | undefined) {
+    return useQuery({
+        queryKey: [...AR_KEYS.customers, 'detail', id],
+        queryFn:  () => api.get<RawCustomer>(`/api/v1/customers/${id}`, { withBalance: 1 }),
+        select:   normalizeCustomer,
+        enabled:  !!id,
+        staleTime: 30_000,
+    });
+}
+
 /**
  * The next free customer code for a prefix, computed server-side over the
  * whole organisation. `null` prefix = no query (edit/view mode).

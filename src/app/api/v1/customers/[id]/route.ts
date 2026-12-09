@@ -4,6 +4,7 @@ import { corsPreflightResponse, withCors } from '@/lib/cors';
 import { ApiError, logAudit, softDelete, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
+import { readPartyBalances } from '@/lib/party-balances';
 import { updateCustomerInputSchema } from '@/types/api';
 
 export const runtime = 'nodejs';
@@ -41,8 +42,14 @@ export const GET = withPermission(readScope('customers'), async function GET(req
   const { id } = await params;
   const orgId = req.headers.get('x-org-id')!;
   try {
-    const customer = await prisma.customer.findFirst({ where: { id, organizationId: orgId } });
+    // withBalance=1 is the detail view: category name and what the customer owes now.
+    const detail = ['1', 'true'].includes(req.nextUrl.searchParams.get('withBalance') ?? '');
+    const customer = await prisma.customer.findFirst({ where: { id, organizationId: orgId }, ...(detail ? { include: { category: true } } : {}) });
     if (!customer) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
+    if (detail) {
+      const balances = await readPartyBalances(prisma, 'ar', orgId, [customer]);
+      return withCors(NextResponse.json({ ...customer, balance: balances.get(customer.id) ?? 0 }));
+    }
     return withCors(NextResponse.json(customer));
   } catch (error) {
     return unexpectedErrorResponse(error);

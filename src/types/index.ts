@@ -412,6 +412,10 @@ export interface ShopMappings {
   shipping?: ShopShippingMapping;
   others?: ShopOthersMapping;
   tax?: ShopFeeTaxMapping;
+  /** grouped: fees post to the group accounts. detailed: each fee line may name its own account. */
+  feeBreakdown?: 'grouped' | 'detailed';
+  /** Detailed breakdown: settlement fee key → account; blank lines use their group account. */
+  feeLines?: Record<string, string | null>;
 }
 
 export interface RawEcommerceConnection {

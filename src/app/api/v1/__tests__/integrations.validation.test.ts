@@ -110,9 +110,9 @@ describe('integrations route validation', () => {
 
   it('saves VAT and preserves other mapping fields', async () => {
     vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'SHOPEE', shopName: 'Shop', customerId: null, holdingAccountId: null } as never).mockResolvedValueOnce(null);
-    vi.mocked(prisma.account.findMany).mockResolvedValueOnce([{ id: 'fee' }, { id: 'discount' }, { id: 'shipping' }, { id: 'adjustment' }, { id: 'affiliate' }] as never);
+    vi.mocked(prisma.account.findMany).mockResolvedValueOnce([{ id: 'fee' }, { id: 'discount' }, { id: 'shipping' }, { id: 'adjustment' }, { id: 'affiliate' }, { id: 'pph22' }] as never);
     vi.mocked(prisma.ecommerceConnection.update).mockResolvedValueOnce({ id: 'conn-1' } as never);
-    const mappings = { paymentMode: 'settlement_import', vatInclusive: true, fees: { platformFeeAccountId: 'fee', sellerDiscountAccountId: 'discount', shippingVarianceAccountId: 'shipping', adjustmentAccountId: 'adjustment', affiliateFeeAccountId: 'affiliate', extra: 'keep' }, extraConfig: { value: 1 } };
+    const mappings = { paymentMode: 'settlement_import', vatInclusive: true, fees: { platformFeeAccountId: 'fee', sellerDiscountAccountId: 'discount', shippingVarianceAccountId: 'shipping', adjustmentAccountId: 'adjustment', affiliateFeeAccountId: 'affiliate', extra: 'keep' }, others: { withholdingTaxAccountId: 'pph22' }, extraConfig: { value: 1 } };
     const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings }), params('conn-1'));
     expect(res.status).toBe(200);
     expect(prisma.ecommerceConnection.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ mappings }) }));
@@ -125,4 +125,29 @@ describe('integrations route validation', () => {
     expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
   });
 
+  it('rejects settlement mode without a withholding tax (PPh 22) account', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'TIKTOK', shopName: 'Shop', customerId: null, holdingAccountId: null } as never);
+    const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings: { paymentMode: 'settlement_import', vatInclusive: true, fees: { sellerDiscountAccountId: 'discount', shippingVarianceAccountId: 'shipping', platformFeeAccountId: 'fee', adjustmentAccountId: 'adjustment', affiliateFeeAccountId: 'affiliate' } } }), params('conn-1'));
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).toContain('PPh 22');
+    expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a detailed fee-line account from another company when creating a shop', async () => {
+    vi.mocked(prisma.account.findMany).mockResolvedValueOnce([] as never);
+    const res = await createIntegration(makeReq('org-a', 'POST', {
+      shopName: 'Shop A', platform: 'TIKTOK',
+      mappings: { paymentMode: 'direct', feeBreakdown: 'detailed', feeLines: { mallServiceFee: 'foreign-account' } },
+    }));
+    expect(res.status).toBe(400);
+    expect(prisma.account.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['foreign-account'] }, organizationId: 'org-a' }) }));
+    expect(prisma.ecommerceConnection.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown fee line in a detailed breakdown', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'TIKTOK', shopName: 'Shop', customerId: null, holdingAccountId: null } as never);
+    const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings: { paymentMode: 'direct', feeBreakdown: 'detailed', feeLines: { madeUpFee: 'fee' } } }), params('conn-1'));
+    expect(res.status).toBe(400);
+    expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
+  });
 });

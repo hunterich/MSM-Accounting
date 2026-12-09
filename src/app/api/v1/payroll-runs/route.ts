@@ -144,7 +144,7 @@ export const POST = withPermission(
             'Regular payroll already exists for this month. Create an off-cycle THR, final-pay or correction run instead.',
             409,
           );
-        const number = await nextNumber(tx, 'PayrollRun', 'number', 'PAY');
+        const number = await nextNumber(tx, 'PayrollRun', 'number', 'PAY', orgId);
         const row = await tx.payrollRun.create({
           data: {
             organizationId: orgId,

@@ -23,12 +23,13 @@ export function reportDate(value: string | null, end: boolean): Date {
  * per document and are reported as warnings rather than silently certified.
  */
 export async function readSubledgerHistory<T extends Document>(
-  db: Reader, kind: Kind, orgId: string, documents: T[], asOf: Date, partyId?: string,
+  db: Reader, kind: Kind, orgId: string, documents: T[], asOf: Date, partyId?: string | string[],
   options: { includeTransactions?: boolean } = {},
 ) {
   const ar = kind === 'ar';
+  const party = Array.isArray(partyId) ? { in: partyId } : partyId;
   const paymentWhere = { organizationId: orgId, date: { lte: asOf },
-    ...(partyId ? ar ? { customerId: partyId } : { vendorId: partyId } : {}) };
+    ...(party ? ar ? { customerId: party } : { vendorId: party } : {}) };
   const [payments, notes] = await Promise.all([
     ar ? db.aRPayment.findMany({ where: paymentWhere, include: { allocations: true } })
       : db.aPPayment.findMany({ where: paymentWhere, include: { allocations: true } }),

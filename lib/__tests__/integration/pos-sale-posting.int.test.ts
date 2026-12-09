@@ -241,7 +241,7 @@ describe('postPosSale', () => {
       },
     });
     const receipt = prisma.$transaction(async tx => {
-      const number = await nextNumber(wrap(tx, key => { paymentKey = key; }), 'ARPayment', 'number', 'ARP');
+      const number = await nextNumber(wrap(tx, key => { paymentKey = key; }), 'ARPayment', 'number', 'ARP', org.orgId);
       ready();
       await posWaiting;
       const payment = await tx.aRPayment.create({ data: { organizationId: org.orgId, customerId: customer.id, number, date: new Date('2026-07-03'), method: 'CASH', status: 'COMPLETED', totalAmount: 100, allocations: { create: { invoiceId: invoice.id, amountApplied: 100 } } } });

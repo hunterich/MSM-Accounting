@@ -199,51 +199,62 @@ function fnv1aHash(input: string): number {
 }
 
 // Each entry maps to a hardcoded raw SQL query to eliminate any SQL injection risk.
-const NUMBER_QUERIES: Record<string, (prisma: any) => Promise<Array<{ max: number | null }>>> = {
-  ARPayment:      (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "ARPayment"`,
-  APPayment:      (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "APPayment"`,
-  Bill:           (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "Bill"`,
-  CreditNote:     (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "CreditNote"`,
-  DebitNote:      (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "DebitNote"`,
-  DeliveryNote:   (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "DeliveryNote"`,
-  Employee:       (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("employeeNo" FROM '[0-9]+') AS INTEGER)) AS max FROM "Employee"`,
-  PurchaseOrder:  (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "PurchaseOrder"`,
-  PurchaseReturn: (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "PurchaseReturn"`,
-  SalesReturn:    (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "SalesReturn"`,
-  StockAdjustment:(p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "StockAdjustment"`,
-  StockCount:     (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "StockCount"`,
-  PayrollRun:     (p) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM '[0-9]+') AS INTEGER)) AS max FROM "PayrollRun"`,
+// Numbers are unique per company, so each company has its own sequence per
+// prefix. Only numbers in the generated PREFIX-#### form count: a manual number
+// such as PO/2026/001 or EMP-ABC never moves the sequence, and the numeric part
+// is read as BIGINT (at most 18 digits) so a long manual number cannot overflow.
+type NumberQuery = (prisma: any, organizationId: string, pattern: string) => Promise<Array<{ max: bigint | number | null }>>;
+const NUMBER_QUERIES: Record<string, NumberQuery> = {
+  ARPayment:      (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "ARPayment" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  APPayment:      (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "APPayment" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  Bill:           (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "Bill" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  CreditNote:     (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "CreditNote" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  DebitNote:      (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "DebitNote" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  DeliveryNote:   (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "DeliveryNote" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  Employee:       (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("employeeNo" FROM ${pattern}) AS BIGINT)) AS max FROM "Employee" WHERE "organizationId" = ${org} AND "employeeNo" ~ ${pattern}`,
+  PurchaseOrder:  (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "PurchaseOrder" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  PurchaseReturn: (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "PurchaseReturn" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  SalesReturn:    (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "SalesReturn" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  StockAdjustment: (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "StockAdjustment" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  StockCount:     (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "StockCount" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
+  PayrollRun:     (p, org, pattern) => p.$queryRaw`SELECT MAX(CAST(SUBSTRING("number" FROM ${pattern}) AS BIGINT)) AS max FROM "PayrollRun" WHERE "organizationId" = ${org} AND "number" ~ ${pattern}`,
   // No JournalEntry: journal numbers come only from allocateJournalEntryNumber
   // (lib/journal-posting.ts), which is per-org and never reuses a number.
 };
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * Sequential number generator using Postgres advisory lock.
- * Safe for concurrent requests — only one transaction increments at a time.
+ * Safe for concurrent requests — only one transaction per company and table
+ * increments at a time.
  *
  * All SQL is fully hardcoded per table — no string interpolation.
  *
- * @param prisma    - Prisma client instance (or transaction)
- * @param tableName - Prisma model name — must have a hardcoded query in NUMBER_QUERIES
- * @param field     - Unused (kept for API compat) — the field is baked into each query
- * @param prefix    - Number prefix (e.g. 'BILL', 'PO', 'ARP', 'APP', 'EMP')
+ * @param prisma         - Prisma client instance (or transaction)
+ * @param tableName      - Prisma model name — must have a hardcoded query in NUMBER_QUERIES
+ * @param field          - Unused (kept for API compat) — the field is baked into each query
+ * @param prefix         - Number prefix (e.g. 'BILL', 'PO', 'ARP', 'APP', 'EMP')
+ * @param organizationId - The company whose sequence to continue
  */
 export async function nextNumber(
   prisma: any,
   tableName: string,
   field: string,
-  prefix: string
+  prefix: string,
+  organizationId: string,
 ): Promise<string> {
   const queryFn = NUMBER_QUERIES[tableName];
   if (!queryFn) {
     throw new Error(`nextNumber: disallowed target "${tableName}"`);
   }
+  if (!organizationId) throw new Error('nextNumber: organizationId is required');
 
-  const lockId = fnv1aHash(`next-number:${tableName}`);
+  const lockId = fnv1aHash(`next-number:${tableName}:${organizationId}`);
   await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${lockId})`;
-  const rows = await queryFn(prisma);
-  const max: number = rows[0]?.max ?? 0;
-  return `${prefix}-${String(max + 1).padStart(4, '0')}`;
+  const rows = await queryFn(prisma, organizationId, `^${escapeRegExp(prefix)}-([0-9]{1,18})$`);
+  const max = BigInt(rows[0]?.max ?? 0);
+  return `${prefix}-${String(max + BigInt(1)).padStart(4, '0')}`;
 }
 
 /**

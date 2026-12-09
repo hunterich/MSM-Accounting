@@ -25,7 +25,7 @@ const VendorListPane = (): React.ReactElement => {
     const [searchTerm, setSearchTerm] = useState('');
     const [filters, setFilters] = useState<{ status: string; category: string }>({ status: '', category: '' });
     const paging = useCatalogPagination({ search: searchTerm.trim(), status: filters.status ? catalogStatus(filters.status) : 'ALL', category: filters.category });
-    const { data: vendorsResult, isLoading, isFetching, error } = useVendors(paging.query);
+    const { data: vendorsResult, isLoading, isFetching, error } = useVendors({ ...paging.query, withBalance: 1 });
     const vendorList = useMemo(() => vendorsResult?.data ?? [], [vendorsResult?.data]);
 
     const labelFor = (id: string) => vendorList.find((v) => v.id === id)?.name || id;

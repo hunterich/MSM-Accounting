@@ -94,6 +94,27 @@ describe('inventory valuation reconciles to GL (weighted-average)', () => {
       } finally { await cleanupOrg(org.orgId); }
     });
   }
+  it('keeps an inactive item with negative stock in the undated valuation and flags it inactive', async () => {
+    const org = await createTestOrg();
+    try {
+      // Sold before any receipt: negative on-hand with no open cost layer.
+      const oversold = await createItem(org.orgId, 1000);
+      await prisma.inventoryLedgerEntry.create({ data: { organizationId: org.orgId, itemId: oversold, date: DATE_A, documentType: 'SALES', documentId: `sale-${randomUUID()}`, qtyOut: 3 } });
+      // Fully sold through, then retired: nothing left to value.
+      const retired = await createItem(org.orgId, 1000);
+      await receiveStock(org, retired, 2, 1000, DATE_A);
+      await prisma.$transaction(tx => postStockAdjustmentToLedger(tx, org.orgId, {
+        id: `adj-${randomUUID()}`, number: 'RETIRE', date: DATE_B, warehouseId: null,
+        lines: [{ itemId: retired, oldQty: 2, newQty: 0, unitCost: 1000 }],
+      }));
+      await prisma.item.updateMany({ where: { id: { in: [oversold, retired] } }, data: { isActive: false } });
+      const body = await (await getValuation(makeGet(org.orgId))).json();
+      const rows = body.items as Array<{ itemId: string; totalQty: number; isActive: boolean }>;
+      expect(rows.find(row => row.itemId === oversold)).toMatchObject({ totalQty: -3, isActive: false });
+      expect(rows.some(row => row.itemId === retired)).toBe(false);
+    } finally { await cleanupOrg(org.orgId); }
+  });
+
   it('ledger-derived valuation equals the GL inventory account after a WA decrease', async () => {
     const org = await createTestOrg({ costingMethod: 'WEIGHTED_AVERAGE' });
     const itemId = await createItem(org.orgId, 1000);

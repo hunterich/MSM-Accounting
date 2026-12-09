@@ -8,6 +8,7 @@ import { reportDate } from '@/lib/subledger-history';
 import { loadOrgAccountDefaults, selectCashFlowAccountIds } from '@/lib/account-defaults';
 import { loadProfitLossClassification } from '@/lib/profit-loss-classification';
 import { readStockMovement } from '@/lib/stock-movement';
+import { readStockCard } from '@/lib/stock-card';
 import { asMoney } from '@/lib/money';
 import {
   buildBalanceSheetReport,
@@ -424,6 +425,19 @@ export const GET = withPermission({ module: 'REPORTS', action: 'view' }, async f
           closingValue: asMoney(rows.reduce((s, r) => s + r.closingValue, 0)),
         },
       });
+    }
+
+    if (type === 'stock-card') {
+      const dateFrom = startOfDay(searchParams.get('dateFrom'));
+      const dateTo = endOfDay(searchParams.get('dateTo'));
+      const itemId = searchParams.get('itemId');
+      const warehouseId = searchParams.get('warehouseId');
+      if (!itemId) return err('itemId is required', 400);
+      if (dateFrom > dateTo) {
+        return err('dateFrom must be before or equal to dateTo', 400);
+      }
+      const card = await readStockCard(prisma, orgId, { itemId, dateFrom, dateTo, warehouseId });
+      return ok({ type, dateFrom, dateTo, warehouseId: warehouseId || null, ...card });
     }
 
   return err('Unknown report type', 400);

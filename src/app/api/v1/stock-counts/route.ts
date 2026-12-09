@@ -70,7 +70,7 @@ export const POST = withPermission({ module: 'INV_ADJ', action: 'create' }, asyn
     const onHand: Record<string, number> = {};
     for (const r of lotRows) onHand[r.itemId] = Number(r._sum.qtyBalance ?? 0);
 
-    const number = await nextNumber(tx, 'StockCount', 'number', 'SC');
+    const number = await nextNumber(tx, 'StockCount', 'number', 'SC', orgId);
     const count = await tx.stockCount.create({
       data: {
         organizationId: orgId,

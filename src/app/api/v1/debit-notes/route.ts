@@ -69,7 +69,7 @@ export const POST = withPermission({ module: 'AP_DEBITS', action: 'create' }, as
       await validateForeignKey(tx.purchaseReturn, { id: d.purchaseReturnId, organizationId: orgId }, 'Purchase return not found in organization');
     }
     await validateNoteRefundAccount(tx, orgId, d.settlementType, d.settlementAccountId, d.apAccountId);
-    const number = await nextNumber(tx, 'DebitNote', 'number', 'DBN');
+    const number = await nextNumber(tx, 'DebitNote', 'number', 'DBN', orgId);
     const saved = await tx.debitNote.create({
       data: {
         ...d,

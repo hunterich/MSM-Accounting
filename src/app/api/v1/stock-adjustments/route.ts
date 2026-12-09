@@ -84,7 +84,7 @@ export const POST = withPermission({ module: 'INV_ADJ', action: 'create' }, asyn
     // Stock-count posting also holds item locks while allocating ADJ numbers.
     // Use that order here so direct posting cannot take the opposite order.
     await lockInventoryItems(tx, orgId, lines.map(line => line.itemId));
-    const number = await nextNumber(tx, 'StockAdjustment', 'number', 'ADJ');
+    const number = await nextNumber(tx, 'StockAdjustment', 'number', 'ADJ', orgId);
     const adj = await tx.stockAdjustment.create({
       data: {
         organizationId: orgId,

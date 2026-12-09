@@ -69,7 +69,7 @@ export const POST = withPermission({ module: 'AP_DEBITS', action: 'create' }, as
     }
     const { lines: valuedLines, ...amounts } = await preparePurchaseReturnValuation(tx, orgId, { ...header, lines });
     assertReturnPreview(amounts, expectedValuation);
-    const number = await nextNumber(tx, 'PurchaseReturn', 'number', 'PRN');
+    const number = await nextNumber(tx, 'PurchaseReturn', 'number', 'PRN', orgId);
     const created = await tx.purchaseReturn.create({
       data: {
         ...header,

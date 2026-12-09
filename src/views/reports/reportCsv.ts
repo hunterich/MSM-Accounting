@@ -39,6 +39,7 @@ import type {
   SalesShareRow,
   StatementData,
   StockMovementData,
+  StockCardData,
   StockValuationData,
   TrialBalanceRow,
   TrialBalanceSummary,
@@ -550,13 +551,31 @@ export const buildInventoryCsv = (report: ReportDefinition, data: Record<string,
     return csv;
   }
 
+  if (report.id === 'stock-card') {
+    const card = data as unknown as StockCardData;
+    const name = card.item.isActive === false ? `${card.item.name} (inactive)` : card.item.name;
+    let csv = `Item,${escapeCsvCell(card.item.sku)},${escapeCsvCell(name)},${escapeCsvCell(card.item.unit)}\n`;
+    csv += 'Date,Type,Document,Customer / Vendor / Note,Warehouse,In,Out,Unit Cost,Value,Balance Qty,Balance Value\n';
+    csv += `,Opening balance,,,,,,,,${card.opening.qty},${card.opening.value}\n`;
+    csv += (card.rows || []).map((row) => [
+      row.date.slice(0, 10),
+      escapeCsvCell(row.typeLabel),
+      escapeCsvCell(row.documentNumber ?? ''),
+      escapeCsvCell(row.party ?? ''),
+      escapeCsvCell(row.warehouseName ?? ''),
+      row.qtyIn, row.qtyOut, row.unitCost, row.valueChange, row.balanceQty, row.balanceValue,
+    ].join(',')).join('\n');
+    csv += `\nClosing balance,,,,,${card.totals.qtyIn},${card.totals.qtyOut},,${card.totals.valueChange},${card.closing.qty},${card.closing.value}`;
+    return csv;
+  }
+
   if (report.id === 'stock-valuation') {
     const valData = data as unknown as StockValuationData;
     const rows = valData.items || [];
     let csv = 'SKU,Item Name,Category,Qty on Hand,Avg Unit Cost,Total Value\n';
     csv += rows.map((row) => [
       escapeCsvCell(row.sku),
-      escapeCsvCell(row.name),
+      escapeCsvCell(row.isActive === false ? `${row.name} (inactive)` : row.name),
       escapeCsvCell((row.categoryId && categoryNameById.get(row.categoryId)) || ''),
       row.totalQty,
       row.avgCost,
