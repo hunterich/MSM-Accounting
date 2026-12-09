@@ -4,6 +4,7 @@ import { corsPreflightResponse, withCors } from '@/lib/cors';
 import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { updateIntegrationInputSchema } from '@/types/api';
+import { assertMappedAccounts } from '@/lib/shop-mapping-accounts';
 
 export const runtime = 'nodejs';
 
@@ -112,18 +113,7 @@ export const PUT = withPermission({ module: 'INTEGRATIONS', action: 'edit' }, as
       (updateData.salesTypeId as string | null | undefined) ?? existing.salesTypeId
     );
 
-    // Reject foreign, inactive or non-postable GL mappings on the server.
-    if (parsed.data.mappings) {
-      const mapping = parsed.data.mappings;
-      const ids = [...new Set([mapping.fees, mapping.shipping, mapping.others, mapping.tax]
-        .flatMap(group => Object.entries(group ?? {})
-          .filter(([key, value]) => key.endsWith('AccountId') && typeof value === 'string' && value.length > 0)
-          .map(([, value]) => value as string)))];
-      if (ids.length) {
-        const accounts = await prisma.account.findMany({ where: { id: { in: ids }, organizationId: orgId, isActive: true, isPostable: true }, select: { id: true } });
-        if (accounts.length !== ids.length) throw new ApiError('A mapped account is unavailable or does not belong to this company.', 400);
-      }
-    }
+    await assertMappedAccounts(orgId, parsed.data.mappings);
 
     const shopName = String(updateData.shopName ?? existing.shopName).trim();
     const platform = String(updateData.platform ?? existing.platform).trim().toUpperCase();

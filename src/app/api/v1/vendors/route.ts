@@ -3,6 +3,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
+import { readPartyBalances } from '@/lib/party-balances';
 import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
 import { createVendorInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
@@ -92,6 +93,12 @@ export const GET = withPermission(readScope('vendors'), async function GET(req: 
     }),
     prisma.vendor.count({ where }),
   ]);
+
+  // Opt-in: the vendor list's Open Balance column. Pickers skip the extra queries.
+  if (['1', 'true'].includes(searchParams.get('withBalance') ?? '')) {
+    const balances = await readPartyBalances(prisma, 'ap', orgId, data);
+    return listResponse(data.map(v => ({ ...v, balance: balances.get(v.id) ?? 0 })), total, page, limit);
+  }
 
   return listResponse(data, total, page, limit);
 });

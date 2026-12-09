@@ -76,7 +76,7 @@ export const POST = withPermission({ module: 'AP_PAYMENTS', action: 'create' }, 
     // Allocate the number INSIDE the transaction with `tx` so its advisory lock
     // stays held until the insert commits (calling it on the base `prisma`
     // client releases the lock before the insert → spurious 409s under load).
-    const number = await nextNumber(tx, 'APPayment', 'number', 'APP');
+    const number = await nextNumber(tx, 'APPayment', 'number', 'APP', orgId);
     await validatePaymentAllocations(tx, orgId, 'ap', { ...payload, allocations });
     const created = await tx.aPPayment.create({
       data: {

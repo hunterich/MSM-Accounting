@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { passwordSchema } from '@/lib/password';
 import { MARKETPLACE_IMPORT_BATCH_SIZE } from '@/lib/marketplace-import-limits';
+import { isSettlementFeeKey } from '@/src/utils/settlementMapping';
 
 // Remove creation defaults before making update fields optional. Zod 4's
 // .partial() otherwise reapplies those defaults to omitted persisted fields.
@@ -695,7 +696,14 @@ export const marketplaceImportOrderSchema = z.object({
   issueDate: isoDateString,
   shipmentDate: isoDateString.optional(),
   orderStatus: z.string().trim().max(200).optional(),
-  requiresReturnReview: z.boolean().optional(),
+  // Lines the marketplace reports as returned. The shipped sale is still imported
+  // in full; these are noted on the invoice for a later linked sales return.
+  returns: z.array(z.object({
+    sku: z.string().trim().max(200).default(''),
+    description: z.string().trim().max(500).default(''),
+    quantity: ledgerAmountInput,
+    status: z.string().trim().max(200).default(''),
+  })).max(200).optional(),
   shippingAddress: z.string().trim().max(1000).optional(),
   shippingCarrier: z.string().trim().max(200).optional(),
   trackingNumber: z.string().trim().max(200).optional(),
@@ -914,11 +922,18 @@ export const shopMappingsBaseSchema = z.object({
   shipping: shippingSchema.optional(),
   others: othersSchema.optional(),
   tax: feeTaxSchema.optional(),
+  /** grouped: fees post to the group accounts. detailed: a fee line may name its own account. */
+  feeBreakdown: z.enum(['grouped', 'detailed']).optional(),
+  /** Detailed breakdown: settlement fee key → account; blank lines use their group account. */
+  feeLines: z.record(z.string(), accountIdField).optional(),
 }).passthrough();
 
 export const shopMappingsSchema = shopMappingsBaseSchema.superRefine((val, ctx) => {
   if (val.tax?.feesIncludePpn && !val.tax.inputTaxAccountId) {
     ctx.addIssue({ code: 'custom', path: ['tax', 'inputTaxAccountId'], message: 'Choose the input tax (PPN Masukan) account for PPN on marketplace fees.' });
+  }
+  for (const key of Object.keys(val.feeLines ?? {})) {
+    if (!isSettlementFeeKey(key)) ctx.addIssue({ code: 'custom', path: ['feeLines', key], message: `Unknown marketplace fee ${key}.` });
   }
   if (val.paymentMode !== 'settlement_import') return;
   const required: Array<[keyof z.infer<typeof feesSchema>, string]> = [
@@ -932,6 +947,11 @@ export const shopMappingsSchema = shopMappingsBaseSchema.superRefine((val, ctx) 
     if (!val.fees?.[field]) {
       ctx.addIssue({ code: 'custom', path: ['fees', field as string], message });
     }
+  }
+  // Shopee and TikTok withhold PPh 22 from most payouts; settlement stops on
+  // every such order until this account is chosen.
+  if (!val.others?.withholdingTaxAccountId) {
+    ctx.addIssue({ code: 'custom', path: ['others', 'withholdingTaxAccountId'], message: 'Withholding tax (PPh 22) account is required when using settlement import.' });
   }
 });
 

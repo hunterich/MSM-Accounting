@@ -1025,17 +1025,7 @@
     }
 }
 
-@media print {
-    body > * {
-        display: none !important;
-    }
-
-    .print-template {
-        display: block !important;
-    }
-
-    @page {
-        size: A4 portrait;
-        margin: 0;
-    }
-}
+/* Printing goes through PrintPreviewModal (react-to-print), which copies these
+   styles into its print frame and sets the page size and orientation itself.
+   Do not hide body children here: in that frame the document is a direct child
+   of <body>, and hiding it printed a single blank page. */

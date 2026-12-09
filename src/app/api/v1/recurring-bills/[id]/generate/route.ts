@@ -58,7 +58,7 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
     }
     await assertItemsActive(tx, orgId, template.lines.map((line) => line.itemId));
 
-    const billNumber = await nextNumber(tx, 'Bill', 'number', 'BILL');
+    const billNumber = await nextNumber(tx, 'Bill', 'number', 'BILL', orgId);
 
     // 5. Create Bill
     const issueDate = new Date(template.nextRunDate);

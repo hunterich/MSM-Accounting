@@ -103,7 +103,7 @@ export const POST = withPermission({ module: 'AR_SALES_ORDERS', action: 'create'
       }
     }
 
-    const number = await nextNumber(tx, 'DeliveryNote', 'number', 'DN');
+    const number = await nextNumber(tx, 'DeliveryNote', 'number', 'DN', orgId);
 
     const deliveryNote = await tx.deliveryNote.create({
       data: {

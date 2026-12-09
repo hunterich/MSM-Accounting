@@ -35,6 +35,7 @@ import type {
   ReportParams,
   ReportType,
   StatementData,
+  StockCardData,
 } from './reportTypes';
 export { ALL_REPORTS, findReportById } from './reportDefinitions';
 export type * from './reportTypes';
@@ -168,7 +169,8 @@ const Reports: React.FC<ReportsProps> = ({
   const valuationVisible = paramModal?.id === 'stock-valuation' || activeReport?.report.id === 'stock-valuation';
   const bankVisible = paramModal?.filterMode === 'bank-period' || activeReport?.report.filterMode === 'bank-period';
   const { data: accountsData } = useChartOfAccounts(undefined, { enabled: paramModal?.id === 'account-ledger' });
-  const warehouseVisible = valuationVisible || paramModal?.id === 'stock-movement' || activeReport?.report.id === 'stock-movement';
+  const isStockLedgerReport = (id?: string) => id === 'stock-movement' || id === 'stock-card';
+  const warehouseVisible = valuationVisible || isStockLedgerReport(paramModal?.id) || isStockLedgerReport(activeReport?.report.id);
   const { data: warehousesData } = useWarehouses({ enabled: warehouseVisible });
   const { data: categoriesData } = useItemCategories({ enabled: valuationVisible });
   const { data: bankAccountsData } = useBankAccounts({ enabled: bankVisible });
@@ -246,6 +248,7 @@ const Reports: React.FC<ReportsProps> = ({
     setValuationCategoryId(params.categoryId || '');
     setValuationWarehouseId(params.warehouseId || '');
     if (report.id === 'statement') setSelectedCustomerId(params.customerId || '');
+    if (report.id === 'stock-card') setSelectedItemId(params.itemId || '');
     setSelectedVendorId(params.vendorId || '');
     setSelectedBankAccountId(params.bankAccountId || '');
     setParamModal(report);
@@ -361,6 +364,12 @@ const Reports: React.FC<ReportsProps> = ({
       return params;
     }
 
+    if (report.id === 'stock-card') {
+      const params: ReportParams = { type: report.id, dateFrom, dateTo, itemId: selectedItemId };
+      if (valuationWarehouseId) params.warehouseId = valuationWarehouseId;
+      return params;
+    }
+
     if (report.filterMode === 'bank-period') {
       const params: ReportParams = { type: report.id, dateFrom, dateTo };
       if (selectedBankAccountId) params.bankAccountId = selectedBankAccountId;
@@ -388,6 +397,10 @@ const Reports: React.FC<ReportsProps> = ({
     }
     if (reportToRun.filterMode === 'bank-period' && reportToRun.bankRequired && !selectedBankAccountId) {
       setError('Pilih bank terlebih dahulu.');
+      return;
+    }
+    if (reportToRun.id === 'stock-card' && !selectedItemId) {
+      setError('Pilih barang terlebih dahulu.');
       return;
     }
     setParamModal(null);
@@ -629,6 +642,8 @@ const Reports: React.FC<ReportsProps> = ({
         ? `Per ${formatDateID(activeReport.params.asOfDate ?? '')} · ${valuationFilterLabel}`
         : activeReport.report.id === 'stock-movement'
           ? `${formatDateID(activeReport.dateFrom ?? activeReport.params.dateFrom ?? '')} to ${formatDateID(activeReport.dateTo ?? activeReport.params.dateTo ?? '')} · ${warehouseFilterLabel}`
+        : activeReport.report.id === 'stock-card'
+          ? `${(activeReport.data as StockCardData)?.item?.sku ?? ''} · ${formatDateID(activeReport.dateFrom ?? activeReport.params.dateFrom ?? '')} to ${formatDateID(activeReport.dateTo ?? activeReport.params.dateTo ?? '')} · ${warehouseFilterLabel}`
         : activeReport.report.id === 'balance-sheet-multi-period'
           ? `${formatDateID(activeReport.asOfDate ?? '')} vs ${formatDateID(activeReport.params.compareAsOfDate ?? '')}`
           : activeReport.report.filterMode === 'as-of'
@@ -1050,7 +1065,23 @@ const Reports: React.FC<ReportsProps> = ({
                     />
                   </div>
                 </div>
-                {paramModal.id === 'stock-movement' && (
+                {paramModal.id === 'stock-card' && (
+                  <div className="mt-3">
+                    <ReportEntitySelect
+                      kind="items"
+                      label="Barang"
+                      value={selectedItemId}
+                      selectedName={filterItem}
+                      onChange={(itemId, name) => {
+                        setSelectedItemId(itemId);
+                        setFilterItem(name);
+                      }}
+                      placeholder="Pilih barang..."
+                      className="mb-0"
+                    />
+                  </div>
+                )}
+                {isStockLedgerReport(paramModal.id) && (
                   <div className="mt-3">
                     <label className="block text-sm text-neutral-600 mb-1">Gudang</label>
                     <select
@@ -1369,7 +1400,8 @@ const Reports: React.FC<ReportsProps> = ({
                 disabled={
                   (paramModal.id === 'statement' && !selectedCustomerId) ||
                   (paramModal.id === 'ap-statement' && !selectedVendorId) ||
-                  (paramModal.filterMode === 'bank-period' && paramModal.bankRequired && !selectedBankAccountId)
+                  (paramModal.filterMode === 'bank-period' && paramModal.bankRequired && !selectedBankAccountId) ||
+                  (paramModal.id === 'stock-card' && !selectedItemId)
                 }
               />
             </div>

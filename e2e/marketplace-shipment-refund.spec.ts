@@ -16,7 +16,7 @@ function shipmentFile(platform: 'Shopee' | 'TikTok') {
     : { 'Order ID': 'SHIP1001', 'Seller SKU': 'JOURNEY-1', 'Product Name': 'Journey Widget', 'SKU Subtotal After Discount': 2000, 'Quantity': 1, 'Order Status': 'Shipped', 'Shipped Time': '2026-09-30' }
   const wb = XLSX.utils.book_new()
   const rows = platform === 'Shopee'
-    ? [row, { ...row, 'No. Pesanan': 'SHIP1002', 'SKU Induk': 'RETURN-ONLY', 'Status Pembatalan/ Pengembalian': 'Pengembalian Diproses', 'Returned quantity': 1 }]
+    ? [row, { ...row, 'No. Pesanan': 'SHIP1002', 'Status Pembatalan/ Pengembalian': 'Pengembalian Diproses', 'Returned quantity': 1 }]
     : [row]
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), platform === 'Shopee' ? 'Matched Orders' : 'Filtered Adjusted')
   return { name: `${platform}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer }
@@ -44,24 +44,28 @@ for (const platform of ['Shopee', 'TikTok'] as const) {
     await page.getByRole('button', { name: 'Next', exact: true }).click()
     await page.getByRole('button', { name: 'Next', exact: true }).click()
     if (platform === 'Shopee') {
-      await expect(page.getByText('1 order will not be sent')).toBeVisible()
-      await expect(page.getByText(/SHIP1002: Shopee reports a possible cancellation or return/)).toBeVisible()
+      // A Shopee return no longer holds the order: the shipped sale is imported
+      // in full and the return is listed to record when the goods arrive.
+      await expect(page.getByText('1 order has a Shopee return')).toBeVisible()
+      await expect(page.getByText(/JOURNEY-1 ×1 \(Pengembalian Diproses\)/)).toBeVisible()
     }
     const imported = page.waitForResponse(r => r.url().endsWith(`/integrations/${conn.id}/import`) && r.request().method() === 'POST', { timeout: 60_000 })
-    await page.getByRole('button', { name: /Import 1 New/ }).click()
+    await page.getByRole('button', { name: platform === 'Shopee' ? /Import 2 New/ : /Import 1 New/ }).click()
     const response = await imported
     expect(response.ok(), await response.text()).toBeTruthy()
     await expect(page.getByText('Import Complete', { exact: true })).toBeVisible({ timeout: 30_000 })
     if (platform === 'Shopee') {
-      expect(await db.salesInvoice.count({ where: { organizationId: orgId, poNumber: 'SHIP1002' } })).toBe(0)
-      expect(await db.item.count({ where: { organizationId: orgId, sku: 'RETURN-ONLY' } })).toBe(0)
+      await expect(page.getByText('1 imported order has a Shopee return to record')).toBeVisible()
+      const withReturn = await db.salesInvoice.findFirstOrThrow({ where: { organizationId: orgId, poNumber: 'SHIP1002' } })
+      expect(withReturn.notes).toContain('Shopee return: JOURNEY-1 ×1 (Pengembalian Diproses)')
+      expect(await db.salesReturn.count({ where: { organizationId: orgId } })).toBe(0)
     }
     const invoice = await db.salesInvoice.findFirstOrThrow({ where: { organizationId: orgId, poNumber: 'SHIP1001' }, include: { lines: true } })
     expect(invoice.issueDate.toISOString().slice(0, 10)).toBe('2026-09-30')
     expect(await db.inventoryLedgerEntry.count({ where: { organizationId: orgId, documentId: invoice.id, qtyOut: { gt: 0 } } })).toBe(1)
     const payout = await api(page, `/integrations/${conn.id}/settlement-import`, { orders: [{ orderId: 'SHIP1001', settlementDate: '2026-10-02', netReleased: Number(invoice.totalAmount), charges: {} }] }, 'POST')
     expect(payout.posted).toBe(1)
-    const receipt = await db.aRPayment.findFirstOrThrow({ where: { organizationId: orgId, ecommerceConnectionId: conn.id } })
+    const receipt = await db.aRPayment.findFirstOrThrow({ where: { organizationId: orgId, ecommerceConnectionId: conn.id, allocations: { some: { invoiceId: invoice.id } } } })
     const source = invoice.lines[0]
     const sr = await api(page, '/sales-returns', { customerId: customer.id, invoiceId: invoice.id, returnDate: '2026-10-03', status: 'APPROVED',
       lines: [{ sourceInvoiceLineId: source.id, itemId: source.itemId, qtyReturn: Number(source.quantity), price: Number(source.price), goodsReceived: false }] }, 'POST')

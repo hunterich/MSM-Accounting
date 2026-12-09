@@ -35,6 +35,33 @@ describe('report output after splitting renderers', () => {
     expect(html.length).toBeGreaterThan(0);
   });
 
+  it('shows and exports a stock card with opening, running balance, and closing', () => {
+    const data = {
+      item: { id: 'i1', sku: '246A (botol 180ml)', name: 'Shampoo, "Grey"', unit: 'PCS', isActive: false },
+      warehouseId: null,
+      opening: { qty: 10, value: 10000 },
+      rows: [
+        { id: 'l1', date: '2026-10-21T03:00:00.000Z', documentType: 'SALES', typeLabel: 'Sales invoice', documentNumber: 'INV-0042', party: 'Shopee Cultusia', warehouseName: null, qtyIn: 0, qtyOut: 4, unitCost: 1000, valueChange: -4000, balanceQty: 6, balanceValue: 6000 },
+        { id: 'l2', date: '2026-10-22T03:00:00.000Z', documentType: 'ADJUSTMENT', typeLabel: 'Void / correction of sales invoice', documentNumber: 'INV-0042', party: 'Shopee Cultusia', warehouseName: 'Main', qtyIn: 4, qtyOut: 0, unitCost: 1000, valueChange: 4000, balanceQty: 10, balanceValue: 10000 },
+      ],
+      totals: { qtyIn: 4, qtyOut: 4, valueChange: 0 },
+      closing: { qty: 10, value: 10000 },
+      truncated: false,
+    };
+    const report = entry('stock-card', data);
+    const html = render(report);
+    expect(html).toContain('Opening balance');
+    expect(html).toContain('INV-0042');
+    expect(html).toContain('Void / correction of sales invoice');
+    expect(html).toContain('Inactive');
+    expect(html).toContain('Closing balance');
+    const csv = buildInventoryCsv(report.report, data, categories);
+    expect(csv).toContain('Item,"246A (botol 180ml)","Shampoo, ""Grey"" (inactive)","PCS"');
+    expect(csv).toContain(',Opening balance,,,,,,,,10,10000');
+    expect(csv).toContain('2026-10-21,"Sales invoice","INV-0042","Shopee Cultusia","",0,4,1000,-4000,6,6000');
+    expect(csv).toContain('Closing balance,,,,,4,4,,0,10,10000');
+  });
+
   it('keeps customer sales and quoted names in the table and CSV', () => {
     const data = { rows: [{ customerId: 'c1', customerName: 'Customer, "West"', invoiceCount: 2, total: 125000 }], grandTotal: 125000 };
     const report = entry('by-customer', data);

@@ -69,10 +69,10 @@ describe('marketplace import route body validation', () => {
     expect(imported.status).toBe(400);
   });
 
-  it('passes secondary return review evidence through both API schemas', async () => {
+  it('passes Shopee returned lines through both API schemas', async () => {
     const order = {
       orderNo: 'REVIEW-123', issueDate: '2026-06-01', shipmentDate: '2026-06-01',
-      orderStatus: 'Telah Dikirim', requiresReturnReview: true,
+      orderStatus: 'Telah Dikirim', returns: [{ sku: '211F', description: 'Product', quantity: 1, status: 'Permintaan Disetujui' }],
       lines: [{ itemId: 'item-1', description: 'Product', quantity: 1, unitPrice: 1000 }],
     };
     const options = { recordPayment: false };
@@ -80,11 +80,11 @@ describe('marketplace import route body validation', () => {
       { orders: [{ ...order, sourceTotal: 1000 }], options }), params('conn-1'));
     expect(preview.status).toBe(200);
     expect(previewMarketplaceOrders).toHaveBeenCalledWith('org-a', 'conn-1',
-      [expect.objectContaining({ requiresReturnReview: true })], options);
+      [expect.objectContaining({ returns: [{ sku: '211F', description: 'Product', quantity: 1, status: 'Permintaan Disetujui' }] })], options);
     const imported = await POST(makeJsonReq('/api/v1/integrations/conn-1/import', { orders: [order], options, expectedReviewContext: 'reviewed-settings' }), params('conn-1'));
     expect(imported.status).toBe(200);
     expect(importMarketplaceOrders).toHaveBeenCalledWith('org-a', 'user-1', 'conn-1',
-      [expect.objectContaining({ requiresReturnReview: true })], options, 'reviewed-settings');
+      [expect.objectContaining({ returns: [{ sku: '211F', description: 'Product', quantity: 1, status: 'Permintaan Disetujui' }] })], options, 'reviewed-settings');
   });
 
   it('returns 400 when orders array is empty', async () => {

@@ -31,6 +31,7 @@ export type ReportType =
   | 'ap-statement'
   | 'cash-flow'
   | 'stock-movement'
+  | 'stock-card'
   | 'stock-valuation'
   | 'pph21-summary'
   | 'bank-reconciliation'
@@ -81,6 +82,7 @@ export interface ReportParams {
   sortBy?: 'total' | 'qty';
   status?: string;
   accountId?: string;
+  itemId?: string;
   categoryId?: string;
   warehouseId?: string;
   customerId?: string;
@@ -460,6 +462,35 @@ export interface StockMovementData {
   totals: { openingValue: number; movementValue: number; closingValue: number };
 }
 
+// ── Stock Card ─────────────────────────────────────────────────────────────────
+
+export interface StockCardRow {
+  id: string;
+  date: string;
+  documentType: string;
+  typeLabel: string;
+  documentNumber: string | null;
+  party: string | null;
+  warehouseName: string | null;
+  qtyIn: number;
+  qtyOut: number;
+  unitCost: number;
+  valueChange: number;
+  balanceQty: number;
+  balanceValue: number;
+}
+
+// Shape returned by GET /api/v1/reports/gl?type=stock-card.
+export interface StockCardData {
+  item: { id: string; sku: string; name: string; unit: string; isActive: boolean };
+  warehouseId: string | null;
+  opening: { qty: number; value: number };
+  rows: StockCardRow[];
+  totals: { qtyIn: number; qtyOut: number; valueChange: number };
+  closing: { qty: number; value: number };
+  truncated: boolean;
+}
+
 // ── Customer / Vendor Statement ─────────────────────────────────────────────────
 // Shape returned by GET /api/v1/reports/{ar,ap}?type=statement.
 export interface StatementRow {
@@ -492,6 +523,8 @@ export interface StockValuationItem {
   name: string;
   categoryId: string | null;
   unit: string;
+  /** False for a deactivated item still holding quantity or value on the date. */
+  isActive?: boolean;
   totalQty: number;
   avgCost: number;
   totalValue: number;

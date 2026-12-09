@@ -145,7 +145,7 @@ export interface MarketplaceImportPayload {
     issueDate: string;
     shipmentDate?: string;
     orderStatus?: string;
-    requiresReturnReview?: boolean;
+    returns?: Array<{ sku: string; description: string; quantity: number; status: string }>;
     shippingAddress?: string;
     shippingCarrier?: string;
     trackingNumber?: string;
@@ -166,6 +166,8 @@ export interface MarketplaceImportResult {
   logisticsUpdated: number;
   skipped: number;
   failed: Array<{ orderNo: string; reason: string }>;
+  /** Orders with a Shopee return still to record as a linked sales return. */
+  returnsToRecord?: Array<{ orderNo: string; invoiceNumber: string; items: string }>;
 }
 
 export interface MarketplaceImportPreviewPayload extends MarketplaceImportPayload {

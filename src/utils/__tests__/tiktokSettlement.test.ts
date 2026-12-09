@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
-import { parseTikTokSettlement } from '../tiktokSettlement';
+import { parseTikTokSettlement, readTikTokDate } from '../tiktokSettlement';
 
 function fakeTikTok(detail: unknown[][]): File {
   const wb = XLSX.utils.book_new();
@@ -73,8 +73,11 @@ describe('parseTikTokSettlement', () => {
     expect(result.orders).toEqual([{
       orderId: 'ORD1', netReleased: '55.00', requireMappedCharges: true,
       charges: {
-        refund: '20.00', commissionFee: '2.00', platformServiceFee: '5.00',
-        shippingVariance: '8.00', serviceFee: '4.00', advertisingFee: '3.00',
+        refund: '20.00', commissionFee: '-4.00', dynamicCommissionFee: '6.00',
+        mallServiceFee: '2.00', cashbackServiceFee: '3.00',
+        // Ongkir (8) includes the logistics service fee (5).
+        shippingVariance: '3.00', logisticsServiceFee: '5.00',
+        serviceFee: '4.00', affiliateAdsFee: '3.00',
         orderProcessingFee: '2.00', customTax: '1.00',
       },
     }]);
@@ -87,5 +90,28 @@ describe('parseTikTokSettlement', () => {
       ['ORD1', 'Pesanan', 90, 100, 0, 0, -10, -8, ...Array(11).fill(null), -2],
     ]);
     await expect(parseTikTokSettlement(file)).rejects.toThrow('Mapped fees for ORD1 do not match Total Biaya');
+  });
+  it('dates each order by its own release day so a weekly statement posts per day', async () => {
+    const result = await parseTikTokSettlement(fakeTikTok([
+      ['ID Pesanan/Penyesuaian', 'Jenis transaksi', 'Waktu pemesanan', 'Waktu pembayaran pesanan', 'Jumlah penyelesaian pembayaran'],
+      ['ORD1', 'Pesanan', '2026/10/14', '2026/10/21', 100],
+      ['ORD2', 'Pesanan', '2026/10/20', '2026/10/27', 200],
+      ['ADJ1', 'Pembayaran GMV untuk Iklan TikTok', '2026/10/27', '2026/10/27', -50],
+    ]));
+    expect(result.orders.map(o => [o.orderId, o.settlementDate])).toEqual([['ORD1', '2026-10-21'], ['ORD2', '2026-10-27']]);
+  });
+  it('leaves the date unset when the column is blank and rejects an impossible date', async () => {
+    const headers = ['ID Pesanan/Penyesuaian', 'Jenis transaksi', 'Waktu pembayaran pesanan', 'Jumlah penyelesaian pembayaran'];
+    const blank = await parseTikTokSettlement(fakeTikTok([headers, ['ORD1', 'Pesanan', '', 100]]));
+    expect(blank.orders[0].settlementDate).toBeUndefined();
+    await expect(parseTikTokSettlement(fakeTikTok([headers, ['ORD1', 'Pesanan', '2026/02/30', 100]]))).rejects.toThrow('Invalid payout date for ORD1');
+  });
+  it('reads the release day in the formats TikTok and Excel produce', () => {
+    expect(readTikTokDate('2026/10/27', 'X')).toBe('2026-10-27');
+    expect(readTikTokDate('2026-10-27 13:05:00', 'X')).toBe('2026-10-27');
+    expect(readTikTokDate('27/10/2026', 'X')).toBe('2026-10-27');
+    expect(readTikTokDate(46322, 'X')).toBe('2026-10-27');
+    expect(readTikTokDate(null, 'X')).toBeUndefined();
+    expect(() => readTikTokDate('next week', 'X')).toThrow('Invalid payout date for X');
   });
 });
