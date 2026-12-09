@@ -258,7 +258,7 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
             <div className="text-xs text-neutral-500">
                 Each order is reconciled against its marketplace wallet receipt. For a return or a shipped order cancelled before completion, create a linked sales return and apply a refund credit note to the original marketplace clearing account first. Receive stock only when goods actually arrive, using the defect warehouse if needed.
             </div>
-            {!refundOnly && !needsSettlementDate && <p className="text-xs text-neutral-500">Each order uses its payout completed date from the Shopee report. Orders with missing fee accounts or an unexplained difference are held for review.</p>}
+            {!refundOnly && !needsSettlementDate && <p className="text-xs text-neutral-500">Each order uses its payout completed date from the {platform === 'TikTok' ? 'TikTok statement (Waktu pembayaran pesanan)' : 'Shopee report'}. Orders with missing fee accounts or an unexplained difference are held for review.</p>}
             {!refundOnly && needsSettlementDate && !!parsed?.orders.length && <label className="block text-sm">Actual settlement date for orders without a date in the file
                 <input type="date" className="w-full h-10 px-3 rounded-md border border-neutral-300" value={settlementDate} onChange={e => setSettlementDate(e.target.value)} />
                 <span className="text-xs text-neutral-500">Use the date the platform released the funds. If orders settled on different dates, import a separate settlement file for each release date.</span>
