@@ -316,6 +316,15 @@ const INVENTORY_REPORTS: ReportDefinition[] = [
     filterMode: 'date-range',
   },
   {
+    id: 'stock-card',
+    category: 'inventory',
+    apiPath: '/api/v1/reports/gl',
+    name: 'Stock Card',
+    description: 'Every stock movement of one item in a period, with the running quantity and value.',
+    type: 'table',
+    filterMode: 'date-range',
+  },
+  {
     id: 'stock-valuation',
     category: 'inventory',
     apiPath: '/api/v1/inventory/valuation',

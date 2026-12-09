@@ -1,7 +1,9 @@
 import React from 'react';
-import { formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDR } from '../../utils/formatters';
 import { renderEmptyReport, type ReportResultProps } from './reportResultHelpers';
-import type { StockMovementData, StockValuationData } from './reportTypes';
+import type { StockCardData, StockMovementData, StockValuationData } from './reportTypes';
+
+const qtyText = (value: number) => Number(value).toLocaleString('id-ID', { maximumFractionDigits: 4 });
 
 export default function InventoryReportResult({ activeReport, categoryNameById }: ReportResultProps): React.ReactNode {
   const { report, data } = activeReport;
@@ -49,6 +51,80 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
             </tfoot>
           )}
         </table>
+      </div>
+    );
+  }
+
+  if (report.id === 'stock-card') {
+    const card = data as StockCardData;
+    if (!card?.item) return renderEmptyReport('Pick an item to see its stock card.');
+    const rows = card.rows || [];
+    const cell = 'p-2.5 border border-neutral-200';
+    const head = 'p-2.5 font-semibold border border-neutral-300';
+    return (
+      <div>
+        <div className="mb-3 text-sm">
+          <span className="font-mono text-xs">{card.item.sku}</span>
+          <span className="mx-2 text-neutral-400">·</span>
+          {card.item.isActive === false && <span className="mr-2 rounded border border-warning-300 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-800">Inactive</span>}
+          <span className="font-medium">{card.item.name}</span>
+          <span className="ml-2 text-neutral-500">({card.item.unit})</span>
+        </div>
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="bg-blue-50">
+              <th className={`${head} text-left w-[100px]`}>Date</th>
+              <th className={`${head} text-left`}>Type</th>
+              <th className={`${head} text-left`}>Document</th>
+              <th className={`${head} text-left`}>Customer / Vendor / Note</th>
+              <th className={`${head} text-right w-[80px]`}>In</th>
+              <th className={`${head} text-right w-[80px]`}>Out</th>
+              <th className={`${head} text-right`}>Unit Cost</th>
+              <th className={`${head} text-right`}>Value</th>
+              <th className={`${head} text-right w-[90px]`}>Balance Qty</th>
+              <th className={`${head} text-right`}>Balance Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="bg-neutral-50 font-medium">
+              <td className={cell}>{formatDateID(String(activeReport.dateFrom ?? activeReport.params.dateFrom ?? ''))}</td>
+              <td className={cell} colSpan={7}>Opening balance</td>
+              <td className={`${cell} text-right`}>{qtyText(card.opening.qty)}</td>
+              <td className={`${cell} text-right`}>{formatIDR(card.opening.value)}</td>
+            </tr>
+            {rows.length === 0 && (
+              <tr><td className={`${cell} text-center text-neutral-500`} colSpan={10}>No stock movement for this item in the selected period.</td></tr>
+            )}
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-neutral-50">
+                <td className={cell}>{formatDateID(row.date)}</td>
+                <td className={cell}>{row.typeLabel}</td>
+                <td className={`${cell} font-mono text-xs`}>{row.documentNumber ?? '—'}</td>
+                <td className={`${cell} text-neutral-600`}>{row.party ?? ''}{row.warehouseName ? <span className="text-neutral-400"> · {row.warehouseName}</span> : null}</td>
+                <td className={`${cell} text-right text-success-700`}>{row.qtyIn ? qtyText(row.qtyIn) : ''}</td>
+                <td className={`${cell} text-right text-danger-600`}>{row.qtyOut ? qtyText(row.qtyOut) : ''}</td>
+                <td className={`${cell} text-right`}>{formatIDR(row.unitCost)}</td>
+                <td className={`${cell} text-right`}>{formatIDR(row.valueChange)}</td>
+                <td className={`${cell} text-right font-medium`}>{qtyText(row.balanceQty)}</td>
+                <td className={`${cell} text-right font-medium`}>{formatIDR(row.balanceValue)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="bg-neutral-50 font-semibold">
+              <td className="p-2.5 border border-neutral-300 text-right" colSpan={4}>Closing balance</td>
+              <td className="p-2.5 border border-neutral-300 text-right text-success-700">{qtyText(card.totals.qtyIn)}</td>
+              <td className="p-2.5 border border-neutral-300 text-right text-danger-600">{qtyText(card.totals.qtyOut)}</td>
+              <td className="p-2.5 border border-neutral-300" />
+              <td className="p-2.5 border border-neutral-300 text-right">{formatIDR(card.totals.valueChange)}</td>
+              <td className="p-2.5 border border-neutral-300 text-right">{qtyText(card.closing.qty)}</td>
+              <td className="p-2.5 border border-neutral-300 text-right text-primary-700">{formatIDR(card.closing.value)}</td>
+            </tr>
+          </tfoot>
+        </table>
+        {card.truncated && (
+          <p className="mt-2 text-sm text-warning-800">Showing the first {rows.length.toLocaleString('id-ID')} movements. The closing balance covers the whole period; pick a shorter period to list every movement.</p>
+        )}
       </div>
     );
   }
