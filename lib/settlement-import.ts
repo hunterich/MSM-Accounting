@@ -23,6 +23,13 @@
  *   6. Post the balanced entry and stamp `settledAt` + `settlementJournalId` on
  *      the receipt.
  *
+ * Fee recording (#222): with `feeRecording: 'manual'` the platform's own fees
+ * (MANUAL_FEE_KEYS, PPN included) get no journal line and stay in the wallet.
+ * The user records them later in a payment journal from the platform
+ * statement (debit fee expense, credit the wallet). The payout check still
+ * runs, so the statement must add up exactly as in automatic mode. A settled
+ * receipt is never settled again, so switching modes cannot post fees twice.
+ *
  * All GL posting reuses `postJournalEntry`; this module writes no journal code
  * of its own beyond assembling the lines.
  */
@@ -31,22 +38,17 @@ import type { Prisma } from '@prisma/client';
 import { postJournalEntry, type JournalLineInput } from '@/lib/journal-posting';
 import { MoneyDecimal, roundMoneyDecimal } from './money-decimal';
 import { normalizeJournalAmounts } from './journal-amounts';
-import { FEE_GROUP_LABELS, FEE_LINES, KEY_TO_SLOT, PPN_BEARING_FEE_KEYS, SettlementFeeKey, detailedFeeAccount, groupFeeAccount } from '@/src/utils/settlementMapping';
+import { FEE_GROUP_LABELS, FEE_LINES, KEY_TO_SLOT, PPN_BEARING_FEE_KEYS, SETTLEMENT_INCOME_KEYS, SettlementFeeKey, detailedFeeAccount, feeRecordingOf, groupFeeAccount, isManualFee, type FeeRecording } from '@/src/utils/settlementMapping';
 import { assertPeriodOpen } from './period-guard';
 import { matchMarketplaceRefund } from './marketplace-refund';
 import { createMarketplaceReceipt } from './marketplace-receipt';
 import { loadBankPostingContext } from './bank-transaction-posting';
 import { resolveBankLinkedAssetAccountId } from './account-defaults';
 
-/**
- * Charge keys whose magnitude flows INTO the wallet (revenue / subsidy), so they
- * credit their GL account and add to what the platform releases. Everything else
- * is a fee/cost the platform withholds and so debits its account.
- */
 /** Largest payout difference treated as marketplace rounding (whole rupiah per item line). */
 export const SETTLEMENT_ROUNDING_LIMIT = new MoneyDecimal(5);
 
-const INCOME_KEYS: SettlementFeeKey[] = ['buyerShipping', 'shippingRebate', 'platformRebate'];
+const INCOME_KEYS = SETTLEMENT_INCOME_KEYS;
 
 export interface SettlementOrderInput {
   orderId: string;
@@ -63,6 +65,10 @@ export interface SettlementOrderInput {
 }
 
 export interface SettlementResult {
+  /** How this import recorded the platform's fees. */
+  feeRecording: FeeRecording;
+  /** Manual fee recording: fees left in the wallet by the orders posted now, for the user's journal. */
+  feesToJournal: string;
   posted: number;
   alreadySettled: number;
   skipped: Array<{ orderId: string; netReleased: number }>;
@@ -102,6 +108,7 @@ export async function importSettlement(
   // difference posts there instead of stopping the order.
   const roundingAccountId = m.others?.roundingAccountId || null;
   const detailed = (m as { feeBreakdown?: unknown }).feeBreakdown === 'detailed';
+  const recording = feeRecordingOf(m as { feeRecording?: unknown });
   // Detailed breakdown: a fee line's own account; otherwise its group account.
   const mappedAccountFor = (key: SettlementFeeKey): string | null =>
     detailedFeeAccount(m, key) ?? groupFeeAccount(m, key);
@@ -120,7 +127,8 @@ export async function importSettlement(
     ? (conn.mappings as { tax?: { feesIncludePpn?: unknown; feePpnRate?: unknown; inputTaxAccountId?: unknown } }).tax
     : undefined) ?? {};
   let feePpn: { rate: Prisma.Decimal; accountId: string } | null = null;
-  if (taxMapping.feesIncludePpn === true) {
+  // Every PPN-bearing fee is a manual fee, so manual recording never splits PPN.
+  if (taxMapping.feesIncludePpn === true && recording === 'automatic') {
     const rate = new MoneyDecimal(typeof taxMapping.feePpnRate === 'number' ? taxMapping.feePpnRate : 11);
     const accountId = typeof taxMapping.inputTaxAccountId === 'string' ? taxMapping.inputTaxAccountId : '';
     const account = accountId ? await prisma.account.findFirst({
@@ -131,14 +139,18 @@ export async function importSettlement(
     feePpn = { rate, accountId: account.id };
   }
 
-  const result: SettlementResult = { posted: 0, alreadySettled: 0, skipped: [], failed: [] };
+  const result: SettlementResult = { feeRecording: recording, feesToJournal: '0.00', posted: 0, alreadySettled: 0, skipped: [], failed: [] };
+  let feesToJournal = new MoneyDecimal(0);
 
   for (const order of input.orders) {
     try {
       const netReleased = roundMoneyDecimal(order.netReleased);
       const strict = order.requireMappedCharges !== false;
+      // Fees this order leaves in the wallet under manual recording (debit-positive).
+      let manualFees = new MoneyDecimal(0);
       const outcome = await prisma.$transaction(
         async (tx): Promise<'posted' | 'skipped' | 'already'> => {
+          manualFees = new MoneyDecimal(0);
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([orgId, order.orderId])}, 0))`;
           // 1. Find ②'s invoice (gross X) for this marketplace order.
           const invoice = await tx.salesInvoice.findFirst({
@@ -243,6 +255,11 @@ export async function importSettlement(
             }
             const signedAmount = roundMoneyDecimal(rawAmount);
             if (signedAmount.isZero()) continue;
+            if (isManualFee(recording, key)) {
+              // Withheld by the platform, recorded later by the user: no line.
+              manualFees = manualFees.plus(signedAmount);
+              continue;
+            }
             if (key === 'growthXtraFee' && !mappedAccountFor(key)) {
               throw new Error('Select a Growth Xtra fee account in the shop connection before importing this settlement.');
             }
@@ -288,7 +305,8 @@ export async function importSettlement(
           }
 
           // 4. Credit the difference still unbooked after linked refund notes.
-          const walletCredit = gross.minus(netReleased).minus(refund);
+          //    Manual fees stay in the wallet until the user's own journal.
+          const walletCredit = gross.minus(netReleased).minus(refund).minus(manualFees);
           if (!walletCredit.isZero() || !invoice.marketplacePaymentMode) {
             lines.push({
               accountId: receipt.depositAccountId,
@@ -337,7 +355,9 @@ export async function importSettlement(
           const je = lines.length ? await postJournalEntry(tx, {
             organizationId: orgId,
             date: settledOn,
-            memo: `Settlement: ${invoice.number}`,
+            memo: manualFees.isZero()
+              ? `Settlement: ${invoice.number}`
+              : `Settlement: ${invoice.number} (fees Rp${manualFees.toFixed(2)} to journal manually)`,
             source: 'SYSTEM',
             lines,
           }) : null;
@@ -352,7 +372,10 @@ export async function importSettlement(
         },
       );
 
-      if (outcome === 'posted') result.posted += 1;
+      if (outcome === 'posted') {
+        result.posted += 1;
+        feesToJournal = feesToJournal.plus(manualFees);
+      }
       else if (outcome === 'already') result.alreadySettled += 1;
       else result.skipped.push({ orderId: order.orderId, netReleased: netReleased.toNumber() });
     } catch (error) {
@@ -363,5 +386,6 @@ export async function importSettlement(
     }
   }
 
+  result.feesToJournal = feesToJournal.toFixed(2);
   return result;
 }
