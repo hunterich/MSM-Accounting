@@ -644,13 +644,14 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                             />
                         </div>
                         <div>
-                            <label className="form-label">Withholding Tax</label>
+                            <label className="form-label">Withholding Tax (PPh 22){mappings.paymentMode === 'settlement_import' && <span className="text-danger-600"> *</span>}</label>
                             <SearchableSelect
                                 options={taxOptions}
                                 value={mappings.others?.withholdingTaxAccountId ?? ''}
                                 onChange={(v) => setOther('withholdingTaxAccountId', v)}
                                 placeholder="Select liability/expense account..."
                             />
+                            {fieldErr('others.withholdingTaxAccountId')}
                         </div>
                         <div>
                             <label className="form-label">Rounding</label>
@@ -660,6 +661,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                 onChange={(v) => setOther('roundingAccountId', v)}
                                 placeholder="Select account..."
                             />
+                            <p className="mt-1 text-xs text-neutral-500">Settlement import posts payout differences of up to Rp 5 here instead of stopping the order.</p>
                         </div>
                     </div>
                     <div>

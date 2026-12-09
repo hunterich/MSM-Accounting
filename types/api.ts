@@ -933,6 +933,11 @@ export const shopMappingsSchema = shopMappingsBaseSchema.superRefine((val, ctx) 
       ctx.addIssue({ code: 'custom', path: ['fees', field as string], message });
     }
   }
+  // Shopee and TikTok withhold PPh 22 from most payouts; settlement stops on
+  // every such order until this account is chosen.
+  if (!val.others?.withholdingTaxAccountId) {
+    ctx.addIssue({ code: 'custom', path: ['others', 'withholdingTaxAccountId'], message: 'Withholding tax (PPh 22) account is required when using settlement import.' });
+  }
 });
 
 export type ShopMappings = z.infer<typeof shopMappingsSchema>;
