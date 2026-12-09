@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { ok, err, withHandler, requireAuth, logAuditTx, ApiError } from '@/lib/api-utils';
+import { ok, err, withHandler, requireUser, logAuditTx, ApiError } from '@/lib/api-utils';
 import { corsPreflightResponse } from '@/lib/cors';
 import { hashPassword, comparePassword, passwordSchema } from '@/lib/password';
 import { COOKIE_NAME, credentialStamp, signToken, verifyToken } from '@/lib/auth';
@@ -18,7 +18,8 @@ export function OPTIONS() {
 }
 
 export const POST = withHandler(async function POST(req: NextRequest) {
-  const { orgId, userId } = requireAuth(req);
+  const userId = requireUser(req);
+  const orgId = req.headers.get('x-org-id');
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return err(parsed.error.issues[0].message, 400);
@@ -44,10 +45,17 @@ export const POST = withHandler(async function POST(req: NextRequest) {
       data: { passwordHash, mustChangePassword: false },
     });
     if (updated.count !== 1) throw new ApiError('Password changed; sign in again', 409);
-    await logAuditTx(tx, {
-      orgId, actorId: userId, entityType: 'User', entityId: userId,
-      action: 'CHANGE_PASSWORD', payload: { event: 'self_change' },
-    });
+    // Before company selection, record the account change in each active membership's audit log.
+    const auditOrgIds = orgId ? [orgId] : (await tx.userOrganization.findMany({
+      where: { userId, isActive: true },
+      select: { organizationId: true },
+    })).map(membership => membership.organizationId);
+    for (const auditOrgId of auditOrgIds) {
+      await logAuditTx(tx, {
+        orgId: auditOrgId, actorId: userId, entityType: 'User', entityId: userId,
+        action: 'CHANGE_PASSWORD', payload: { event: 'self_change' },
+      });
+    }
   });
   const response = ok({ success: true });
   const fresh = await signToken({ ...session, credentialStamp: credentialStamp(passwordHash) });

@@ -82,7 +82,7 @@ export async function middleware(req: NextRequest) {
   // Authorize once at request admission. An accepted import/save may finish
   // after closing time; never recheck the wall clock inside its transaction.
   // Self-service and the status probe stay reachable without granting data access.
-  if (resolution.ok && !isOrgOptionalPath(pathname) && pathname !== '/api/v1/users/me/password') {
+  if (resolution.ok && !isOrgOptionalPath(pathname)) {
     const membership = user.memberships.find(m => m.organizationId === resolution.orgId)!;
     const status = accessScheduleStatus(membership.role, membership.organization?.timezone ?? '', new Date());
     if (pathname === '/api/v1/access-schedule' && req.method === 'GET') {
