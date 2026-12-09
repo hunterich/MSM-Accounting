@@ -306,8 +306,11 @@ export async function importSettlement(
 
           // 4. Credit the difference still unbooked after linked refund notes.
           //    Manual fees stay in the wallet until the user's own journal.
+          //    Legacy invoices (no payment mode) always get a wallet line, but not
+          //    a zero one when every charge was left to journal manually: that
+          //    order has nothing to post.
           const walletCredit = gross.minus(netReleased).minus(refund).minus(manualFees);
-          if (!walletCredit.isZero() || !invoice.marketplacePaymentMode) {
+          if (!walletCredit.isZero() || (!invoice.marketplacePaymentMode && manualFees.isZero())) {
             lines.push({
               accountId: receipt.depositAccountId,
               description: `Wallet settlement - ${invoice.number}`,
