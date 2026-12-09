@@ -3,12 +3,12 @@
 // Workspace-native customer detail (one tab per customer). Renders the same
 // detail layout the pre-workspace Customers view used; the Edit
 // action opens a doc-form tab.
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { User, MapPin, Clock3, History } from 'lucide-react';
 import Button from '../../UI/Button';
 import StatusTag from '../../UI/StatusTag';
 import { formatIDR } from '../../../utils/formatters';
-import { useCustomers } from '../../../hooks/useAR';
+import { useCustomer } from '../../../hooks/useAR';
 import { useWorkspaceNav } from '../../../hooks/useWorkspaceNav';
 import { useModulePermissions } from '../../../hooks/useModulePermissions';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
@@ -19,14 +19,10 @@ const CustomerDetailPane = ({ customerId }: Props): React.ReactElement => {
     const { canEdit } = useModulePermissions('ar_customers');
     const { open } = useWorkspaceNav();
     const masterCreditSettings = useSettingsStore((s) => s.customerCreditSettings);
-    const { data: cuResult } = useCustomers();
-    const customer = useMemo(
-        () => (cuResult?.data ?? []).find((c) => c.id === customerId) ?? null,
-        [cuResult?.data, customerId],
-    );
+    const { data: customer = null, isLoading } = useCustomer(customerId);
     const [detailTab, setDetailTab] = useState<string>('summary');
 
-    if (!customer) return <div className="p-6 text-sm text-neutral-500">Customer not found.</div>;
+    if (!customer) return <div className="p-6 text-sm text-neutral-500">{isLoading ? 'Loading customer...' : 'Customer not found.'}</div>;
 
     const openEdit = () => open({
         kind: 'doc-form',

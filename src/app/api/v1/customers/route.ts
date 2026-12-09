@@ -7,6 +7,7 @@ import { corsPreflightResponse } from '@/lib/cors';
 import { err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
+import { readPartyBalances } from '@/lib/party-balances';
 import { createCustomerInputSchema } from '@/types/api';
 
 export const runtime = 'nodejs';
@@ -66,6 +67,11 @@ export const GET = withPermission(readScope('customers'), async function GET(req
     prisma.customer.count({ where }),
   ]);
 
+  // Opt-in: the customer list's Open Balance column. Pickers skip the extra queries.
+  if (['1', 'true'].includes(searchParams.get('withBalance') ?? '')) {
+    const balances = await readPartyBalances(prisma, 'ar', orgId, data);
+    return listResponse(data.map(c => ({ ...c, balance: balances.get(c.id) ?? 0 })), total, page, limit);
+  }
   return listResponse(data, total, page, limit);
 });
 

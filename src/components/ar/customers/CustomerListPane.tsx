@@ -26,7 +26,7 @@ const CustomerListPane = (): React.ReactElement => {
     const [searchTerm, setSearchTerm] = useState('');
     const [filters, setFilters] = useState<CustomerFilters>({ category: '', status: '' });
     const paging = useCatalogPagination({ search: searchTerm.trim(), status: filters.status ? catalogStatus(filters.status) : 'ALL', category: filters.category });
-    const { data: cuResult, isLoading, isFetching, error } = useCustomers(paging.query);
+    const { data: cuResult, isLoading, isFetching, error } = useCustomers({ ...paging.query, withBalance: 1 });
     const customerList = useMemo(() => cuResult?.data ?? [], [cuResult?.data]);
 
     const filteredData = customerList;
