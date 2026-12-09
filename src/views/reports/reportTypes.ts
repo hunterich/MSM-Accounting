@@ -492,6 +492,8 @@ export interface StockValuationItem {
   name: string;
   categoryId: string | null;
   unit: string;
+  /** False for a deactivated item still holding quantity or value on the date. */
+  isActive?: boolean;
   totalQty: number;
   avgCost: number;
   totalValue: number;

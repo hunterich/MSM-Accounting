@@ -76,7 +76,10 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
             {valRows.map((row) => (
               <tr key={row.itemId} className="hover:bg-neutral-50">
                 <td className="p-3 border border-neutral-200 font-mono text-xs">{row.sku}</td>
-                <td className="p-3 border border-neutral-200">{row.name}</td>
+                <td className="p-3 border border-neutral-200">
+                  {row.isActive === false && <span className="mr-2 rounded border border-warning-300 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-800">Inactive</span>}
+                  {row.name}
+                </td>
                 <td className="p-3 border border-neutral-200 text-neutral-600">
                   {(row.categoryId && categoryNameById.get(row.categoryId)) || '—'}
                 </td>

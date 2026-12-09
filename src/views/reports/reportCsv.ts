@@ -556,7 +556,7 @@ export const buildInventoryCsv = (report: ReportDefinition, data: Record<string,
     let csv = 'SKU,Item Name,Category,Qty on Hand,Avg Unit Cost,Total Value\n';
     csv += rows.map((row) => [
       escapeCsvCell(row.sku),
-      escapeCsvCell(row.name),
+      escapeCsvCell(row.isActive === false ? `${row.name} (inactive)` : row.name),
       escapeCsvCell((row.categoryId && categoryNameById.get(row.categoryId)) || ''),
       row.totalQty,
       row.avgCost,

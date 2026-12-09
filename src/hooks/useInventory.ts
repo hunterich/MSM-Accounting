@@ -339,6 +339,8 @@ export interface StockValuationRow {
     itemId: string;
     sku: string;
     itemName: string;
+    /** False for a deactivated item still holding quantity or value. */
+    isActive?: boolean;
     category?: string;
     categoryId?: string;
     qtyOnHand: number;
@@ -360,6 +362,7 @@ interface RawStockValuationItem {
     name: string;
     categoryId: string | null;
     unit: string;
+    isActive?: boolean;
     totalQty: number | string;
     avgCost: number | string;
     totalValue: number | string;
@@ -378,6 +381,7 @@ export function mapStockValuationResponse(res: RawStockValuationResponse): Stock
             itemId: it.itemId,
             sku: it.sku,
             itemName: it.name,
+            isActive: it.isActive !== false,
             categoryId: it.categoryId ?? undefined,
             qtyOnHand: Number(it.totalQty ?? 0),
             avgUnitCost: Number(it.avgCost ?? 0),

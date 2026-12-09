@@ -50,13 +50,21 @@ const StockValuation: React.FC = () => {
                 { label: 'Avg Unit Cost', key: 'avgUnitCost' },
                 { label: 'Total Value', key: 'totalValue' },
             ],
-            rows as unknown as Record<string, unknown>[],
+            rows.map((r) => ({ ...r, itemName: r.isActive === false ? `${r.itemName} (inactive)` : r.itemName })) as unknown as Record<string, unknown>[],
         );
     };
 
     const columns: TableColumn<StockValuationRow & Record<string, unknown>>[] = [
         { key: 'sku', label: 'SKU', sortable: true },
-        { key: 'itemName', label: 'Item Name', sortable: true },
+        {
+            key: 'itemName', label: 'Item Name', sortable: true,
+            render: (val, row) => (
+                <>
+                    {row.isActive === false && <span className="mr-2 rounded border border-warning-300 bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-800">Inactive</span>}
+                    {val as string}
+                </>
+            ),
+        },
         { key: 'category', label: 'Category', sortable: true },
         {
             key: 'qtyOnHand', label: 'Qty on Hand', align: 'right',
