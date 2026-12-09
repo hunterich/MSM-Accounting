@@ -96,6 +96,16 @@ export interface ShopeeLineItem {
     shopeeDiscount: number;
 }
 
+/** One line Shopee reports as returned (or under a return request) on an order. */
+export interface ShopeeReturnLine {
+    sku: string;
+    description: string;
+    /** Returned quantity from the export; 0 when only a status is given. */
+    quantity: number;
+    /** Shopee's return/cancellation status text, e.g. "Permintaan Disetujui". */
+    status: string;
+}
+
 /** A fully parsed Shopee order (one order may have multiple line items). */
 export interface ParsedShopeeOrder {
     orderNumber: string;
@@ -104,8 +114,12 @@ export interface ParsedShopeeOrder {
     completionDate: string | null;
     shipmentDate?: string | null;
     orderStatus?: string;
-    /** Secondary Shopee export fields indicate a return/cancellation needing review. */
-    requiresReturnReview?: boolean;
+    /**
+     * Lines Shopee reports as returned or under a return/cancellation request.
+     * The order is still imported as the full original sale; these lines are
+     * recorded later as a linked sales return once the goods are received.
+     */
+    returns?: ShopeeReturnLine[];
     buyerUsername: string;
     recipientName: string;
     phone: string;
@@ -545,16 +559,29 @@ export async function parseShopeeExcel(
             return !(orderNum && !/\d/.test(orderNum));
         });
 
-    // A return may be shown only on one SKU row; capture it for the entire
-    // order before filtering. These fields never change the sale quantities.
-    const ordersNeedingReturnReview = new Set<string>();
+    // Record the lines Shopee reports as returned before filtering. These fields
+    // never change the sale: the shipped order is imported in full and the
+    // return is recorded separately (sales return + credit note) when the
+    // goods arrive, which is also what settlement matches the refund against.
+    const returnsByOrder = new Map<string, ShopeeReturnLine[]>();
     if (platform?.toLowerCase() !== 'tiktok') {
         for (const row of mappedRows) {
-            const status = String(row.cancellationReturnStatus ?? '').trim();
-            const hasStatus = status !== '' && !/^(?:[-–—]+|0|n\/?a)$/i.test(status);
-            if (hasStatus || parseNum(row.returnedQuantity) > 0) {
-                ordersNeedingReturnReview.add(String(row.orderNumber ?? '').trim());
-            }
+            const rawStatus = String(row.cancellationReturnStatus ?? '').trim();
+            const status = /^(?:[-–—]+|0|n\/?a)$/i.test(rawStatus) ? '' : rawStatus;
+            const quantity = Math.max(0, parseNum(row.returnedQuantity));
+            if (!status && quantity === 0) continue;
+            // A rejected request leaves the sale as it was: nothing to record.
+            if (quantity === 0 && /ditolak|rejected|declined/i.test(status)) continue;
+            const orderNumber = String(row.orderNumber ?? '').trim();
+            const productName = String(row.productName ?? '').trim();
+            const variation = String(row.variationName ?? '').trim();
+            const line: ShopeeReturnLine = {
+                sku: String(row.skuReference ?? '').trim() || String(row.parentSKU ?? '').trim(),
+                description: variation ? `${productName} - ${variation}` : productName,
+                quantity,
+                status,
+            };
+            returnsByOrder.set(orderNumber, [...(returnsByOrder.get(orderNumber) ?? []), line]);
         }
     }
 
@@ -652,7 +679,7 @@ export async function parseShopeeExcel(
             completionDate: parseDateCell(first.orderCompletedTime),
             shipmentDate: parseDateCell(first.shipmentTime) || (isMarketplaceShippedStatus(String(first.orderStatus ?? '')) ? parseDateCell(first.shippingArrangedTime) : null),
             orderStatus: String(first.orderStatus ?? '').trim(),
-            requiresReturnReview: ordersNeedingReturnReview.has(orderNumber),
+            returns: returnsByOrder.get(orderNumber) ?? [],
             buyerUsername: String(first.buyerUsername ?? '').trim(),
             recipientName: String(first.recipientName ?? '').trim(),
             phone: String(first.phone ?? '').trim(),

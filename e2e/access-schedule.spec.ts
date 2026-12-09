@@ -92,7 +92,7 @@ async function seedImportCheckpoint(page: Page, legacy = false) {
     localStorage.setItem(key, JSON.stringify({ version: 1, data: {
       step: 'configure', shopId: 'shop', localMappings: { 'QA-SKU': 'item' }, recordPayment: false, fallbackDate: '', importResult: null,
       parseResult: { parsedOrders: [{ orderNumber: 'QA-ORDER', orderDate: '2026-10-19', completionDate: '2026-10-19', paymentDate: null,
-        shipmentDate: '2026-10-19', orderStatus: 'Telah Dikirim', sourceTotal: '100.00', ...(legacy ? {} : { requiresReturnReview: false }),
+        shipmentDate: '2026-10-19', orderStatus: 'Telah Dikirim', sourceTotal: '100.00', ...(legacy ? {} : { returns: [] }),
         buyerUsername: 'Buyer', recipientName: 'Buyer', phone: '', shippingAddress: '', city: '', province: '', paymentMethod: '', trackingNumber: '', totalPayment: 100, totalProductAmount: 100,
         items: [{ productName: 'QA product', variationName: '', priceAfterDiscount: 100, quantity: 1, productTotal: 100, parentSKU: 'QA-SKU', skuReference: 'QA-SKU', sellerDiscount: 0, shopeeDiscount: 0 }] }],
         uniqueProducts: [{ key: 'QA-SKU', productName: 'QA product', variationName: '', parentSKU: 'QA-SKU', skuReference: 'QA-SKU' }], warnings: [], stats: { totalRows: 1, totalOrders: 1, skippedRows: 0, totalAmount: 100 }, headerReport: { resolvedHeaders: {}, missingRequired: [], missingOptional: [], unknownHeaders: [], actualHeaders: [] } },

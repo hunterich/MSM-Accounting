@@ -98,7 +98,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     // Older checkpoints contain already-parsed rows, not the workbook.
     // Require a fresh parse to recover return evidence that was discarded.
     const needsReupload = Boolean(recovered?.parseResult && recovered.step !== 'done' &&
-        recovered.parseResult.parsedOrders.some((order) => typeof order.requiresReturnReview !== 'boolean'));
+        recovered.parseResult.parsedOrders.some((order) => !Array.isArray(order.returns)));
     const { data: connectionsData } = useEcommerceConnections();
     const shops: EcommerceConnection[] = connectionsData?.data ?? [];
     const updateConnection = useUpdateEcommerceConnection();
@@ -265,7 +265,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
             if (!parseResult) return 0;
             let count = 0;
             for (const order of parseResult.parsedOrders) {
-                if (!order.requiresReturnReview && !alreadyImportedOrderNos.has(order.orderNumber) &&
+                if (!alreadyImportedOrderNos.has(order.orderNumber) &&
                     order.items.some((it) => buildProductKey(it) === key)) count++;
             }
             return count;
@@ -276,7 +276,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     const relevantProductKeys = useMemo(() => {
         const keys = new Set<string>();
         for (const order of parseResult?.parsedOrders ?? []) {
-            if (order.requiresReturnReview || alreadyImportedOrderNos.has(order.orderNumber)) continue;
+            if (alreadyImportedOrderNos.has(order.orderNumber)) continue;
             for (const item of order.items) keys.add(buildProductKey(item));
         }
         return keys;
@@ -288,7 +288,6 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         const m = new Map<string, number>();
         if (!parseResult) return m;
         for (const order of parseResult.parsedOrders) {
-            if (order.requiresReturnReview) continue;
             for (const it of order.items) {
                 const key = buildProductKey(it);
                 if (!m.has(key) && it.priceAfterDiscount > 0) m.set(key, it.priceAfterDiscount);
@@ -429,7 +428,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
             totalProductAmount: o.totalProductAmount,
             date: o.shipmentDate,
             paymentMethod: o.paymentMethod,
-            review: o.requiresReturnReview ? 'Return review' : '',
+            review: o.returns?.length ? `Return: ${o.returns.map((r) => `${r.sku || r.description}${r.quantity > 0 ? ` ×${r.quantity}` : ''}`).join(', ')}` : '',
         }));
     }, [parseResult]);
 
@@ -452,8 +451,13 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         setLocalMappings((prev) => ({ ...prev, [productKey]: inventoryItemId }));
     };
 
+    const ordersWithReturns = useMemo(
+        () => parseResult?.parsedOrders.filter((order) => (order.returns?.length ?? 0) > 0) ?? [],
+        [parseResult],
+    );
+
     const ordersMissingAllDates = useMemo(
-        () => parseResult?.parsedOrders.filter((order) => !order.requiresReturnReview && !order.shipmentDate).length ?? 0,
+        () => parseResult?.parsedOrders.filter((order) => !order.shipmentDate).length ?? 0,
         [parseResult],
     );
 
@@ -469,7 +473,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                     issueDate: sourceDate || fallbackDate || new Date().toISOString().slice(0, 10),
                     shipmentDate: sourceDate || fallbackDate || undefined,
                     orderStatus: order.orderStatus,
-                    requiresReturnReview: order.requiresReturnReview,
+                    returns: order.returns ?? [],
                     shippingAddress: [order.shippingAddress, order.city, order.province].filter(Boolean).join(', '),
                     shippingCarrier: order.shippingCarrier || '',
                     trackingNumber: order.trackingNumber || '',
@@ -1069,6 +1073,18 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                 </div>
             )}
 
+            {ordersWithReturns.length > 0 && (
+                <div className="p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-900">
+                    <strong>{ordersWithReturns.length} order{ordersWithReturns.length > 1 ? 's have' : ' has'} a Shopee return</strong>
+                    <p className="mt-1 text-xs">The shipped sale is imported in full, and the returned items are noted on the invoice. When the goods arrive, record a sales return from that invoice. Settlement matches Shopee&apos;s refund to its credit note.</p>
+                    <ul className="mt-2 max-h-36 overflow-y-auto space-y-1 text-xs">
+                        {ordersWithReturns.map((order) => (
+                            <li key={order.orderNumber}><span className="font-mono">{order.orderNumber}</span>: {order.returns!.map((r) => `${r.sku || r.description}${r.quantity > 0 ? ` ×${r.quantity}` : ''}${r.status ? ` (${r.status})` : ''}`).join('; ')}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
             {currentReview && currentReview.amountDifferences > 0 && (
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
                     <strong>{currentReview.amountDifferences} order{currentReview.amountDifferences > 1 ? 's' : ''} differ from the export total</strong>
@@ -1137,6 +1153,26 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                             </div>
                         </div>
                     </div>
+
+                    {(importResult.returnsToRecord?.length ?? 0) > 0 && (
+                        <div className="w-full p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-900">
+                            <div className="font-semibold mb-1">
+                                {importResult.returnsToRecord!.length} imported order{importResult.returnsToRecord!.length > 1 ? 's have' : ' has'} a Shopee return to record
+                            </div>
+                            <p className="text-xs mb-2">When the goods arrive, open the invoice and record a sales return for these items, then its refund credit note. Shopee&apos;s settlement refund is matched to that credit note.</p>
+                            <div className="max-h-48 overflow-y-auto">
+                                <ul className="space-y-1 text-xs">
+                                    {importResult.returnsToRecord!.map((r) => (
+                                        <li key={r.orderNo} className="grid grid-cols-[auto_auto_1fr] gap-3 py-1 border-b border-blue-100 last:border-0">
+                                            <span className="font-mono font-medium">{r.orderNo}</span>
+                                            <span className="font-mono">{r.invoiceNumber}</span>
+                                            <span>{r.items}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+                    )}
 
                     {importResult.failed.length > 0 && (
                         <div className="w-full p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">

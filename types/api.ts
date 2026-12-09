@@ -696,7 +696,14 @@ export const marketplaceImportOrderSchema = z.object({
   issueDate: isoDateString,
   shipmentDate: isoDateString.optional(),
   orderStatus: z.string().trim().max(200).optional(),
-  requiresReturnReview: z.boolean().optional(),
+  // Lines the marketplace reports as returned. The shipped sale is still imported
+  // in full; these are noted on the invoice for a later linked sales return.
+  returns: z.array(z.object({
+    sku: z.string().trim().max(200).default(''),
+    description: z.string().trim().max(500).default(''),
+    quantity: ledgerAmountInput,
+    status: z.string().trim().max(200).default(''),
+  })).max(200).optional(),
   shippingAddress: z.string().trim().max(1000).optional(),
   shippingCarrier: z.string().trim().max(200).optional(),
   trackingNumber: z.string().trim().max(200).optional(),
