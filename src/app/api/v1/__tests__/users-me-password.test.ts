@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: { findUnique: vi.fn(), updateMany: vi.fn() },
+    userOrganization: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -32,9 +33,9 @@ import { comparePassword } from '@/lib/password';
 import { credentialStamp, signToken, verifyToken } from '@/lib/auth';
 
 const headers = { 'x-org-id': 'org-a', 'x-user-id': 'u2', 'x-role-type': 'ADMIN', 'content-type': 'application/json' };
-const makeReq = (body: unknown, token = '') =>
+const makeReq = (body: unknown, token = '', requestHeaders: Record<string, string> = headers) =>
   new NextRequest('http://localhost/api/v1/users/me/password', {
-    method: 'POST', headers: { ...headers, cookie: `msm_token=${token}` }, body: JSON.stringify(body),
+    method: 'POST', headers: { ...requestHeaders, cookie: `msm_token=${token}` }, body: JSON.stringify(body),
   });
 
 describe('POST /api/v1/users/me/password', () => {
@@ -54,7 +55,33 @@ describe('POST /api/v1/users/me/password', () => {
     const call = (prisma.user.updateMany as any).mock.calls[0][0];
     expect(call.data.passwordHash).toBe('hashed:fresh123');
     expect(call.data.mustChangePassword).toBe(false);
-    expect(prisma.auditLog.create).toHaveBeenCalledOnce();
+    expect(prisma.auditLog.create).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ organizationId: 'org-a', action: 'CHANGE_PASSWORD' }),
+    });
+    expect(prisma.userOrganization.findMany).not.toHaveBeenCalled();
+    const fresh = await verifyToken(res.cookies.get('msm_token')!.value);
+    expect(fresh?.credentialStamp).toBe(credentialStamp('hashed:fresh123'));
+  });
+
+  it.each([
+    { orgIds: ['org-a', 'org-b'] },
+    { orgIds: [] },
+  ])('changes the password without an active company and audits memberships $orgIds', async ({ orgIds }) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'u2', passwordHash: 'old-hash' } as never);
+    vi.mocked(prisma.userOrganization.findMany).mockResolvedValueOnce(orgIds.map(organizationId => ({ organizationId })) as never);
+    vi.mocked(comparePassword).mockResolvedValueOnce(true);
+    const token = await signToken({
+      userId: 'u2', email: 'u@example.test', memberships: [], credentialStamp: credentialStamp('old-hash'),
+    });
+    const res = await POST(makeReq({ currentPassword: 'temp123ab', newPassword: 'fresh123' }, token, {
+      'x-user-id': 'u2', 'content-type': 'application/json',
+    }));
+    expect(res.status).toBe(200);
+    expect(prisma.userOrganization.findMany).toHaveBeenCalledExactlyOnceWith({
+      where: { userId: 'u2', isActive: true },
+      select: { organizationId: true },
+    });
+    expect(vi.mocked(prisma.auditLog.create).mock.calls.map(([args]) => args.data.organizationId)).toEqual(orgIds);
     const fresh = await verifyToken(res.cookies.get('msm_token')!.value);
     expect(fresh?.credentialStamp).toBe(credentialStamp('hashed:fresh123'));
   });
