@@ -6,7 +6,7 @@ const order = (i: number): MarketplaceImportPayload['orders'][number] => ({
   orderNo: `order-${i}`, issueDate: '2026-06-03', lines: [],
 });
 const payload = { connectionId: 'shop', options: { recordPayment: true }, orders: Array.from({ length: 105 }, (_, i) => order(i)) };
-const response = (created: number): MarketplaceImportResult => ({ created, logisticsUpdated: 0, skipped: 0, failed: [] });
+const response = (created: number): MarketplaceImportResult => ({ created, logisticsUpdated: 0, skipped: 0, failed: [], returnsToRecord: [] });
 
 describe('marketplace posting batches', () => {
   it('sends batches in order and aggregates results and acknowledged progress', async () => {
@@ -34,10 +34,12 @@ describe('marketplace posting batches', () => {
   it('preserves per-order failures and counts from every response', async () => {
     const send = vi.fn()
       .mockResolvedValueOnce({ created: 47, logisticsUpdated: 1, skipped: 1, failed: [{ orderNo: 'order-0', reason: 'blocked' }] })
-      .mockResolvedValueOnce({ created: 49, logisticsUpdated: 0, skipped: 1, failed: [] })
+      .mockResolvedValueOnce({ created: 49, logisticsUpdated: 0, skipped: 1, failed: [],
+        returnsToRecord: [{ orderNo: 'order-60', invoiceNumber: 'INV-0060', items: '211F ×1 (Permintaan Disetujui)' }] })
       .mockResolvedValueOnce(response(5));
     expect(await importMarketplaceBatches(payload, send, () => {})).toEqual({
       created: 101, logisticsUpdated: 1, skipped: 2, failed: [{ orderNo: 'order-0', reason: 'blocked' }],
+      returnsToRecord: [{ orderNo: 'order-60', invoiceNumber: 'INV-0060', items: '211F ×1 (Permintaan Disetujui)' }],
     });
   });
 });

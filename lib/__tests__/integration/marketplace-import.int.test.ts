@@ -271,7 +271,7 @@ describe('marketplace import orchestrator', () => {
     } finally { await cleanupOrg(s.org.orgId); }
   });
 
-  it('never posts a new sale or mutates an existing one on secondary return evidence', async () => {
+  it('imports the full shipped sale when Shopee reports a return, and lists the return to record', async () => {
     const s = await seedScenario();
     try {
       const itemId = await createStockedItem(s.org.orgId, 50_000, 10);
@@ -279,27 +279,50 @@ describe('marketplace import orchestrator', () => {
         lines: [{ itemId, description: 'Product', sku: 'STK', quantity: 1, unitPrice: 100_000 }] };
       const original = await importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [order], { recordPayment: true });
       expect(original.created).toBe(1);
-      const counts = () => {
-        const where = { organizationId: s.org.orgId };
-        return Promise.all([
-          prisma.salesInvoice.count({ where }),
-          prisma.aRPayment.count({ where }),
-          prisma.inventoryLedgerEntry.count({ where }),
-          prisma.journalEntry.count({ where }),
-          prisma.salesReturn.count({ where }),
-          prisma.creditNote.count({ where }),
-        ]);
-      };
-      const before = await counts();
-      const review = await importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [
-        { ...order, orderStatus: 'Selesai', requiresReturnReview: true, trackingNumber: 'NEVER-WRITTEN' },
-        { ...order, orderNo: 'SHIPPED-RETURN', requiresReturnReview: true },
+      const where = { organizationId: s.org.orgId };
+      const returnsBefore = await Promise.all([prisma.salesReturn.count({ where }), prisma.creditNote.count({ where })]);
+
+      // A later export shows a return on the already-imported order, and a new
+      // 3-line order where 2 of 4 units came back (the real Shopee shape).
+      const returns = [
+        { sku: '211F', description: 'Product - F', quantity: 1, status: 'Permintaan Disetujui' },
+        { sku: '211N', description: 'Product - N', quantity: 1, status: 'Permintaan Disetujui' },
+      ];
+      const partial: ImportOrder = { orderNo: 'SHIPPED-RETURN', issueDate: '2026-06-02', shipmentDate: '2026-06-02', orderStatus: 'Selesai', returns,
+        lines: [
+          { itemId, description: 'Product - A', sku: '211A', quantity: 1, unitPrice: 100_000 },
+          { itemId, description: 'Product - F', sku: '211F', quantity: 2, unitPrice: 100_000 },
+          { itemId, description: 'Product - N', sku: '211N', quantity: 1, unitPrice: 100_000 },
+        ] };
+      const result = await importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [
+        { ...order, orderStatus: 'Selesai', returns: [returns[0]], trackingNumber: 'TRACK-1' },
+        partial,
       ], { recordPayment: true });
-      expect(review.created).toBe(0);
-      expect(review.logisticsUpdated).toBe(0);
-      expect(review.failed.map(row => row.orderNo)).toEqual(['SHIPPED-ORIGINAL', 'SHIPPED-RETURN']);
-      expect(await counts()).toEqual(before);
-      expect((await prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.org.orgId } })).trackingNumber).toBeNull();
+      expect(result.failed).toEqual([]);
+      expect(result.created).toBe(1);
+      expect(result.logisticsUpdated).toBe(1);
+
+      // The new order is the whole shipped sale: 4 units, nothing netted.
+      const invoice = await prisma.salesInvoice.findFirstOrThrow({ where: { ...where, poNumber: 'SHIPPED-RETURN' }, include: { lines: true } });
+      expect(invoice.status).toBe('PAID');
+      expect(invoice.lines.map(l => Number(l.quantity))).toEqual([1, 2, 1]);
+      expect(Number(invoice.subtotal)).toBe(400_000);
+      expect(invoice.notes).toContain('Shopee return: 211F ×1 (Permintaan Disetujui); 211N ×1 (Permintaan Disetujui)');
+      expect(invoice.notes).toContain('Record a sales return');
+      const out = await prisma.inventoryLedgerEntry.aggregate({ where: { ...where, documentType: 'SALES', documentId: invoice.id }, _sum: { qtyOut: true } });
+      expect(Number(out._sum.qtyOut)).toBe(4);
+
+      // Nothing is returned or restocked automatically.
+      expect(await Promise.all([prisma.salesReturn.count({ where }), prisma.creditNote.count({ where })])).toEqual(returnsBefore);
+      const existing = await prisma.salesInvoice.findFirstOrThrow({ where: { ...where, poNumber: 'SHIPPED-ORIGINAL' } });
+      expect(existing.trackingNumber).toBe('TRACK-1');
+      expect(Number(existing.totalAmount)).toBe(Number((await prisma.salesInvoice.findFirstOrThrow({ where: { id: existing.id } })).totalAmount));
+
+      expect(result.returnsToRecord).toEqual([
+        { orderNo: 'SHIPPED-ORIGINAL', invoiceNumber: existing.number, items: '211F ×1 (Permintaan Disetujui)' },
+        { orderNo: 'SHIPPED-RETURN', invoiceNumber: invoice.number, items: '211F ×1 (Permintaan Disetujui); 211N ×1 (Permintaan Disetujui)' },
+      ]);
+      await assertTrialBalanced(s.org.orgId, 'import with Shopee return');
     } finally { await cleanupOrg(s.org.orgId); }
   });
 

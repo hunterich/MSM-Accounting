@@ -45,17 +45,36 @@ export interface ImportOrder {
   /** Actual dispatch date. When supplied, it controls every posting date. */
   shipmentDate?: string;
   orderStatus?: string;
-  requiresReturnReview?: boolean;
+  /** Lines Shopee reports as returned; the sale is still imported in full. */
+  returns?: ImportReturnLine[];
   shippingAddress?: string;
   shippingCarrier?: string;
   trackingNumber?: string;
   lines: ImportOrderLine[];
 }
 
-export function marketplaceReturnReviewReason(existingInvoice: boolean): string {
-  return existingInvoice
-    ? 'Shopee reports a possible cancellation or return. Verify its status before recording a linked sales return or credit note. Restock only goods actually received.'
-    : 'Shopee reports a possible cancellation or return. Verify the original shipment and record the original sale separately from any confirmed return.';
+export interface ImportReturnLine {
+  sku: string;
+  description: string;
+  quantity: string | number;
+  status: string;
+}
+
+/** Plain list of returned lines, e.g. "211F ×1 (Permintaan Disetujui); 211N ×1". */
+export function describeMarketplaceReturns(returns: readonly ImportReturnLine[]): string {
+  return returns.map((r) => {
+    const qty = Number(r.quantity) > 0 ? ` ×${Number(r.quantity)}` : ' (quantity not stated)';
+    return `${r.sku || r.description}${qty}${r.status ? ` (${r.status})` : ''}`;
+  }).join('; ');
+}
+
+/**
+ * Invoice note for an order Shopee reports a return on. The shipped sale is
+ * booked in full; the return is a separate, linked sales return and credit note,
+ * recorded once the goods are received. Settlement matches Shopee's refund to it.
+ */
+export function marketplaceReturnNote(returns: readonly ImportReturnLine[]): string {
+  return `Shopee return: ${describeMarketplaceReturns(returns)}. Record a sales return for these items from this invoice when the goods are received; settlement matches Shopee's refund to its credit note.`;
 }
 
 export interface ImportOptions {
@@ -70,6 +89,8 @@ export interface ImportResult {
   logisticsUpdated: number;
   skipped: number;
   failed: Array<{ orderNo: string; reason: string }>;
+  /** Imported (or already imported) orders with a Shopee return still to record. */
+  returnsToRecord: Array<{ orderNo: string; invoiceNumber: string; items: string }>;
 }
 
 export function calculateMarketplaceOrderTotals(
@@ -105,7 +126,7 @@ export async function importMarketplaceOrders(
   options: ImportOptions,
   expectedReviewContext?: string,
 ): Promise<ImportResult> {
-  const result: ImportResult = { created: 0, logisticsUpdated: 0, skipped: 0, failed: [] };
+  const result: ImportResult = { created: 0, logisticsUpdated: 0, skipped: 0, failed: [], returnsToRecord: [] };
 
   // Load the connection ONCE up front; it is constant across the batch.
   const conn = await prisma.ecommerceConnection.findFirst({
@@ -167,6 +188,7 @@ export async function importMarketplaceOrders(
   }
 
   for (const order of orders) {
+    let invoiceNumber = '';
     try {
       // The tx callback returns a discriminator; counters are updated AFTER the
       // transaction commits (mirrors payment-posting) so a Prisma retry of the
@@ -183,10 +205,10 @@ export async function importMarketplaceOrders(
             poNumber: order.orderNo,
             status: { not: 'VOID' },
           },
-          select: { id: true, shippingAddress: true, shippingCarrier: true, trackingNumber: true },
+          select: { id: true, number: true, shippingAddress: true, shippingCarrier: true, trackingNumber: true },
         });
-        if (order.requiresReturnReview) throw new Error(marketplaceReturnReviewReason(Boolean(existing)));
         if (existing) {
+          invoiceNumber = existing.number;
           if (order.orderStatus && isMarketplaceReversalStatus(order.orderStatus)) {
             throw new Error('This imported order needs a linked sales return and credit note. Confirm goods received before restocking; reconcile the credit note with the settlement refund.');
           }
@@ -239,6 +261,7 @@ export async function importMarketplaceOrders(
         }
 
         const number = await nextInvoiceNumber(tx, orgId);
+        invoiceNumber = number;
 
         const invoice = await tx.salesInvoice.create({
           data: {
@@ -251,6 +274,7 @@ export async function importMarketplaceOrders(
             shippingAddress: order.shippingAddress || null,
             shippingCarrier: order.shippingCarrier || null,
             trackingNumber: order.trackingNumber || null,
+            notes: order.returns?.length ? marketplaceReturnNote(order.returns) : null,
             issueDate,
             shippingDate: issueDate,
             // The optional same-date receipt clears AR into the marketplace asset.
@@ -297,6 +321,9 @@ export async function importMarketplaceOrders(
       if (outcome === 'created') result.created += 1;
       else if (outcome === 'logistics_updated') result.logisticsUpdated += 1;
       else result.skipped += 1;
+      if (order.returns?.length && invoiceNumber) {
+        result.returnsToRecord.push({ orderNo: order.orderNo, invoiceNumber, items: describeMarketplaceReturns(order.returns) });
+      }
     } catch (error) {
       result.failed.push({
         orderNo: order.orderNo,

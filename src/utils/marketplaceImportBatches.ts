@@ -16,7 +16,7 @@ export async function importMarketplaceBatches(
   send: (batch: MarketplaceImportPayload & { connectionId: string }) => Promise<MarketplaceImportResult>,
   onProgress: (confirmed: number, total: number) => void,
 ): Promise<MarketplaceImportResult> {
-  const result: MarketplaceImportResult = { created: 0, logisticsUpdated: 0, skipped: 0, failed: [] };
+  const result: MarketplaceImportResult = { created: 0, logisticsUpdated: 0, skipped: 0, failed: [], returnsToRecord: [] };
   const total = payload.orders.length;
   onProgress(0, total);
   for (let offset = 0; offset < total; offset += MARKETPLACE_IMPORT_BATCH_SIZE) {
@@ -31,6 +31,7 @@ export async function importMarketplaceBatches(
     result.logisticsUpdated += batch.logisticsUpdated;
     result.skipped += batch.skipped;
     result.failed.push(...batch.failed);
+    result.returnsToRecord!.push(...(batch.returnsToRecord ?? []));
     onProgress(offset + orders.length, total);
   }
   return result;
