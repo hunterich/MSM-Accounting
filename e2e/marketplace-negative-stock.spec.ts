@@ -1,8 +1,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import * as XLSX from 'xlsx'
 import { accountingCompany, cleanupAccountingCompany, api, choose, db, DATE } from './accounting-helpers'
-import { addCostLayer } from '../lib/inventory-costing'
-import { loadOrgAccountDefaults, resolveAccountDefaultId } from '../lib/account-defaults'
+import { postOpeningStockIfNeeded } from '../lib/inventory-opening'
 
 // ECOM-01 (#182): a marketplace order that sells beyond stock, settled when the
 // goods arrive (approved Weighted Average policy, docs/INV-02-NEGATIVE-STOCK.md).
@@ -47,11 +46,12 @@ test('Shopee order beyond stock is costed at estimate, then settled on the recei
   const { orgId, vendor, customer, item } = await accountingCompany(page)
   // The company does not allow negative stock: marketplace imports do anyway.
   await db.organization.update({ where: { id: orgId }, data: { costingMethod: 'WEIGHTED_AVERAGE', allowNegativeStock: false, taxEnabled: false } })
-  await db.$transaction(async tx => {
-    const accounts = await tx.account.findMany({ where: { organizationId: orgId, isActive: true } })
-    const inventory = resolveAccountDefaultId(accounts, await loadOrgAccountDefaults(tx, orgId), 'inventoryAsset')
-    await addCostLayer(tx, orgId, item.id, null, 5, 1000, 'PURCHASE', 'negative-stock-e2e', new Date('2026-09-01'), undefined, inventory)
-  })
+  // Opening stock of 5 at 1,000 with its journal, so the Inventory account
+  // matches the stock ledger throughout.
+  await db.item.update({ where: { id: item.id }, data: { openingStock: 5, costPrice: 1000 } })
+  await db.$transaction(tx => postOpeningStockIfNeeded(tx, orgId, item.id, new Date('2026-09-01')))
+  expect(await stock(orgId)).toEqual({ quantity: 5, value: 5000 })
+  expect(await balance(orgId, '1-1300')).toBe(5000)
   const wallet = await db.bankAccount.create({ data: { organizationId: orgId, name: 'Cash and Bank', bankName: 'Cash and Bank' } })
   const conn = await db.ecommerceConnection.create({ data: {
     organizationId: orgId, platform: 'SHOPEE', shopName: 'Negative stock shop', customerId: customer.id,
