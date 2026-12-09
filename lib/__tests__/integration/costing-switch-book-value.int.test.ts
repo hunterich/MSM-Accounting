@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { postBillToLedger } from '@/lib/bill-posting';
 import { POST as switchCosting } from '@/src/app/api/v1/inventory/recalculate-costing/route';
 import { prisma, createTestOrg, createVendor, createItem, cleanupOrg, disconnect,
-  inventoryLedgerValue, inventoryLotValue, accountBalance } from './harness';
+  inventoryLedgerValue, inventoryLotValue, accountBalance, TEST_ACTOR_ID } from './harness';
 
 afterAll(disconnect);
 
@@ -21,7 +21,7 @@ describe('INV-02: changing the valuation method preserves recorded stock and rec
       }
       const lotsBefore = await prisma.inventoryLot.findMany({ where: { organizationId: org.orgId }, orderBy: { id: 'asc' } });
       const request = new NextRequest('http://localhost/api/v1/inventory/recalculate-costing', {
-        method: 'POST', headers: { 'x-org-id': org.orgId, 'x-user-id': 'finance-reviewer', 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
+        method: 'POST', headers: { 'x-org-id': org.orgId, 'x-user-id': TEST_ACTOR_ID, 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
         body: JSON.stringify({ newMethod: 'WEIGHTED_AVERAGE', effectiveDate: '2026-09-10' }),
       });
       expect((await switchCosting(request)).status).toBe(200);

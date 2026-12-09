@@ -8,7 +8,7 @@ import {
   err,
   listResponse,
   parsePaginationParams,
-  logAudit,
+  logAuditTx,
   nextNumber,
 } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
@@ -161,14 +161,11 @@ export const POST = withPermission(
             runInputs: { adjustments: data.adjustments },
           },
         });
-        return { row, replayed: false };
-      });
-      if (!result.replayed)
-        logAudit({
+        await logAuditTx(tx, {
           orgId,
           actorId: req.headers.get('x-user-id'),
           entityType: 'PayrollRun',
-          entityId: result.row.id,
+          entityId: row.id,
           action: 'CREATE',
           payload: {
             month: data.month,
@@ -176,6 +173,8 @@ export const POST = withPermission(
             runType: data.runType,
           },
         });
+        return { row, replayed: false };
+      });
       return ok(result.row, result.replayed ? 200 : 201);
     } catch (e) {
       return err(

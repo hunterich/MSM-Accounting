@@ -10,7 +10,6 @@
  * Drives the real stock-adjustments POST route against the test DB.
  * Run with:  npm run test:int -- stock-adjustment-draft-posting
  */
-import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST as postStockAdjustment } from '@/src/app/api/v1/stock-adjustments/route';
@@ -25,6 +24,7 @@ import {
   journalEntryCount,
   cleanupOrg,
   disconnect,
+  TEST_ACTOR_ID,
 } from './harness';
 
 afterAll(async () => {
@@ -38,7 +38,7 @@ function makePost(orgId: string, body: unknown): NextRequest {
     method: 'POST',
     headers: new Headers({
       'x-org-id': orgId,
-      'x-user-id': `adj-creator-${randomUUID()}`,
+      'x-user-id': TEST_ACTOR_ID,
       'x-role-type': 'ADMIN',
       'content-type': 'application/json',
     }),

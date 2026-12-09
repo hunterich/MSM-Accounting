@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, ok, err, logAudit } from '@/lib/api-utils';
+import { requireOrg, ok, err, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { createBankAccountInputSchema } from '@/types/api';
@@ -45,8 +45,8 @@ export const POST = withPermission({ module: 'BANKING', action: 'create' }, asyn
     // so the bank GL account reflects it — the cached currentBalance above and
     // the ledger stay in lockstep. No-op for a zero opening balance.
     await postBankOpeningBalance(tx, orgId, created.id, openingBalance, toAccountingDate());
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'BankAccount', entityId: created.id, action: 'CREATE', payload: { name: created.name } });
     return created;
   });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'BankAccount', entityId: account.id, action: 'CREATE', payload: { name: account.name } });
   return ok(account, 201);
 });

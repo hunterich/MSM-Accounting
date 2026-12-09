@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, logAuditTx } from '@/lib/api-utils';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { withPermission } from '@/lib/authz';
 import { createDebitNoteInputSchema } from '@/types/api';
@@ -70,7 +70,7 @@ export const POST = withPermission({ module: 'AP_DEBITS', action: 'create' }, as
     }
     await validateNoteRefundAccount(tx, orgId, d.settlementType, d.settlementAccountId, d.apAccountId);
     const number = await nextNumber(tx, 'DebitNote', 'number', 'DBN', orgId);
-    return tx.debitNote.create({
+    const saved = await tx.debitNote.create({
       data: {
         ...d,
         number,
@@ -81,8 +81,9 @@ export const POST = withPermission({ module: 'AP_DEBITS', action: 'create' }, as
         status: 'DRAFT',
       },
     });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'DebitNote', entityId: saved.id, action: 'CREATE', payload: { number: saved.number } });
+    return saved;
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'DebitNote', entityId: debitNote.id, action: 'CREATE', payload: { number: debitNote.number } });
   return ok(debitNote, 201);
 });

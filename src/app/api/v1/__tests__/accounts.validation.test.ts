@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-vi.mock('@/lib/prisma', () => ({
-  prisma: {
+vi.mock('@/lib/prisma', () => {
+  const prisma: Record<string, unknown> = {
     account: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -14,8 +14,12 @@ vi.mock('@/lib/prisma', () => ({
     journalLine: {
       count: vi.fn(),
     },
-  },
-}));
+    auditLog: { create: vi.fn(async () => ({})) },
+  };
+  // Account writes run in a transaction with their audit row (issue #237).
+  prisma.$transaction = vi.fn(async (cb: (tx: unknown) => unknown) => cb(prisma));
+  return { prisma };
+});
 
 vi.mock('@/lib/cors', () => ({
   withCors: (res: Response) => res,

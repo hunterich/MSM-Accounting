@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, ok, logAudit } from '@/lib/api-utils';
+import { requireOrg, ok, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { ApiError } from '@/lib/errors';
 import { postStockCount } from '@/lib/stock-count-posting';
@@ -36,8 +36,8 @@ export const POST = withPermission({ module: 'INV_ADJ', action: 'create' }, asyn
       lines: count.lines.map((l) => ({ itemId: l.itemId, systemQty: l.systemQty, countedQty: l.countedQty, unitCost: l.unitCost })),
     });
     // Attach the generated adjustment id (status/postedAt were set by the claim).
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockCount', entityId: id, action: 'UPDATE', payload: { action: 'POST' } });
     return tx.stockCount.update({ where: { id }, data: { generatedAdjustmentId } });
   });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockCount', entityId: id, action: 'UPDATE', payload: { action: 'POST' } });
   return ok(result);
 });

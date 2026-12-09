@@ -3,13 +3,14 @@ import { NextRequest } from 'next/server';
 vi.mock('@/lib/prisma', () => ({ prisma: { $transaction: vi.fn(), auditLog: { create: vi.fn(async () => ({})) } } }));
 import { prisma } from '@/lib/prisma';
 import { POST } from '../assets/[id]/activate/route';
+import { withAuditLog } from './audit-tx-stub';
 
 function fixture(over = {}) {
   const asset = { id: 'asset', status: 'DRAFT', assetNo: 'ASSET-1', acquisitionDate: new Date('2026-09-01'),
     category: { depExpenseAccountId: 'dep', accumDepAccountId: 'accum' },
     purchaseLine: { bill: { organizationId: 'org', status: 'OPEN', journalEntryId: 'je', deletedAt: null, voidedAt: null } }, ...over };
   const tx = { $executeRaw: vi.fn(async () => 1), asset: { findFirst: vi.fn(async (_query: unknown) => asset), update: vi.fn(async ({ data }) => ({ ...asset, ...data })) }, account: { findFirst: vi.fn(async () => ({ id: 'account' })) } };
-  vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) => cb(withAuditLog(tx)));
   return tx;
 }
 function req(date: string) {

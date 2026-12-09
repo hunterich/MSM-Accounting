@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, ApiError } from '@/lib/api-utils';
+import { ok, err, ApiError, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { calculatePayroll } from '@/lib/payroll-calculation';
 export const runtime = 'nodejs';
@@ -15,17 +15,20 @@ export const POST = withPermission(
       orgId = req.headers.get('x-org-id')!;
     try {
       const run = await prisma.$transaction(
-        (tx) => calculatePayroll(tx, orgId, id),
+        async (tx) => {
+          const calculated = await calculatePayroll(tx, orgId, id);
+          await logAuditTx(tx, {
+            orgId,
+            actorId: req.headers.get('x-user-id'),
+            entityType: 'PayrollRun',
+            entityId: id,
+            action: 'UPDATE',
+            payload: { action: 'CALCULATE', employees: calculated.lines.length },
+          });
+          return calculated;
+        },
         { timeout: 60000 },
       );
-      logAudit({
-        orgId,
-        actorId: req.headers.get('x-user-id'),
-        entityType: 'PayrollRun',
-        entityId: id,
-        action: 'UPDATE',
-        payload: { action: 'CALCULATE', employees: run.lines.length },
-      });
       return ok(run);
     } catch (e) {
       return err(

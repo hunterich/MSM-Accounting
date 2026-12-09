@@ -10,7 +10,7 @@ import {
   ok,
   requireOrg,
   withHandler,
-  logAudit,
+  logAuditTx,
 } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { routeForApproval } from '@/lib/approval/engine';
@@ -132,21 +132,21 @@ export const POST = withPermission({ module: 'AR_INVOICES', action: 'create' }, 
 
     // 9. Return result. Reflect the held status so callers don't show the
     // invoice as live when it was actually routed for approval.
-    return {
+    const saved = {
       invoiceId: invoice.id,
       invoiceNumber: invoice.number,
       nextRunDate: newNextRunDate,
       status: heldForApproval ? 'PENDING_APPROVAL' : template.autoPost ? 'SENT' : 'DRAFT',
     };
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'SalesInvoice',
-    entityId: result.invoiceId,
-    action: 'CREATE',
-    payload: { number: result.invoiceNumber, recurringInvoiceId: id, source: 'MANUAL_GENERATE' },
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'SalesInvoice',
+      entityId: saved.invoiceId,
+      action: 'CREATE',
+      payload: { number: saved.invoiceNumber, recurringInvoiceId: id, source: 'MANUAL_GENERATE' },
+    });
+    return saved;
   });
 
   return ok(result, 201);

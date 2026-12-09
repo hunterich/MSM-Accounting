@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams } from '@/lib/api-utils';
+import { ApiError, err, listResponse, ok, parsePaginationParams, logAuditTx } from '@/lib/api-utils';
 import { accountingPeriodInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
@@ -93,17 +93,19 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'create' }, asy
 
   await ensureNoOverlap(orgId, payload.startDate, payload.endDate);
 
-  const period = await prisma.accountingPeriod.create({
-    data: payload,
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'AccountingPeriod',
-    entityId: period.id,
-    action: 'CREATE',
-    payload: body,
+  const period = await prisma.$transaction(async (tx) => {
+    const period = await tx.accountingPeriod.create({
+      data: payload,
+    });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'AccountingPeriod',
+      entityId: period.id,
+      action: 'CREATE',
+      payload: body,
+    });
+    return period;
   });
 
   return ok(period, 201);

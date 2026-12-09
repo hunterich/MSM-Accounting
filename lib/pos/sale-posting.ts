@@ -38,6 +38,8 @@ export interface PosSaleResult {
   totalAmount: number;
   change: number;
   breakdown: PosSaleBreakdown;
+  /** True when this clientSaleId was already posted and the original sale is returned unchanged. */
+  replayed: boolean;
 }
 
 /**
@@ -92,6 +94,7 @@ export async function postPosSale(
       totalAmount: totalAmount.toNumber(),
       change: existing.tenders.reduce((sum, tender) => sum.plus(tender.changeGiven), new MoneyDecimal(0)).toNumber(),
       breakdown: posSaleBreakdown({ subtotal, taxAmount, serviceChargeNet: totalAmount.minus(subtotal).minus(taxAmount) }),
+      replayed: true,
     };
   }
 
@@ -306,6 +309,6 @@ export async function postPosSale(
 
   return {
     posSaleId: posSale.id, salesInvoiceId: invoice.id, totalAmount: totalAmount.toNumber(),
-    change: change.toNumber(), breakdown: posSaleBreakdown(pricing),
+    change: change.toNumber(), breakdown: posSaleBreakdown(pricing), replayed: false,
   };
 }

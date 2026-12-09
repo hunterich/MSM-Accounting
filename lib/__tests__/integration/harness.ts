@@ -116,6 +116,21 @@ export interface TestOrg {
   accounts: Record<AccountRole, string>;
 }
 
+/**
+ * A real User row for routes' `x-user-id`. Financial routes write their audit
+ * row inside the transaction, and AuditLog.actorId references User, so an
+ * invented id would fail the whole request. Created by createTestOrg.
+ */
+export const TEST_ACTOR_ID = 'integration-test-actor';
+
+async function ensureTestActor(): Promise<void> {
+  // ON CONFLICT: parallel test files may create it at the same time.
+  await prisma.$executeRaw`
+    INSERT INTO "User" ("id", "email", "fullName", "updatedAt")
+    VALUES (${TEST_ACTOR_ID}, 'integration-test-actor@test.local', 'Integration test actor', now())
+    ON CONFLICT DO NOTHING`;
+}
+
 let uniqueCounter = 0;
 function uniqueSuffix(): string {
   uniqueCounter += 1;
@@ -128,6 +143,7 @@ export async function createTestOrg(opts?: {
   /** Needed by anything that derives a fiscal year (year-end close). */
   fiscalYearStart?: Date;
 }): Promise<TestOrg> {
+  await ensureTestActor();
   const tag = uniqueSuffix();
   const org = await prisma.organization.create({
     data: {

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, ApiError } from '@/lib/api-utils';
+import { ok, err, ApiError, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { assertPeriodOpen } from '@/lib/period-guard';
 import { assertNoDirectControlPosting } from '@/lib/control-account-guard';
@@ -135,12 +135,12 @@ export const PUT = withPermission({ module: 'GL_JOURNAL', action: 'edit' }, asyn
       })),
     });
     await syncAccountPostingFlags(tx, orgId, touchedAccountIds);
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'JournalEntry', entityId: id, action: 'UPDATE', payload: body });
     return tx.journalEntry.findFirst({
       where: { id, organizationId: orgId },
       include: { lines: { include: { account: { select: { code: true, name: true } } } } },
     });
   });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'JournalEntry', entityId: id, action: 'UPDATE', payload: body });
   return ok(updated);
 });
 
@@ -156,7 +156,7 @@ export const DELETE = withPermission({ module: 'GL_JOURNAL', action: 'delete' },
   await prisma.$transaction(async (tx) => {
     await tx.journalEntry.delete({ where: { id, organizationId: orgId } });
     await syncAccountPostingFlags(tx, orgId, existing.lines.map((line) => line.accountId));
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'JournalEntry', entityId: id, action: 'DELETE', payload: null });
   });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'JournalEntry', entityId: id, action: 'DELETE', payload: null });
   return ok({ deleted: true });
 });

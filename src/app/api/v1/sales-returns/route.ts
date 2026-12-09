@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, logAuditTx } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { postSalesReturnOnApproval } from '@/lib/sales-return-posting';
 import { routeForApproval } from '@/lib/approval/engine';
@@ -126,12 +126,13 @@ export const POST = withPermission({ module: 'AR_CREDITS', action: 'create' }, a
       }
     }
 
-    return tx.salesReturn.findUniqueOrThrow({
+    const saved = await tx.salesReturn.findUniqueOrThrow({
       where: { id: created.id },
       include: { lines: true },
     });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'SalesReturn', entityId: saved.id, action: 'CREATE', payload: { number: saved.number } });
+    return saved;
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'SalesReturn', entityId: salesReturn.id, action: 'CREATE', payload: { number: salesReturn.number } });
   return ok(salesReturn, 201);
 });

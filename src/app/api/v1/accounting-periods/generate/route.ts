@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, logAudit, ok, requireAuth } from '@/lib/api-utils';
+import { ApiError, ok, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { buildFiscalYearPeriods } from '@/lib/organization/bootstrap';
 
@@ -75,19 +75,16 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'create' }, asy
         status: 'OPEN' as const,
       })),
     });
-    return result.count;
-  });
-
-  if (created > 0) {
-    logAudit({
+    await logAuditTx(tx, {
       orgId,
       actorId: userId,
       entityType: 'AccountingPeriod',
       entityId: orgId,
       action: 'CREATE',
-      payload: { action: 'generate', created, fiscalYearStart: fiscalStart.toISOString() },
+      payload: { action: 'generate', created: result.count, fiscalYearStart: fiscalStart.toISOString() },
     });
-  }
+    return result.count;
+  });
 
   return ok({ created });
 });

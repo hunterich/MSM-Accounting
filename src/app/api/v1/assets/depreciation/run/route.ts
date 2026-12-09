@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, logAudit, ok, requireOrg } from '@/lib/api-utils';
+import { ApiError, err, ok, requireOrg, logAuditTx } from '@/lib/api-utils';
 import { allocateJournalEntryNumber } from '@/lib/journal-posting';
 import { toAccountingDate } from '@/lib/accounting-date';
 import { withPermission } from '@/lib/authz';
@@ -240,16 +240,15 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
       throw new ApiError('No depreciation to record — all assets may be fully depreciated', 422);
     }
 
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'AssetDepreciation',
+      entityId: `${year}-${month}`,
+      action: 'CREATE',
+      payload: { month, year, assetsProcessed: processedResults.length },
+    });
     return processedResults;
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'AssetDepreciation',
-    entityId: `${year}-${month}`,
-    action: 'CREATE',
-    payload: { month, year, assetsProcessed: results.length },
   });
 
   return ok({

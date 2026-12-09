@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, err, ok, listResponse, nextNumber, logAudit, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { requireOrg, err, ok, listResponse, nextNumber, parsePaginationParams, validateForeignKey, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { stockCountCreateSchema } from '@/types/api';
 
@@ -95,12 +95,13 @@ export const POST = withPermission({ module: 'INV_ADJ', action: 'create' }, asyn
         })),
       });
     }
-    return tx.stockCount.findUnique({
+    const saved = await tx.stockCount.findUnique({
       where: { id: count.id },
       include: { lines: { include: { item: { select: { id: true, name: true, sku: true } } }, orderBy: { lineNo: 'asc' } } },
     });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockCount', entityId: saved!.id, action: 'CREATE', payload: { number: saved!.number } });
+    return saved;
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockCount', entityId: result!.id, action: 'CREATE', payload: { number: result!.number } });
   return ok(result, 201);
 });

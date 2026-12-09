@@ -16,6 +16,7 @@ import { voidApPayment } from '@/lib/payment-void';
 import { ApiError } from '@/lib/errors';
 import { POST as voidRoute } from '../ap-payments/[id]/void/route';
 import { DELETE as deletePayment } from '../ap-payments/[id]/route';
+import { withAuditLog } from './audit-tx-stub';
 
 function post() {
   return new NextRequest('http://localhost/api/v1/ap-payments/pay-1/void', {
@@ -31,12 +32,12 @@ const params = { params: Promise.resolve({ id: 'pay-1' }) };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) => cb({ aPPayment: prisma.aPPayment, $queryRaw: vi.fn(async () => []) }));
+  vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) => cb(withAuditLog({ aPPayment: prisma.aPPayment, $queryRaw: vi.fn(async () => []) })));
 });
 
 it('void route reverses and returns the payment', async () => {
   const tx = { aPPayment: { findFirst: vi.fn(async () => ({ id: 'pay-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
 
   const res = await voidRoute(post(), params);
   expect(res.status).toBe(200);
@@ -44,7 +45,7 @@ it('void route reverses and returns the payment', async () => {
 });
 
 it('void route maps a guard failure to its status', async () => {
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb({ aPPayment: { findFirst: vi.fn() } }));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog({ aPPayment: { findFirst: vi.fn() } })));
   vi.mocked(voidApPayment).mockRejectedValueOnce(new ApiError('AP payment is already voided', 422));
   const res = await voidRoute(post(), params);
   expect(res.status).toBe(422);

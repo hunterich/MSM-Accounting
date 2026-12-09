@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { ok, err, requireOrg, requireAuth, logAudit } from '@/lib/api-utils';
+import { ok, err, requireOrg, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission, authActor } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
 import { createUserInputSchema } from '@/types/api';
@@ -72,8 +72,8 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'create' }, asy
   const created = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({ data: { email, fullName: d.fullName, passwordHash, mustChangePassword: true } });
     await tx.userOrganization.create({ data: { userId: user.id, organizationId: orgId, roleId: d.roleId, isActive: true } });
+    await logAuditTx(tx, { orgId, actorId, entityType: 'User', entityId: user.id, action: 'CREATE', payload: { email: user.email } });
     return user;
   });
-  logAudit({ orgId, actorId, entityType: 'User', entityId: created.id, action: 'CREATE', payload: { email: created.email } });
   return ok({ id: created.id, email: created.email, fullName: created.fullName, temporaryPassword: d.password ? undefined : tempPassword }, 201);
 });

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { ok, err, requireAuth, logAudit } from '@/lib/api-utils';
+import { ok, err, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission, authActor } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
 import { assignUserRoleInputSchema } from '@/types/api';
@@ -46,10 +46,12 @@ export const PUT = withPermission({ module: 'SETTINGS', action: 'edit' }, async 
     if (otherAdmins === 0) return err('This would leave the organization with no administrator', 409);
   }
 
-  await prisma.userOrganization.update({
-    where: { userId_organizationId: { userId: targetUserId, organizationId: orgId } },
-    data: { roleId: parsed.data.roleId },
+  await prisma.$transaction(async (tx) => {
+    await tx.userOrganization.update({
+      where: { userId_organizationId: { userId: targetUserId, organizationId: orgId } },
+      data: { roleId: parsed.data.roleId },
+    });
+    await logAuditTx(tx, { orgId, actorId, entityType: 'UserOrganization', entityId: membership.id, action: 'UPDATE', payload: { targetUserId, roleId: parsed.data.roleId } });
   });
-  logAudit({ orgId, actorId, entityType: 'UserOrganization', entityId: membership.id, action: 'UPDATE', payload: { targetUserId, roleId: parsed.data.roleId } });
   return ok({ userId: targetUserId, roleId: parsed.data.roleId });
 });
