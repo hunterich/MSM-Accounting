@@ -5,7 +5,9 @@
  * the end-to-end accounting outcome: a marketplace order becomes a PAID,
  * fully-GL-posted SalesInvoice (revenue + COGS + settlement receipt), the import
  * is idempotent by poNumber, an inactive item rejects the whole order, and a
- * zero-stock item still imports (negative stock allowed for imports).
+ * zero-stock item still imports (negative stock allowed for imports), and a
+ * Weighted Average order beyond stock settles its cost on the later receipt
+ * date (INV-02 policy, docs/INV-02-NEGATIVE-STOCK.md).
  *
  * Run with: npm run test:int
  */
@@ -15,9 +17,14 @@ import { previewMarketplaceOrders, type PreviewOrder } from '../../marketplace-i
 import { importMarketplaceBatches, MarketplaceBatchError } from '@/src/utils/marketplaceImportBatches';
 import { previewMarketplaceBatches } from '@/src/utils/marketplacePreviewBatches';
 import { postOpeningStockIfNeeded } from '../../inventory-opening';
+import { postBillToLedger } from '../../bill-posting';
 import {
   prisma,
   createTestOrg,
+  createItem,
+  createVendor,
+  accountBalance,
+  inventoryLedgerValue,
   assertTrialBalanced,
   cleanupOrg,
   disconnect,
@@ -168,8 +175,8 @@ interface Scenario {
   connectionId: string;
 }
 
-async function seedScenario(): Promise<Scenario> {
-  const org = await createTestOrg();
+async function seedScenario(orgOptions?: Parameters<typeof createTestOrg>[0]): Promise<Scenario> {
+  const org = await createTestOrg(orgOptions);
   const userId = await createUser();
   const customerId = await createCustomer(org.orgId);
   const bankId = await createSettlementBank(org.orgId);
@@ -547,6 +554,107 @@ describe('marketplace import orchestrator', () => {
 
     await assertTrialBalanced(s.org.orgId, 'marketplace zero-stock');
     await cleanupOrg(s.org.orgId);
+  });
+
+  // ECOM-01 (#182): a marketplace order may sell beyond stock. Under the
+  // approved Weighted Average policy the sale keeps its estimated cost, and
+  // the difference posts to COGS on the date the goods actually arrive.
+  describe('negative stock settled at the receipt date', () => {
+    const SALE_DATE = '2026-09-12';
+    const RECEIPT_DATE = '2026-10-02';
+
+    async function oversell(receiptPrice: number) {
+      // The org does not allow negative stock: marketplace imports do anyway.
+      const s = await seedScenario({ costingMethod: 'WEIGHTED_AVERAGE', allowNegativeStock: false });
+      const itemId = await createItem(s.org.orgId, 100);
+      const vendorId = await createVendor(s.org.orgId);
+      let billNo = 0;
+      const receive = async (quantity: number, price: number, date: string) => {
+        const number = `NEG-BILL-${++billNo}`;
+        const bill = await prisma.bill.create({ data: {
+          organizationId: s.org.orgId, vendorId, number, vendorInvoiceNo: number, issueDate: new Date(date), status: 'OPEN',
+          totalAmount: quantity * price,
+          lines: { create: { itemId, lineNo: 1, description: 'Stock', quantity, price, lineTotal: quantity * price } },
+        }, include: { lines: true } });
+        await prisma.$transaction(tx => postBillToLedger(tx, s.org.orgId, bill));
+      };
+      await receive(5, 100, '2026-09-01');
+
+      const order: ImportOrder = {
+        orderNo: 'NEG-STOCK-1', issueDate: SALE_DATE, shipmentDate: SALE_DATE, orderStatus: 'Shipped',
+        lines: [{ itemId, description: 'Stock', sku: 'NEG', quantity: 7, unitPrice: 300 }],
+      };
+      const imported = await importMarketplaceOrders(s.org.orgId, s.userId, s.connectionId, [order], { recordPayment: true });
+      expect(imported).toMatchObject({ created: 1, failed: [] });
+      const invoice = await prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.org.orgId, poNumber: order.orderNo } });
+      const sale = await prisma.inventoryLedgerEntry.findFirstOrThrow({
+        where: { organizationId: s.org.orgId, documentId: invoice.id, qtyOut: { gt: 0 } }, include: { lotDraws: true },
+      });
+
+      // Sale at estimate: 5 from stock at 100 plus a flagged 2-unit shortfall.
+      expect(Number(sale.qtyOut)).toBe(7);
+      const shortfall = sale.lotDraws.filter(d => d.shortfall);
+      expect(shortfall).toHaveLength(1);
+      expect(Number(shortfall[0].quantity)).toBe(2);
+      expect(await accountBalance(s.org.orgId, s.org.accounts.cogsExpense)).toBe(700);
+      expect(await accountBalance(s.org.orgId, s.org.accounts.inventoryAsset)).toBe(-200);
+      expect(await inventoryLedgerValue(s.org.orgId)).toBe(-200);
+      await assertTrialBalanced(s.org.orgId, 'marketplace sale beyond stock');
+
+      await receive(2, receiptPrice, RECEIPT_DATE);
+      const settlements = await prisma.inventoryShortfallSettlement.findMany({ where: { organizationId: s.org.orgId } });
+      return { s, invoice, sale, shortfall: shortfall[0], settlements };
+    }
+
+    it('posts the extra cost of a dearer receipt to COGS on the receipt date', async () => {
+      const { s, invoice, sale, shortfall, settlements } = await oversell(120);
+      try {
+        expect(settlements).toHaveLength(1);
+        const [settlement] = settlements;
+        expect(settlement).toMatchObject({ saleDrawId: shortfall.id, saleLedgerEntryId: sale.id, reversedAt: null });
+        expect(settlement.date.toISOString().slice(0, 10)).toBe(RECEIPT_DATE);
+        expect(Number(settlement.estimatedValue)).toBe(200);
+        expect(Number(settlement.actualValue)).toBe(240);
+        expect(Number(settlement.cogsAdjustment)).toBe(40);
+
+        // One value-only movement and one Dr COGS / Cr Inventory journal, both on the receipt date.
+        const movement = await prisma.inventoryLedgerEntry.findUniqueOrThrow({ where: { id: settlement.adjustmentLedgerEntryId! } });
+        expect(movement.documentType).toBe('SHORTFALL_SETTLEMENT');
+        expect(movement.date.toISOString().slice(0, 10)).toBe(RECEIPT_DATE);
+        expect(Number(movement.qtyIn) + Number(movement.qtyOut)).toBe(0);
+        const journal = await prisma.journalEntry.findUniqueOrThrow({ where: { id: settlement.journalEntryId! }, include: { lines: true } });
+        expect(journal.date.toISOString().slice(0, 10)).toBe(RECEIPT_DATE);
+        const amount = (accountId: string) => journal.lines.filter(l => l.accountId === accountId)
+          .reduce((sum, l) => sum + Number(l.debit) - Number(l.credit), 0);
+        expect(amount(s.org.accounts.cogsExpense)).toBe(40);
+        expect(amount(s.org.accounts.inventoryAsset)).toBe(-40);
+
+        // Shortage cleared; the marketplace sale itself is untouched.
+        expect(await accountBalance(s.org.orgId, s.org.accounts.cogsExpense)).toBe(740);
+        expect(await accountBalance(s.org.orgId, s.org.accounts.inventoryAsset)).toBe(0);
+        expect(await inventoryLedgerValue(s.org.orgId)).toBe(0);
+        const saleAfter = await prisma.inventoryLedgerEntry.findUniqueOrThrow({ where: { id: sale.id } });
+        expect(Number(saleAfter.qtyOut)).toBe(7);
+        expect(saleAfter.valueChange.toString()).toBe(sale.valueChange.toString());
+        const invoiceAfter = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
+        expect(invoiceAfter).toMatchObject({ status: 'PAID', issueDate: invoice.issueDate });
+        expect(invoiceAfter.totalAmount.toString()).toBe(invoice.totalAmount.toString());
+        await assertTrialBalanced(s.org.orgId, 'marketplace shortfall settled');
+      } finally { await cleanupOrg(s.org.orgId); }
+    });
+
+    it('credits COGS when the receipt is cheaper than the estimate', async () => {
+      const { s, settlements } = await oversell(80);
+      try {
+        expect(settlements).toHaveLength(1);
+        expect(Number(settlements[0].cogsAdjustment)).toBe(-40);
+        expect(settlements[0].date.toISOString().slice(0, 10)).toBe(RECEIPT_DATE);
+        expect(await accountBalance(s.org.orgId, s.org.accounts.cogsExpense)).toBe(660);
+        expect(await accountBalance(s.org.orgId, s.org.accounts.inventoryAsset)).toBe(0);
+        expect(await inventoryLedgerValue(s.org.orgId)).toBe(0);
+        await assertTrialBalanced(s.org.orgId, 'marketplace shortfall settled cheaper');
+      } finally { await cleanupOrg(s.org.orgId); }
+    });
   });
 
   it('stamps the connection sales type onto every imported invoice', async () => {
