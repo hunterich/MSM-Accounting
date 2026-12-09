@@ -469,6 +469,28 @@ describe('settlement reconciliation service', () => {
       await assertTrialBalanced(s.orgId, 'strict Shopee settlement');
     } finally { await cleanupOrg(s.orgId); }
   });
+  it('posts a marketplace rounding difference of up to Rp5 to the rounding account and still refuses larger gaps', async () => {
+    const s = await seedImportedOrder();
+    try {
+      const fee = await createExpenseAccount(s.orgId, `6199-${tag()}`, 'Free Shipping XTRA');
+      const rounding = await createExpenseAccount(s.orgId, `5900-${tag()}`, 'Rounding Difference');
+      const conn = await prisma.ecommerceConnection.findUniqueOrThrow({ where: { id: s.connectionId } });
+      const mapping = conn.mappings as Record<string, Record<string, string>>;
+      await prisma.ecommerceConnection.update({ where: { id: s.connectionId }, data: { mappings: { ...mapping, fees: { ...mapping.fees, freeShippingXtraAccountId: fee }, others: { roundingAccountId: rounding } } } });
+      const order = { orderId: 'ORD1', settlementDate: '2026-06-15', netReleased: s.gross - 10_000, charges: { freeShippingXtraFee: 10_000 }, requireMappedCharges: true };
+      const before = await prisma.journalEntry.count({ where: { organizationId: s.orgId } });
+      const tooLarge = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{ ...order, netReleased: order.netReleased - 6 }] });
+      expect(tooLarge.failed[0].reason).toContain('differs by Rp6.00');
+      expect(await prisma.journalEntry.count({ where: { organizationId: s.orgId } })).toBe(before);
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{ ...order, netReleased: order.netReleased - 2 }] });
+      expect(result.failed).toEqual([]);
+      expect(result.posted).toBe(1);
+      expect(await accountBalance(s.orgId, rounding)).toBe(2);
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBeCloseTo(s.gross - 10_002, 2);
+      await assertTrialBalanced(s.orgId, 'settlement rounding');
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
   it('posts a taxable shipment, later settlement and received return in their respective months', async () => {
     const s = await seedImportedOrder({ tax: true, shipmentDate: '2026-01-31' });
     try {

@@ -43,6 +43,9 @@ import { resolveBankLinkedAssetAccountId } from './account-defaults';
  * credit their GL account and add to what the platform releases. Everything else
  * is a fee/cost the platform withholds and so debits its account.
  */
+/** Largest payout difference treated as marketplace rounding (whole rupiah per item line). */
+export const SETTLEMENT_ROUNDING_LIMIT = new MoneyDecimal(5);
+
 const INCOME_KEYS: SettlementFeeKey[] = ['buyerShipping', 'shippingRebate', 'platformRebate'];
 
 export interface SettlementOrderInput {
@@ -94,6 +97,10 @@ export async function importSettlement(
       ? (conn.mappings as Record<string, Record<string, string | null>>)
       : {};
   const adjustmentAccountId = m.fees?.adjustmentAccountId || null;
+  // Marketplaces round each item line to whole rupiah, so a payout can miss the
+  // invoice by a rupiah or two. With a rounding account on the shop, that small
+  // difference posts there instead of stopping the order.
+  const roundingAccountId = m.others?.roundingAccountId || null;
   const accountFor = (key: SettlementFeeKey): string | null => {
     const [group, field] = KEY_TO_SLOT[key];
     return (m[group]?.[field] as string) || adjustmentAccountId;
@@ -275,7 +282,14 @@ export async function importSettlement(
           // 5. Validate at the precision the journal actually stores.
           const { totalDebit, totalCredit } = normalizeJournalAmounts(lines);
           const plug = totalCredit.minus(totalDebit);
-          if (!plug.isZero()) {
+          if (!plug.isZero() && roundingAccountId && plug.abs().lte(SETTLEMENT_ROUNDING_LIMIT)) {
+            lines.push({
+              accountId: roundingAccountId,
+              description: `Settlement rounding - ${invoice.number}`,
+              debit: plug.gt(0) ? plug : 0,
+              credit: plug.lt(0) ? plug.negated() : 0,
+            });
+          } else if (!plug.isZero()) {
             if (strict) {
               const expected = netReleased.plus(plug);
               throw new Error(`Payout for ${order.orderId} differs by Rp${plug.abs().toFixed(2)} (statement Rp${netReleased.toFixed(2)}, expected Rp${expected.toFixed(2)} from the invoice and mapped charges). Please review the source documents before posting.`);
