@@ -491,6 +491,39 @@ describe('settlement reconciliation service', () => {
     } finally { await cleanupOrg(s.orgId); }
   });
 
+  it('posts grouped fees as one line per account, and a detailed fee line to its own account', async () => {
+    async function settleWith(feeBreakdown: 'grouped' | 'detailed') {
+      const s = await seedImportedOrder();
+      const ams = await createExpenseAccount(s.orgId, `6104-${tag()}`, 'AMS Commission');
+      const conn = await prisma.ecommerceConnection.findUniqueOrThrow({ where: { id: s.connectionId } });
+      const mapping = conn.mappings as Record<string, unknown>;
+      await prisma.ecommerceConnection.update({ where: { id: s.connectionId }, data: { mappings: { ...mapping, feeBreakdown, feeLines: { amsCommissionFee: ams } } as Prisma.InputJsonValue } });
+      const charges = { commissionFee: 10_000, amsCommissionFee: 4_000, orderProcessingFee: 1_000 };
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{ orderId: 'ORD1', settlementDate: '2026-06-15', netReleased: s.gross - 15_000, charges, requireMappedCharges: true }] });
+      expect(result.failed).toEqual([]);
+      const receipt = await prisma.aRPayment.findFirstOrThrow({ where: { organizationId: s.orgId, ecommerceConnectionId: s.connectionId } });
+      const lines = await prisma.journalLine.findMany({ where: { entryId: receipt.settlementJournalId! } });
+      const platformFee = (mapping.fees as Record<string, string>).platformFeeAccountId;
+      await assertTrialBalanced(s.orgId, `fee breakdown ${feeBreakdown}`);
+      return { s, ams, lines, platformFee };
+    }
+    const grouped = await settleWith('grouped');
+    try {
+      const fee = grouped.lines.filter(line => line.accountId === grouped.platformFee);
+      expect(fee.map(line => line.debit.toFixed(2))).toEqual(['15000.00']);
+      expect(fee[0].description).toContain('Service and Additional Platform');
+      expect(grouped.lines.some(line => line.accountId === grouped.ams)).toBe(false);
+    } finally { await cleanupOrg(grouped.s.orgId); }
+    const detailed = await settleWith('detailed');
+    try {
+      expect(detailed.lines.find(line => line.accountId === detailed.platformFee)?.debit.toFixed(2)).toBe('11000.00');
+      const ams = detailed.lines.find(line => line.accountId === detailed.ams);
+      expect(ams?.debit.toFixed(2)).toBe('4000.00');
+      expect(ams?.description).toContain('AMS (affiliate) commission');
+      expect(await accountBalance(detailed.s.orgId, detailed.s.walletAccountId)).toBeCloseTo(detailed.s.gross - 15_000, 2);
+    } finally { await cleanupOrg(detailed.s.orgId); }
+  });
+
   it('posts a taxable shipment, later settlement and received return in their respective months', async () => {
     const s = await seedImportedOrder({ tax: true, shipmentDate: '2026-01-31' });
     try {

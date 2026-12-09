@@ -73,8 +73,11 @@ describe('parseTikTokSettlement', () => {
     expect(result.orders).toEqual([{
       orderId: 'ORD1', netReleased: '55.00', requireMappedCharges: true,
       charges: {
-        refund: '20.00', commissionFee: '2.00', platformServiceFee: '5.00',
-        shippingVariance: '8.00', serviceFee: '4.00', advertisingFee: '3.00',
+        refund: '20.00', commissionFee: '-4.00', dynamicCommissionFee: '6.00',
+        mallServiceFee: '2.00', cashbackServiceFee: '3.00',
+        // Ongkir (8) includes the logistics service fee (5).
+        shippingVariance: '3.00', logisticsServiceFee: '5.00',
+        serviceFee: '4.00', affiliateAdsFee: '3.00',
         orderProcessingFee: '2.00', customTax: '1.00',
       },
     }]);

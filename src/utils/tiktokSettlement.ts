@@ -32,10 +32,12 @@ export async function parseTikTokSettlement(file: File): Promise<SettlementParse
     // The invoice already reflects the seller discount. These other detail
     // columns repeat amounts reflected in the corresponding net column.
     if ((sellerSubtotalCol >= 0 && name === 'diskonpenjual') ||
-        (hasNetShipping && name === 'biayalayananlogistik') ||
         (hasFinalCommission && name === 'biayakomisisebelumdiskon') ||
         (hasSellerNetRefund && name === 'totalpengembaliandanasetelahdiskon')) return undefined;
     if (hasNetShipping && name === 'ongkir') return 'shippingVariance';
+    // Ongkir already includes the logistics service fee; it is split out below
+    // so it can post to its own account.
+    if (hasNetShipping && name === 'biayalayananlogistik') return 'logisticsServiceFee';
     return Object.hasOwn(TIKTOK_COLUMN_TO_KEY, name) ? TIKTOK_COLUMN_TO_KEY[name] : undefined;
   });
   const linkedOrderCol = header.indexOf('idpesananterkait');
@@ -65,6 +67,9 @@ export async function parseTikTokSettlement(file: File): Promise<SettlementParse
       // TikTok reports fees as deductions and fee reversals as credits.
       charges[key] = (charges[key] ?? new MoneyDecimal(0)).minus(v);
     });
+    if (hasNetShipping && charges.logisticsServiceFee) {
+      charges.shippingVariance = (charges.shippingVariance ?? new MoneyDecimal(0)).minus(charges.logisticsServiceFee);
+    }
     if (sellerSubtotalCol >= 0 && totalFeesCol >= 0) {
       const statementFees = readMarketplaceDecimal(row[totalFeesCol], `total fees for ${orderId}`);
       const mappedFees = Object.entries(charges).reduce((sum, [key, amount]) =>

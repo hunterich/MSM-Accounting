@@ -5,6 +5,7 @@ import { corsPreflightResponse, withCors } from '@/lib/cors';
 import { ApiError, listResponse, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { integrationInputSchema } from '@/types/api';
+import { assertMappedAccounts } from '@/lib/shop-mapping-accounts';
 
 export const runtime = 'nodejs';
 
@@ -111,6 +112,7 @@ export const POST = withPermission({ module: 'INTEGRATIONS', action: 'create' },
     const { shopName, platform, status, importStatusFilter, customerId, holdingAccountId, itemMappings, mappings } = parsed.data;
 
     await validateConnectionForeignKeys(orgId, customerId, holdingAccountId);
+    await assertMappedAccounts(orgId, mappings);
 
     const connection = await prisma.$transaction(async (tx) => {
       const existing = await tx.ecommerceConnection.findFirst({

@@ -9,6 +9,7 @@ import { useBankAccounts, useCreateBankAccount } from '../../hooks/useBanking';
 import { useAccountsByType } from '../../hooks/useGL';
 import { useCreateEcommerceConnection, useUpdateEcommerceConnection } from '../../hooks/useIntegrations';
 import { shopMappingsSchema } from '../../../types/api';
+import { FEE_GROUP_LABELS, FEE_LINES, KEY_TO_SLOT, type SettlementFeeKey } from '../../utils/settlementMapping';
 import type {
     EcommerceConnection,
     EcommercePlatform,
@@ -169,7 +170,18 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
     };
     const setOther = (key: keyof NonNullable<ShopMappings['others']>, value: string | null) => {
         setMappings((prev) => ({ ...prev, others: { ...(prev.others ?? {}), [key]: (value ?? '') as never } }));
+        setErrors((e) => ({ ...e, [`others.${key}`]: '' }));
     };
+    const setFeeLine = (key: SettlementFeeKey, value: string | null) => {
+        setMappings((prev) => ({ ...prev, feeLines: { ...(prev.feeLines ?? {}), [key]: value || null } }));
+    };
+    const feeLineOptions = (key: SettlementFeeKey): SelectOption[] => {
+        if (key === 'customTax') return taxOptions;
+        if (key === 'buyerShipping' || key === 'shippingRebate' || key === 'platformRebate') return revenueOptions;
+        return expenseOptions;
+    };
+    const statementLines = platform === 'TikTok' ? FEE_LINES.TIKTOK : FEE_LINES.SHOPEE;
+    const required = <span className="text-danger-600"> *</span>;
 
     const handleQuickCreateCustomer = async () => {
         const trimmed = newCustomerName.trim();
@@ -205,7 +217,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
         }
     };
 
-    const validate = (): boolean => {
+    const validate = (): Record<string, string> => {
         const next: Record<string, string> = {};
         const trimmedName = name.trim();
         if (!trimmedName) next.name = 'Shop name is required.';
@@ -225,17 +237,20 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
         }
 
         setErrors(next);
-        return Object.keys(next).length === 0;
+        return next;
     };
 
+    // Fields shown in the General tab's settlement block, wherever their mapping lives.
+    const GENERAL_TAB_ERRORS = new Set(['others.withholdingTaxAccountId']);
+
     const handleSave = async () => {
-        if (!validate()) {
+        const found = Object.keys(validate());
+        if (found.length) {
             // Switch to the tab where the first error lives so the user sees it.
-            if (errors['shipping.buyerShippingRevenueAccountId'] || Object.keys(errors).some((k) => k.startsWith('shipping.'))) {
-                setTab('shipping');
-            } else if (Object.keys(errors).some((k) => k.startsWith('others.'))) {
-                setTab('others');
-            }
+            const onGeneral = (k: string) => GENERAL_TAB_ERRORS.has(k) || !(k.startsWith('shipping.') || k.startsWith('others.'));
+            if (found.some(onGeneral)) setTab('general');
+            else if (found.some((k) => k.startsWith('shipping.'))) setTab('shipping');
+            else setTab('others');
             return;
         }
         try {
@@ -358,87 +373,118 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                             <div className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Settlement fee accounts</div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label className="form-label">Seller Discount</label>
-                                    <SearchableSelect
-                                        options={expenseOptions}
-                                        value={mappings.fees?.sellerDiscountAccountId ?? ''}
-                                        onChange={(v) => setFee('sellerDiscountAccountId', v)}
-                                        placeholder="Select expense account..."
-                                    />
+                                    <label className="form-label">Additional Merchant Discount{required}</label>
+                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.sellerDiscountAccountId ?? ''} onChange={(v) => setFee('sellerDiscountAccountId', v)} placeholder="Select expense account..." />
+                                    <span className="integrations-field-hint">Seller discounts and promotions.</span>
                                     {fieldErr('fees.sellerDiscountAccountId')}
                                 </div>
                                 <div>
-                                    <label className="form-label">Shipping Variance (Over/Under)</label>
-                                    <SearchableSelect
-                                        options={expenseOptions}
-                                        value={mappings.fees?.shippingVarianceAccountId ?? ''}
-                                        onChange={(v) => setFee('shippingVarianceAccountId', v)}
-                                        placeholder="Select expense account..."
-                                    />
+                                    <label className="form-label">Additional / Deficiency Shipping Expense{required}</label>
+                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.shippingVarianceAccountId ?? ''} onChange={(v) => setFee('shippingVarianceAccountId', v)} placeholder="Select expense account..." />
+                                    <span className="integrations-field-hint">Shipping over/under charges{platform === 'TikTok' ? ' and the logistics service fee' : ''}.</span>
                                     {fieldErr('fees.shippingVarianceAccountId')}
                                 </div>
                                 <div>
-                                    <label className="form-label">Platform Service & Add-ons</label>
-                                    <SearchableSelect
-                                        options={expenseOptions}
-                                        value={mappings.fees?.platformFeeAccountId ?? ''}
-                                        onChange={(v) => setFee('platformFeeAccountId', v)}
-                                        placeholder="Select expense account..."
-                                    />
+                                    <label className="form-label">Service and Additional Platform{required}</label>
+                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.platformFeeAccountId ?? ''} onChange={(v) => setFee('platformFeeAccountId', v)} placeholder="Select expense account..." />
+                                    <span className="integrations-field-hint">{platform === 'TikTok' ? 'Commission, dynamic commission, Mall, cashback and other service fees, order processing and payment fees.' : 'Commission, AMS commission, order processing, transaction and campaign fees.'}</span>
                                     {fieldErr('fees.platformFeeAccountId')}
                                 </div>
                                 <div>
-                                    <label className="form-label">Adjustment Fee</label>
-                                    <SearchableSelect
-                                        options={expenseOptions}
-                                        value={mappings.fees?.adjustmentAccountId ?? ''}
-                                        onChange={(v) => setFee('adjustmentAccountId', v)}
-                                        placeholder="Select expense account..."
-                                    />
+                                    <label className="form-label">Adjustment Fee{required}</label>
+                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.adjustmentAccountId ?? ''} onChange={(v) => setFee('adjustmentAccountId', v)} placeholder="Select expense account..." />
                                     {fieldErr('fees.adjustmentAccountId')}
                                 </div>
                                 <div>
-                                    <label className="form-label">Affiliate Fee</label>
-                                    <SearchableSelect
-                                        options={expenseOptions}
-                                        value={mappings.fees?.affiliateFeeAccountId ?? ''}
-                                        onChange={(v) => setFee('affiliateFeeAccountId', v)}
-                                        placeholder="Select expense account..."
-                                    />
+                                    <label className="form-label">Affiliate Fee{required}</label>
+                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.affiliateFeeAccountId ?? ''} onChange={(v) => setFee('affiliateFeeAccountId', v)} placeholder="Select expense account..." />
+                                    <span className="integrations-field-hint">{platform === 'TikTok' ? 'Affiliate commission (Komisi Afiliasi).' : 'Shopee service fee.'}</span>
                                     {fieldErr('fees.affiliateFeeAccountId')}
+                                </div>
+                                <div>
+                                    <label className="form-label">Advertising Fee</label>
+                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.advertisingFeeAccountId ?? ''} onChange={(v) => setFee('advertisingFeeAccountId', v)} placeholder="Select expense account..." />
+                                    <span className="integrations-field-hint">{platform === 'TikTok' ? 'GMV Max ads and affiliate shop ads commission. ' : ''}Required when a settlement includes this fee.</span>
+                                    {fieldErr('fees.advertisingFeeAccountId')}
+                                </div>
+                                <div>
+                                    <label className="form-label">Withholding Tax (PPh 22){required}</label>
+                                    <SearchableSelect options={taxOptions} value={mappings.others?.withholdingTaxAccountId ?? ''} onChange={(v) => setOther('withholdingTaxAccountId', v)} placeholder="Select liability/expense account..." />
+                                    {fieldErr('others.withholdingTaxAccountId')}
                                 </div>
                                 {platform === 'TikTok' && (
                                     <div>
-                                        <label className="form-label">Advertising Fee</label>
-                                        <SearchableSelect
-                                            options={expenseOptions}
-                                            value={mappings.fees?.advertisingFeeAccountId ?? ''}
-                                            onChange={(v) => setFee('advertisingFeeAccountId', v)}
-                                            placeholder="Select expense account..."
-                                        />
+                                        <label className="form-label">TikTok Growth Xtra Fee</label>
+                                        <SearchableSelect options={expenseOptions} value={mappings.fees?.growthXtraAccountId ?? ''} onChange={(v) => setFee('growthXtraAccountId', v)} placeholder="Select expense account..." />
                                         <span className="integrations-field-hint">Required when a settlement includes this fee.</span>
-                                        {fieldErr('fees.advertisingFeeAccountId')}
+                                        {fieldErr('fees.growthXtraAccountId')}
                                     </div>
                                 )}
-                                <div>
-                                    <label className="form-label">TikTok Growth Xtra Fee</label>
-                                    <SearchableSelect
-                                        options={expenseOptions}
-                                        value={mappings.fees?.growthXtraAccountId ?? ''}
-                                        onChange={(v) => setFee('growthXtraAccountId', v)}
-                                        placeholder="Select expense account..."
-                                    />
-                                    <span className="integrations-field-hint">Required when a settlement includes this fee.</span>
-                                    {fieldErr('fees.growthXtraAccountId')}
-                                </div>
-                                <div>
-                                    <label className="form-label">Shopee Free Shipping XTRA Fee</label>
-                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.freeShippingXtraAccountId ?? ''} onChange={(v) => setFee('freeShippingXtraAccountId', v)} placeholder="Select expense account..." />
-                                </div>
-                                <div>
-                                    <label className="form-label">Shopee Other Fee</label>
-                                    <SearchableSelect options={expenseOptions} value={mappings.fees?.otherPlatformFeeAccountId ?? ''} onChange={(v) => setFee('otherPlatformFeeAccountId', v)} placeholder="Select expense account..." />
-                                </div>
+                                {platform === 'Shopee' && (
+                                    <>
+                                        <div>
+                                            <label className="form-label">Shopee Free Shipping XTRA Fee</label>
+                                            <SearchableSelect options={expenseOptions} value={mappings.fees?.freeShippingXtraAccountId ?? ''} onChange={(v) => setFee('freeShippingXtraAccountId', v)} placeholder="Select expense account..." />
+                                        </div>
+                                        <div>
+                                            <label className="form-label">Shopee Other Fee</label>
+                                            <SearchableSelect options={expenseOptions} value={mappings.fees?.otherPlatformFeeAccountId ?? ''} onChange={(v) => setFee('otherPlatformFeeAccountId', v)} placeholder="Select expense account..." />
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                            <div className="border-t border-neutral-200 pt-3 space-y-2">
+                                <div className="form-label">Fee breakdown</div>
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input type="radio" name="feeBreakdown" className="mt-0.5"
+                                        checked={mappings.feeBreakdown !== 'detailed'}
+                                        onChange={() => setMapping('feeBreakdown', 'grouped')} />
+                                    <span className="text-sm">
+                                        <strong>Grouped</strong>
+                                        <span className="block text-neutral-500 text-xs">Each fee posts to the group account above, one journal line per account.</span>
+                                    </span>
+                                </label>
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input type="radio" name="feeBreakdown" className="mt-0.5"
+                                        checked={mappings.feeBreakdown === 'detailed'}
+                                        onChange={() => setMapping('feeBreakdown', 'detailed')} />
+                                    <span className="text-sm">
+                                        <strong>Detailed</strong>
+                                        <span className="block text-neutral-500 text-xs">Choose an account for each fee on the {platform} statement. A fee left blank posts to its group account.</span>
+                                    </span>
+                                </label>
+                                {mappings.feeBreakdown === 'detailed' && (
+                                    <table className="w-full text-sm" aria-label={`${platform} fee breakdown`}>
+                                        <thead>
+                                            <tr className="text-left text-xs text-neutral-500">
+                                                <th className="py-1 pr-2 font-medium">Fee on the statement</th>
+                                                <th className="py-1 font-medium">Account</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {statementLines.map((line) => {
+                                                const [group, field] = KEY_TO_SLOT[line.key];
+                                                const groupLabel = FEE_GROUP_LABELS[`${group}.${field}`] ?? 'Adjustment Fee';
+                                                return (
+                                                    <tr key={line.key} className="border-t border-neutral-200">
+                                                        <td className="py-1.5 pr-2 align-top">
+                                                            <div>{line.label}</div>
+                                                            <div className="text-xs text-neutral-500">{line.column}</div>
+                                                        </td>
+                                                        <td className="py-1.5 w-1/2">
+                                                            <SearchableSelect
+                                                                options={feeLineOptions(line.key)}
+                                                                value={mappings.feeLines?.[line.key] ?? ''}
+                                                                onChange={(v) => setFeeLine(line.key, v)}
+                                                                placeholder={`Same as ${groupLabel}`}
+                                                            />
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                )}
                             </div>
                             <div className="border-t border-neutral-200 pt-3 space-y-2">
                                 <label className="flex items-start gap-2 cursor-pointer">
@@ -642,16 +688,6 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                 onChange={(v) => setOther('coinCashbackAccountId', v)}
                                 placeholder="Select expense account..."
                             />
-                        </div>
-                        <div>
-                            <label className="form-label">Withholding Tax (PPh 22){mappings.paymentMode === 'settlement_import' && <span className="text-danger-600"> *</span>}</label>
-                            <SearchableSelect
-                                options={taxOptions}
-                                value={mappings.others?.withholdingTaxAccountId ?? ''}
-                                onChange={(v) => setOther('withholdingTaxAccountId', v)}
-                                placeholder="Select liability/expense account..."
-                            />
-                            {fieldErr('others.withholdingTaxAccountId')}
                         </div>
                         <div>
                             <label className="form-label">Rounding</label>

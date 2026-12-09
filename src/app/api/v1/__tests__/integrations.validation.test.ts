@@ -133,4 +133,21 @@ describe('integrations route validation', () => {
     expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
   });
 
+  it('rejects a detailed fee-line account from another company when creating a shop', async () => {
+    vi.mocked(prisma.account.findMany).mockResolvedValueOnce([] as never);
+    const res = await createIntegration(makeReq('org-a', 'POST', {
+      shopName: 'Shop A', platform: 'TIKTOK',
+      mappings: { paymentMode: 'direct', feeBreakdown: 'detailed', feeLines: { mallServiceFee: 'foreign-account' } },
+    }));
+    expect(res.status).toBe(400);
+    expect(prisma.account.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['foreign-account'] }, organizationId: 'org-a' }) }));
+    expect(prisma.ecommerceConnection.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown fee line in a detailed breakdown', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'TIKTOK', shopName: 'Shop', customerId: null, holdingAccountId: null } as never);
+    const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings: { paymentMode: 'direct', feeBreakdown: 'detailed', feeLines: { madeUpFee: 'fee' } } }), params('conn-1'));
+    expect(res.status).toBe(400);
+    expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
+  });
 });
