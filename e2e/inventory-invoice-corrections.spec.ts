@@ -154,12 +154,14 @@ test('Weighted Average tracking notice is visible; a tracked unequal-cost correc
   await assertBalanced(page)
   // Workspace navigation may normalize the URL to /. Wait for the saved
   // editor to close, then explicitly reopen it for the language assertions.
+  // The back office is English-only until it is fully translated, so a stored
+  // Indonesian preference must leave the correction screen in English.
   await expect(page.getByRole('button', { name: 'Save correction', exact: true })).toHaveCount(0)
   await page.evaluate(() => localStorage.setItem('msm-ui-language', JSON.stringify({ state: { language: 'id' }, version: 0 })))
   await page.goto(`/ar/invoices/edit?invoiceId=${invoice.id}`)
-  await expect(page.getByRole('button', { name: 'Simpan koreksi', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Save correction', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('note').filter({ hasText: 'Koreksi memerlukan pelacakan lot stok asal' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save correction', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Simpan koreksi', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('note').filter({ hasText: 'Corrections require original stock-lot' })).toBeVisible()
 })
 
 test('voided credit notes preserve their audit history and no longer block correction; active notes still block', async ({ page }) => {

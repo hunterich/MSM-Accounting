@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Button from '../../components/UI/Button';
 import Input from '../../components/UI/Input';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import StatusTag from '../../components/UI/StatusTag';
 import type { Account, RawPurchaseReturn } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
@@ -97,7 +97,7 @@ function legacyReturnTotals(draft: RawPurchaseReturn) {
 interface DebitNoteFormProps { recordId?: string; mode?: string; workspaceTabId?: string }
 
 const DebitNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: DebitNoteFormProps = {}) => {
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const navigate = useNavigate();
     const location = useLocation();
     // In the workspace, identity comes from the owning tab (props), not router state.

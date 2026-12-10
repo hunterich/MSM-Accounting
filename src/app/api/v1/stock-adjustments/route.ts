@@ -1,7 +1,8 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, err, ok, listResponse, nextNumber, logAudit, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { requireOrg, err, ok, listResponse, nextNumber, logAudit, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { stockAdjustmentInputSchema } from '@/types/api';
 import { lockInventoryItems } from '@/lib/inventory-costing';
@@ -9,6 +10,11 @@ import { postStockAdjustmentToLedger } from '@/lib/stock-adjustment-posting';
 import { routeForApproval } from '@/lib/approval/engine';
 import { assertDocumentOffsetAccounts } from '@/lib/document-offset-accounts';
 import { assertStockAdjustmentOffsetsNotInventory } from '@/lib/stock-adjustment-offset-guard';
+
+const ADJUSTMENT_SORTS: Record<string, (d: SortDirection) => Prisma.StockAdjustmentOrderByWithRelationInput> = {
+  id: (d: SortDirection) => ({ number: d }),
+  date: (d: SortDirection) => ({ date: d }),
+};
 
 export const runtime = 'nodejs';
 
@@ -40,7 +46,7 @@ export const GET = withPermission({ module: 'INV_ADJ', action: 'view' }, async f
       where,
       skip: (page - 1) * limit,
       take: limit,
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, ADJUSTMENT_SORTS, [{ date: 'desc' }, { id: 'desc' }]),
       include: {
         lines: {
           include: { item: { select: { id: true, name: true, sku: true } } },

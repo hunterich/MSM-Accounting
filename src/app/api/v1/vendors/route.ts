@@ -1,13 +1,20 @@
+import { Prisma } from '@prisma/client';
 // Vendor model: code (required), name, category, email, phone, status (PartnerStatus)
 // Unique: @@unique([organizationId, code])
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
 import { readPartyBalances } from '@/lib/party-balances';
-import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { createVendorInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
+
+const VENDOR_SORTS: Record<string, (d: SortDirection) => Prisma.VendorOrderByWithRelationInput> = {
+  code: (d: SortDirection) => ({ code: d }),
+  name: (d: SortDirection) => ({ name: d }),
+  category: (d: SortDirection) => ({ vendorCategory: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -84,7 +91,7 @@ export const GET = withPermission(readScope('vendors'), async function GET(req: 
   const [data, total] = await Promise.all([
     prisma.vendor.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      orderBy: parseSortParams(searchParams, VENDOR_SORTS, [{ name: 'asc' }, { id: 'asc' }]),
       include: {
         vendorCategory: {
           select: { id: true, name: true, code: true, defaultPaymentTerms: true, defaultApAccountId: true },

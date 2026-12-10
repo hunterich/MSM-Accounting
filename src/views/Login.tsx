@@ -6,7 +6,7 @@ import Button from '../components/UI/Button';
 import Input from '../components/UI/Input';
 import LanguageSelect from '../components/UI/LanguageSelect';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useLanguageStore } from '../stores/useLanguageStore';
+import { BACK_OFFICE_LANGUAGE_SWITCH_ENABLED, useBackOfficeLanguage } from '../stores/useLanguageStore';
 import { translate } from '../i18n/language';
 
 // Demo credentials are shown and pre-filled only in development, or in a build
@@ -19,7 +19,7 @@ const Login = () => {
   const login = useAuthStore((s) => s.login);
   const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
   const googleEnabled = Boolean(import.meta.env?.VITE_GOOGLE_CLIENT_ID);
-  const language = useLanguageStore((s) => s.language) ?? 'en';
+  const language = useBackOfficeLanguage() ?? 'en';
   const t = (text: string) => translate(language, text);
 
   const [email, setEmail] = useState<string>(DEMO_LOGIN ? 'admin@demo.com' : '');
@@ -98,7 +98,7 @@ const Login = () => {
         </section>
 
         <section className="w-full rounded-2xl border border-neutral-200 bg-neutral-0 p-6 shadow-lg sm:p-8">
-          <div className="mb-4 flex justify-end"><LanguageSelect /></div>
+          {BACK_OFFICE_LANGUAGE_SWITCH_ENABLED ? <div className="mb-4 flex justify-end"><LanguageSelect /></div> : null}
           <div className="mb-7">
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-neutral-500">
               {t('Welcome back')}

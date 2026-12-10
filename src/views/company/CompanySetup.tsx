@@ -5,7 +5,7 @@ import Button from '../../components/UI/Button';
 import Input from '../../components/UI/Input';
 import Modal from '../../components/UI/Modal';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import StatusTag from '../../components/UI/StatusTag';
 import ListPage from '../../components/Layout/ListPage';
 import { formatDateID } from '../../utils/formatters';
@@ -47,7 +47,7 @@ interface FormErrors {
 }
 
 const CompanySetup = () => {
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();

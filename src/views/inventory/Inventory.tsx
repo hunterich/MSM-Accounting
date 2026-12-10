@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Card from '../../components/UI/Card';
-import Table, { TableColumn } from '../../components/UI/Table';
+import Table, { TableColumn, type TableSort } from '../../components/UI/Table';
 import Button from '../../components/UI/Button';
 import StatusTag from '../../components/UI/StatusTag';
 import { Plus, Search, Download } from 'lucide-react';
@@ -51,13 +51,15 @@ const Inventory = () => {
     const [statusFilter, setStatusFilter] = useState<string>('');
     const [activationFilter, setActivationFilter] = useState<string>('true');
     const [page, setPage] = useState<number>(1);
+    // Sorted by the API across the whole catalog, not just the loaded page.
+    const [sort, setSort] = useState<TableSort | null>(null);
 
     useEffect(() => {
         const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
         return () => clearTimeout(t);
     }, [searchTerm]);
 
-    useEffect(() => { setPage(1); }, [debouncedSearch, categoryFilter, statusFilter, activationFilter]);
+    useEffect(() => { setPage(1); }, [debouncedSearch, categoryFilter, statusFilter, activationFilter, sort]);
 
     // Search, category, status, and paging all run server-side — the API pages
     // results, so filtering only the loaded page would hide most of the catalog.
@@ -67,8 +69,12 @@ const Inventory = () => {
         if (categoryFilter) f.categoryId = categoryFilter;
         if (statusFilter) f.stockStatus = STOCK_STATUS_PARAM[statusFilter];
         f.isActive = activationFilter;
+        if (sort) {
+            f.sortBy = sort.key;
+            f.sortDir = sort.direction === 'descending' ? 'desc' : 'asc';
+        }
         return f;
-    }, [debouncedSearch, categoryFilter, statusFilter, activationFilter]);
+    }, [debouncedSearch, categoryFilter, statusFilter, activationFilter, sort]);
     const { data: itemsResult, isLoading } = useItems({ ...listFilters, page, limit: PAGE_SIZE });
     const { data: itemCategories = [] } = useItemCategories();
     // API normalizer already computes stock, cost, price, and status
@@ -230,6 +236,8 @@ const Inventory = () => {
 
             <Card padding={false}>
                 <Table
+                    sort={sort}
+                    onSortChange={setSort}
                     columns={columns as TableColumn<Record<string, unknown>>[]}
                     data={filteredItems as unknown as Record<string, unknown>[]}
                     onRowClick={(row) => openItem(row as unknown as InventoryItem, 'view')}

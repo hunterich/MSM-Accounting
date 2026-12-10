@@ -98,7 +98,7 @@ import { useExtraAction } from '../../hooks/useModulePermissions';
 import { useOrganizationSettings } from '../../hooks/useOrganizationSettings';
 import { useSalesTypes } from '../../hooks/useSalesTypes';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { businessToday } from '../../utils/businessDate';
@@ -457,7 +457,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
 
     // ── Workspace draft autosave + dirty mirroring (workspace mode only) ──────
     const isEditMode = Boolean(editingInvoiceId);
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const { data: chargeAccounts = [] } = useChartOfAccounts({ withControlFlags: 1 }, { enabled: formData.charges.length > 0 });
     const { data: organizationSettings } = useOrganizationSettings();
     const isPostedCorrection = isEditMode && ['Sent', 'Overdue'].includes(invoices.find(inv => inv.id === editingInvoiceId)?.status ?? '');

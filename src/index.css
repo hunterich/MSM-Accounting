@@ -9,31 +9,34 @@
     --color-neutral-200: #e9ecef;
     --color-neutral-300: #dee2e6;
     --color-neutral-400: #ced4da;
-    --color-neutral-500: #adb5bd;
-    --color-neutral-600: #868e96;
+    --color-neutral-500: #737b83; /* secondary text ≈4.3:1 (was 2.1) */
+    --color-neutral-600: #646c74; /* muted text ≈5.3:1 (was 3.3) */
     --color-neutral-700: #495057;
     --color-neutral-800: #343a40;
     --color-neutral-900: #212529;
 
-    /* Colors - Brand / Primary (Muted Blue) */
+    /* Colors - Brand / Primary (Muted Blue)
+       600 and up carry text or sit under white text, so each passes WCAG AA
+       (4.5:1): 600 links ≈5.0, 700 buttons/active ≈6.1, 800 hover ≈7.7. The
+       lighter steps are for tints, borders and focus rings only. */
     --color-primary-50: #e7f5ff;
     --color-primary-100: #e7f5ff;
     --color-primary-200: #d0ebff;
     --color-primary-300: #a5d8ff;
     --color-primary-400: #74c0fc;
     --color-primary-500: #4dabf7;
-    --color-primary-600: #339af0;
-    --color-primary-700: #228be6;
-    --color-primary-800: #1c7ed6;
-    --color-primary-900: #1864ab;
+    --color-primary-600: #1971c2;
+    --color-primary-700: #1864ab;
+    --color-primary-800: #145591;
+    --color-primary-900: #0f4c81;
 
     /* Colors - Semantic */
     --color-success-50: #ebfbee;
     --color-success-100: #ebfbee;
     --color-success-200: #b2f2bb;
     --color-success-500: #40c057;
-    --color-success-600: #2f9e44;
-    --color-success-700: #2b8a3e;
+    --color-success-600: #2b8a3e;
+    --color-success-700: #237032;
 
     --color-danger-50: #fff5f5;
     --color-danger-100: #fff5f5;
@@ -47,11 +50,11 @@
     --color-warning-200: #ffec99;
     --color-warning-300: #fcd34d;
     --color-warning-500: #fab005;
-    --color-warning-700: #e67700;
+    --color-warning-700: #b35c00;
     --color-warning-800: #92400e;
 
     --color-info-100: #e7f5ff;
-    --color-info-500: #228be6;
+    --color-info-500: #1864ab;
 
     /* Font Family */
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -258,12 +261,12 @@
     }
 
     .sidebar-icon-btn:hover {
-        background-color: #228be6;
+        background-color: var(--color-primary-700);
         color: #ffffff;
     }
 
     .sidebar-icon-btn.active {
-        background-color: #228be6;
+        background-color: var(--color-primary-700);
         color: #ffffff;
     }
 

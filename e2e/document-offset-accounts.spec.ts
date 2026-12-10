@@ -75,13 +75,15 @@ test('bill lines and charges retain invalid selections visibly and allow valid r
   expect(writes[0].body.charges).toEqual(expect.arrayContaining([expect.objectContaining({ accountId: 'holding', amount: 25 })]));
 });
 
-test('stock adjustment picker excludes controls and explains a legacy selection in Bahasa', async ({ page }) => {
+// The back office is English-only until it is fully translated: a stored
+// Indonesian preference must not change the explanation.
+test('stock adjustment picker excludes controls and explains a legacy selection, in English despite a stored Bahasa preference', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('msm-ui-language', JSON.stringify({ state: { language: 'id' }, version: 0 })));
   await page.goto('/inventory/adjustments/edit?id=adjustment&mode=edit');
   const picker = page.getByRole('combobox', { name: 'Stock adjustment offset account', exact: true });
   await expect(picker).toHaveValue('ar');
   await expect(picker.locator('option[value="ar"]')).toBeDisabled();
-  await expect(page.getByRole('alert').filter({ hasText: 'Tidak dapat digunakan sebagai akun lawan' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot be used as an offset' })).toBeVisible();
   await expect(picker.locator('option[value="alternate"]')).toHaveCount(0);
   await picker.selectOption('holding'); await expect(picker).toHaveValue('holding');
 });

@@ -2,13 +2,19 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, ok, listResponse, logAudit, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, err, ok, listResponse, logAudit, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { createItemInputSchema } from '@/types/api';
 import { postOpeningStockIfNeeded } from '@/lib/inventory-opening';
 import { stockStatusOf } from '@/src/utils/inventoryStock';
 import { toAccountingDate } from '@/lib/accounting-date';
+
+const ITEM_SORTS: Record<string, (d: SortDirection) => Prisma.ItemOrderByWithRelationInput> = {
+  sku: (d: SortDirection) => ({ sku: d }),
+  name: (d: SortDirection) => ({ name: d }),
+  category: (d: SortDirection) => ({ category: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -53,7 +59,7 @@ export const GET = withPermission(readScope('items'), async function GET(req: Ne
     where.id = { in: candidates.filter((item) => stockStatusOf(balanceMap.get(item.id) ?? 0, Number(item.reorderPoint)) === stockStatus).map((item) => item.id) };
   }
   const [data, total] = await Promise.all([
-    prisma.item.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { name: 'asc' }, include: { category: { select: { id: true, name: true, code: true } } } }),
+    prisma.item.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: parseSortParams(searchParams, ITEM_SORTS, [{ name: 'asc' }]), include: { category: { select: { id: true, name: true, code: true } } } }),
     prisma.item.count({ where }),
   ]);
   const itemIds = data.map((i) => i.id);

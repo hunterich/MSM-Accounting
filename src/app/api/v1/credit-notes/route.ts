@@ -1,11 +1,19 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { createCreditNoteInputSchema } from '@/types/api';
 import { validateNoteRefundAccount } from '@/lib/note-refund-account';
+
+const CREDIT_NOTE_SORTS: Record<string, (d: SortDirection) => Prisma.CreditNoteOrderByWithRelationInput> = {
+  date: (d: SortDirection) => ({ date: d }),
+  // The Credit Notes screen shares one sort with its Sales Returns tab.
+  returnDate: (d: SortDirection) => ({ date: d }),
+  customerName: (d: SortDirection) => ({ customer: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -33,7 +41,7 @@ export const GET = withPermission({ module: 'AR_CREDITS', action: 'view' }, asyn
   const [data, total] = await Promise.all([
     prisma.creditNote.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, CREDIT_NOTE_SORTS, [{ date: 'desc' }, { id: 'desc' }]),
       include: {
         customer: { select: { id: true, name: true, code: true } },
         salesReturn: { select: { id: true, number: true } },

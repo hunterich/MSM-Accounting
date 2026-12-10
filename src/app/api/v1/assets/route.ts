@@ -1,11 +1,17 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { assetInputSchema } from '@/types/api';
 import { nextAssetNumber } from '@/lib/asset-purchases';
+
+const ASSET_SORTS: Record<string, (d: SortDirection) => Prisma.AssetOrderByWithRelationInput> = {
+  assetNo: (d: SortDirection) => ({ assetNo: d }),
+  name: (d: SortDirection) => ({ name: d }),
+};
 
 export const runtime = 'nodejs';
 
@@ -36,7 +42,7 @@ export const GET = withPermission(readScope('assets'), async function GET(req: N
       where,
       skip: (page - 1) * limit,
       take: limit,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, ASSET_SORTS, [{ createdAt: 'desc' }, { id: 'desc' }]),
       include: { category: { select: { id: true, name: true } }, purchaseLine: { select: { billId: true, bill: { select: { id: true, number: true, status: true } } } } },
     }),
     prisma.asset.count({ where }),
