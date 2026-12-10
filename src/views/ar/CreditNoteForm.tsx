@@ -59,6 +59,7 @@ import PrintPreviewModal from '../../components/UI/PrintPreviewModal';
 import ClosedPeriodBanner from '../../components/UI/ClosedPeriodBanner';
 import NotePrintTemplate from '../../components/print/NotePrintTemplate';
 import { isAccountUsableForRole, resolveAccountDefaults, resolveBankLinkedAssetAccountId } from '../../../lib/account-defaults';
+import { businessToday } from '../../utils/businessDate';
 const buildCreditNo = (dateStr: string, seq = 1) => {
     const date = dateStr ? new Date(dateStr) : new Date();
     const yyyy = date.getFullYear();
@@ -119,7 +120,7 @@ const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNote
     const [formData, setFormData] = useState<CreditNoteFormData>({
         creditId: '',
         creditNumber: '',
-        creditDate: new Date().toISOString().split('T')[0],
+        creditDate: businessToday(),
         linkedReturnId: '',
         linkedReturnNumber: '',
         customerId: '',
@@ -480,7 +481,7 @@ const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNote
 
             <div className="module-status-strip">
                 <div className="module-status-meta">
-                    <div className="module-status-number">{formData.creditNumber || 'Otomatis'}</div>
+                    <div className="module-status-number">{formData.creditNumber || 'Auto-numbered'}</div>
                     <StatusTag status={isView ? 'Completed' : 'Draft'} label={isView ? 'Posted' : 'Draft'} />
                 </div>
                 <div className="module-status-total">{formatIDR(totals.total || formData.amount)}</div>
@@ -501,7 +502,7 @@ const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNote
                         </div>
                         {numberingMode === 'auto' && (
                             <div className="numbering-preview">
-                                Nomor ditetapkan server saat disimpan
+                                Number is assigned when saved
                             </div>
                         )}
                     </div>

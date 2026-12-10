@@ -16,6 +16,7 @@ import { useRecalculateCosting, type RecalculateCostingResult } from '../../hook
 import { formatIDR } from '../../utils/formatters';
 import AccountingPeriodsCard from '../../components/company/AccountingPeriodsCard';
 import FiscalYearCloseCard from '../../components/company/FiscalYearCloseCard';
+import { businessToday } from '../../utils/businessDate';
 
 const DEFAULT_FISCAL_YEAR_START = '2026-01-01';
 
@@ -82,7 +83,7 @@ const CompanySetup = () => {
     const recalculateCosting = useRecalculateCosting();
     const [changeMethodModalOpen, setChangeMethodModalOpen] = useState(false);
     const [changingToMethod, setChangingToMethod] = useState<'FIFO' | 'WEIGHTED_AVERAGE'>('FIFO');
-    const [changeEffectiveDate, setChangeEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
+    const [changeEffectiveDate, setChangeEffectiveDate] = useState(businessToday());
     const [changeMethodError, setChangeMethodError] = useState('');
     const [recalcResult, setRecalcResult] = useState<RecalculateCostingResult | null>(null);
     const [recalculating, setRecalculating] = useState(false);
@@ -349,7 +350,7 @@ const CompanySetup = () => {
                                         variant="secondary"
                                         onClick={() => {
                                             setChangingToMethod(company.costingMethod === 'FIFO' ? 'WEIGHTED_AVERAGE' : 'FIFO');
-                                            setChangeEffectiveDate(new Date().toISOString().slice(0, 10));
+                                            setChangeEffectiveDate(businessToday());
                                             setChangeMethodError('');
                                             setChangeMethodModalOpen(true);
                                         }}

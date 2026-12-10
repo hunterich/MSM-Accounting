@@ -143,7 +143,7 @@ const Login = () => {
               </div>
               {DEMO_LOGIN ? (
                 <div className="mt-1 text-xs text-neutral-500">
-                  {t('Demo login: `admin@demo.com` / `admin123`')}
+                  {t('Demo login: admin@demo.com / admin123')}
                 </div>
               ) : null}
             </div>

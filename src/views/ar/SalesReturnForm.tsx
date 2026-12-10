@@ -67,6 +67,7 @@ import { useWorkspaceNav } from '../../hooks/useWorkspaceNav';
 import { makeTabId } from '../../stores/workspace/types';
 import { pendingNoteRecordId, pendingNotePath } from '../../stores/workspace/modules';
 import { MoneyDecimal } from '../../../lib/money-decimal';
+import { businessToday } from '../../utils/businessDate';
 
 const buildReturnNo = (dateStr: string, seq = 1) => {
     const date = dateStr ? new Date(dateStr) : new Date();
@@ -155,7 +156,7 @@ const SalesReturnForm = ({ recordId, mode: modeProp, workspaceTabId }: SalesRetu
         returnNumber: '',
         customerId: '',
         invoiceId: '',
-        returnDate: new Date().toISOString().split('T')[0],
+        returnDate: businessToday(),
         warehouseId: '',
         arAccountId: '',
         returnAccountId: '',
@@ -561,7 +562,7 @@ const SalesReturnForm = ({ recordId, mode: modeProp, workspaceTabId }: SalesRetu
 
             <div className="module-status-strip">
                 <div className="module-status-meta">
-                    <div className="module-status-number">{returnData.returnNumber || 'Otomatis'}</div>
+                    <div className="module-status-number">{returnData.returnNumber || 'Auto-numbered'}</div>
                     <StatusTag status={isView ? 'Completed' : 'Draft'} label={isView ? 'Approved' : 'Draft'} />
                 </div>
                 <div className="module-status-total">{previewUnavailable ? '—' : formatIDR(totals.total)}</div>

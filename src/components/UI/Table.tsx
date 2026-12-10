@@ -115,11 +115,24 @@ const Table = <T extends Record<string, unknown>>({
             {columns.map((col, index) => (
                 <th
                     key={index}
+                    scope="col"
                     className={col.sortable ? 'sortable' : ''}
                     onClick={() => (col.sortable ? requestSort(col.key) : null)}
+                    // Sortable headers were mouse-only: reachable by Tab, operable
+                    // with Enter/Space, and announced with their current order.
+                    tabIndex={col.sortable ? 0 : undefined}
+                    onKeyDown={col.sortable ? (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            requestSort(col.key);
+                        }
+                    } : undefined}
+                    aria-sort={col.sortable
+                        ? (sortConfig?.key === col.key ? sortConfig.direction : 'none')
+                        : undefined}
                 >
                     {col.sortable && (
-                        <span className="acc-grid-sort">
+                        <span className="acc-grid-sort" aria-hidden="true">
                             {sortConfig?.key === col.key ? (sortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
                         </span>
                     )}

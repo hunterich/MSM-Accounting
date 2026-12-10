@@ -19,6 +19,9 @@ interface InventoryItem {
     category?: string;
     categoryId?: string;
     stock: number;
+    /** On-hand quantity from stock lots; `stock` is only the opening quantity. */
+    currentStock: number;
+    type?: string;
     cost: number;
     price: number;
     status: string;
@@ -26,6 +29,9 @@ interface InventoryItem {
 }
 
 const PAGE_SIZE = 50;
+
+/** Services carry no stock, so quantity and stock badges do not apply to them. */
+const isStockTracked = (item: Pick<InventoryItem, 'type'>): boolean => item.type !== 'SERVICE';
 
 /** Status dropdown label → /items `stockStatus` param. */
 const STOCK_STATUS_PARAM: Record<string, string> = {
@@ -80,10 +86,10 @@ const Inventory = () => {
                 sku: item.sku || '',
                 name: item.name,
                 category: item.category || '',
-                stock: item.stock,
+                stock: isStockTracked(item) ? item.currentStock : '',
                 cost: item.cost,
                 price: item.price,
-                status: item.status,
+                status: isStockTracked(item) ? item.status : 'Non-stock',
             })), [
                 { label: 'SKU', key: 'sku' },
                 { label: 'Item Name', key: 'name' },
@@ -109,18 +115,25 @@ const Inventory = () => {
         { key: 'name', label: 'Item Name', sortable: true },
         { key: 'category', label: 'Category', sortable: true },
         {
-            key: 'stock',
-            label: 'Stock',
+            key: 'currentStock',
+            label: 'On Hand',
             align: 'right' as const,
-            render: (val: unknown) => {
-                const v = val as number;
-                const className = v === 0 ? 'stock-danger' : v < 5 ? 'stock-warning' : 'stock-normal';
-                return <span className={className}>{v}</span>;
+            render: (val: unknown, row: Record<string, unknown>) => {
+                if (!isStockTracked(row as unknown as InventoryItem)) return <span className="text-neutral-600">—</span>;
+                const item = row as unknown as InventoryItem;
+                const className = item.status === 'Out of Stock' ? 'stock-danger' : item.status === 'Low Stock' ? 'stock-warning' : 'stock-normal';
+                return <span className={className}>{val as number}</span>;
             },
         },
         { key: 'cost', label: 'Cost', align: 'right' as const, render: (val: unknown) => formatIDR(val as number) },
         { key: 'price', label: 'Price', align: 'right' as const, render: (val: unknown) => formatIDR(val as number) },
-        { key: 'status', label: 'Stock', render: (val: unknown) => <StatusTag status={val as string} /> },
+        {
+            key: 'status',
+            label: 'Stock Status',
+            render: (val: unknown, row: Record<string, unknown>) => (isStockTracked(row as unknown as InventoryItem)
+                ? <StatusTag status={val as string} />
+                : <StatusTag status="Non-stock" dot={false} />),
+        },
         { key: 'isActive', label: 'Item Status', render: (val: unknown) => <StatusTag status={(val as boolean) ? 'Active' : 'Inactive'} /> },
         {
             key: 'actions',
@@ -143,7 +156,7 @@ const Inventory = () => {
                 <div className="flex items-center gap-2">
                     <button
                         className="btn btn-secondary flex items-center gap-1"
-                        title="Export current page as CSV"
+                        title="Export all matching items as CSV"
                         disabled={exporting}
                         onClick={() => { void handleExport(); }}
                     >
@@ -165,7 +178,8 @@ const Inventory = () => {
                     <Search size={18} />
                     <input
                         type="text"
-                        className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
+                        aria-label="Search items"
+                        className="w-full h-10 pl-9 pr-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                         placeholder="Search SKU, name, or category..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -174,6 +188,7 @@ const Inventory = () => {
 
                 <div className="filter-bar__field">
                     <select
+                        aria-label="Item category"
                         className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                         value={categoryFilter}
                         onChange={(e) => setCategoryFilter(e.target.value)}
@@ -200,6 +215,7 @@ const Inventory = () => {
 
                 <div className="filter-bar__field">
                     <select
+                        aria-label="Stock status"
                         className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}

@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/apiClient';
 import { useLanguageStore } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
+import { businessToday } from '../../utils/businessDate';
 
 interface AdjustmentLineDraft {
     id?: string;
@@ -61,7 +62,7 @@ const buildFormData = (adj: AdjustmentDraft | null) => {
     if (!adj) {
         return {
             id: '',
-            date: new Date().toISOString().split('T')[0],
+            date: businessToday(),
             type: 'Quantity',
             reason: '',
             notes: '',

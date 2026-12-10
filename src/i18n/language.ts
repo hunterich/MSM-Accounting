@@ -36,7 +36,7 @@ const indonesian: Record<string, string> = {
   'Google sign-in was cancelled or failed': 'Masuk dengan Google dibatalkan atau gagal',
   'Or continue with Google': 'Atau lanjutkan dengan Google',
   'By signing in, you access your organization workspace and accounting records.': 'Dengan masuk, Anda dapat mengakses ruang kerja perusahaan dan catatan akuntansi.',
-  'Demo login: `admin@demo.com` / `admin123`': 'Akun demo: `admin@demo.com` / `admin123`',
+  'Demo login: admin@demo.com / admin123': 'Akun demo: admin@demo.com / admin123',
   'Account menu': 'Menu akun',
   'Change password': 'Ubah kata sandi',
   'Logout': 'Keluar',

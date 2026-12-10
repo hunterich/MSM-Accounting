@@ -999,6 +999,12 @@
     border-right: none;
 }
 
+/* Sortable headers take keyboard focus; show it against the dark header bar. */
+#main-content table thead th[tabindex]:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -3px;
+}
+
 #main-content table tbody td {
     height: 28px;
     padding: 3px 8px;
