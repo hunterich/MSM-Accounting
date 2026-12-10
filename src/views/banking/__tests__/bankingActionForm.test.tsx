@@ -43,7 +43,7 @@ describe('BankingActionForm on the shared document layout', () => {
         expect(html).toContain('Expense account');
         expect(html).toContain('Summary');
         expect(html).toContain('Terbilang');
-        expect(html).toContain('lg:grid-cols-[minmax(0,1fr)_320px]');
+        expect(html).toContain('xl:grid-cols-[minmax(0,1fr)_320px]');
     });
 
     it('renders Receive and Bank Transfer with their own fields', () => {

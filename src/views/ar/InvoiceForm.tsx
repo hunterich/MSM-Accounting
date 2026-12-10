@@ -980,7 +980,8 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                 </div>
 
                                 <table className="w-full border-collapse text-sm">
-                                    <thead>
+                                    {/* Pinned under the sticky action bar so long invoices keep their column labels. */}
+                                    <thead className="sticky top-[var(--doc-bar-h,0px)] z-20">
                                         <tr>
                                             <th className="p-2 border-b border-neutral-200 font-semibold text-neutral-600 text-left w-[36%]">Item Info</th>
                                             <th className="p-2 border-b border-neutral-200 font-semibold text-neutral-600 text-center w-[12%]">Qty</th>
