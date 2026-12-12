@@ -48,7 +48,7 @@ interface InvoiceCatalogPanelProps {
 const getAgeDays = (row: InvoiceRow): number | null => {
     // Only issued, unsettled invoices age. A draft or pending invoice is not a
     // receivable yet, so showing it as hundreds of days overdue was misleading.
-    if (['Paid', 'Cancelled', 'Void', 'Draft', 'Pending Approval'].includes(row.status ?? '')) return null;
+    if (!['Sent', 'Overdue', 'SENT', 'OVERDUE'].includes(row.status ?? '')) return null;
     if (!row.dueDate) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);

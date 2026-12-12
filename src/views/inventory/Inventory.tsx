@@ -19,7 +19,7 @@ interface InventoryItem {
     category?: string;
     categoryId?: string;
     stock: number;
-    /** On-hand quantity from stock lots; `stock` is only the opening quantity. */
+    /** Net stock-ledger quantity, including shortages; `stock` is opening only. */
     currentStock: number;
     type?: string;
     cost: number;

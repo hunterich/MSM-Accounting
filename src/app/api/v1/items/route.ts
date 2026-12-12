@@ -49,13 +49,13 @@ export const GET = withPermission(readScope('items'), async function GET(req: Ne
     const candidates = await prisma.item.findMany({ where, select: { id: true, reorderPoint: true } });
     const candidateIds = candidates.map((i) => i.id);
     const balances = candidateIds.length
-      ? await prisma.inventoryLot.groupBy({
+      ? await prisma.inventoryLedgerEntry.groupBy({
           by: ['itemId'],
-          where: { itemId: { in: candidateIds } },
-          _sum: { qtyBalance: true },
+          where: { organizationId: orgId, itemId: { in: candidateIds } },
+          _sum: { qtyIn: true, qtyOut: true },
         })
       : [];
-    const balanceMap = new Map(balances.map((r) => [r.itemId, Number(r._sum.qtyBalance ?? 0)]));
+    const balanceMap = new Map(balances.map((r) => [r.itemId, Number(r._sum.qtyIn ?? 0) - Number(r._sum.qtyOut ?? 0)]));
     where.id = { in: candidates.filter((item) => stockStatusOf(balanceMap.get(item.id) ?? 0, Number(item.reorderPoint)) === stockStatus).map((item) => item.id) };
   }
   const [data, total] = await Promise.all([
@@ -64,13 +64,15 @@ export const GET = withPermission(readScope('items'), async function GET(req: Ne
   ]);
   const itemIds = data.map((i) => i.id);
   const stockAgg = itemIds.length
-    ? await prisma.inventoryLot.groupBy({
+    ? await prisma.inventoryLedgerEntry.groupBy({
         by: ['itemId'],
-        where: { itemId: { in: itemIds } },
-        _sum: { qtyBalance: true },
+        where: { organizationId: orgId, itemId: { in: itemIds } },
+        _sum: { qtyIn: true, qtyOut: true },
       })
     : [];
-  const stockMap = new Map(stockAgg.map((r) => [r.itemId, Number(r._sum.qtyBalance ?? 0)]));
+  // Shortfall sales have no negative lot. Ledger quantities include those
+  // shortages and the offsetting movements written by receipts and reversals.
+  const stockMap = new Map(stockAgg.map((r) => [r.itemId, Number(r._sum.qtyIn ?? 0) - Number(r._sum.qtyOut ?? 0)]));
   const enriched = data.map((i) => ({ ...i, currentStock: stockMap.get(i.id) ?? 0 }));
   return listResponse(enriched, total, page, limit);
 });
