@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { passwordSchema } from '@/lib/password';
 import { MARKETPLACE_IMPORT_BATCH_SIZE } from '@/lib/marketplace-import-limits';
-import { isSettlementFeeKey } from '@/src/utils/settlementMapping';
+import { FEE_ONLY_ACCOUNT_FIELDS, isSettlementFeeKey } from '@/src/utils/settlementMapping';
 
 // Remove creation defaults before making update fields optional. Zod 4's
 // .partial() otherwise reapplies those defaults to omitted persisted fields.
@@ -926,6 +926,8 @@ export const shopMappingsBaseSchema = z.object({
   feeBreakdown: z.enum(['grouped', 'detailed']).optional(),
   /** Detailed breakdown: settlement fee key → account; blank lines use their group account. */
   feeLines: z.record(z.string(), accountIdField).optional(),
+  /** automatic: fees post to their accounts. manual: the user journals the platform's fees (#222). */
+  feeRecording: z.enum(['automatic', 'manual']).optional(),
 }).passthrough();
 
 export const shopMappingsSchema = shopMappingsBaseSchema.superRefine((val, ctx) => {
@@ -943,7 +945,11 @@ export const shopMappingsSchema = shopMappingsBaseSchema.superRefine((val, ctx) 
     ['adjustmentAccountId', 'Adjustment account is required when using settlement import.'],
     ['affiliateFeeAccountId', 'Affiliate fee account is required when using settlement import.'],
   ];
+  // Manual fee recording leaves the platform's fees for the user's own
+  // journal, so the accounts only those fees use are optional.
+  const feeOnly = new Set<string>(val.feeRecording === 'manual' ? FEE_ONLY_ACCOUNT_FIELDS : []);
   for (const [field, message] of required) {
+    if (feeOnly.has(field)) continue;
     if (!val.fees?.[field]) {
       ctx.addIssue({ code: 'custom', path: ['fees', field as string], message });
     }
