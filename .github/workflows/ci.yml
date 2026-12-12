@@ -222,3 +222,14 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+      # Specs that capture operator-review evidence save it here (for example
+      # the marketplace negative-stock journey for #182).
+      - name: Upload review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: e2e-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
