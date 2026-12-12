@@ -34,6 +34,7 @@ import { DRAFT_FLUSH_EVENT, useAccessScheduleStore } from '../../../stores/useAc
 import { importRecoveryKey, readImportRecovery, writeImportRecovery } from '../../../lib/importRecovery';
 import { importMarketplaceBatches, MarketplaceBatchError } from '../../../utils/marketplaceImportBatches';
 import { previewMarketplaceBatches } from '../../../utils/marketplacePreviewBatches';
+import { businessToday } from '../../../utils/businessDate';
 
 // ── Wizard step discriminated union ──────────────────────────────────────────
 
@@ -470,7 +471,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                 const sourceDate = order.shipmentDate;
                 return {
                     orderNo: order.orderNumber,
-                    issueDate: sourceDate || fallbackDate || new Date().toISOString().slice(0, 10),
+                    issueDate: sourceDate || fallbackDate || businessToday(),
                     shipmentDate: sourceDate || fallbackDate || undefined,
                     orderStatus: order.orderStatus,
                     returns: order.returns ?? [],

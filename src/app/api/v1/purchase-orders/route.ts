@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 // PurchaseOrder: number, vendorId, date, expectedDate, status (PurchaseOrderStatus), totalAmount
 // PurchaseOrderStatus: DRAFT | APPROVED | PARTIAL_RECEIVED | CLOSED | CANCELLED
 // PurchaseOrderLine: purchaseOrderId, lineNo, description, quantity, unit, price, lineTotal
@@ -5,13 +6,20 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { purchaseOrderInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
 import { assertItemsActive } from '@/lib/item-availability';
 import { normalizePurchasePolicy } from '@/lib/organization/settings-config';
 import { resolveAutoCloseOptions } from '@/lib/purchase-order-auto-close-config';
 import { calculateBillAmounts, normalizeBillLineAmounts } from '@/lib/bill-totals';
+
+const PO_SORTS: Record<string, (d: SortDirection) => Prisma.PurchaseOrderOrderByWithRelationInput> = {
+  id: (d: SortDirection) => ({ number: d }),
+  vendorName: (d: SortDirection) => ({ vendor: { name: d } }),
+  date: (d: SortDirection) => ({ date: d }),
+  expectedDate: (d: SortDirection) => ({ expectedDate: { sort: d, nulls: 'last' } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -45,7 +53,7 @@ export const GET = withPermission({ module: 'AP_POS', action: 'view' }, async fu
   const [data, total] = await Promise.all([
     prisma.purchaseOrder.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, PO_SORTS, [{ date: 'desc' }, { id: 'desc' }]),
       include: { vendor: { select: { id: true, name: true, code: true } }, lines: true },
     }),
     prisma.purchaseOrder.count({ where }),

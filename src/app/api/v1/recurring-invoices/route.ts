@@ -1,9 +1,14 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, requireOrg } from '@/lib/api-utils';
+import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { assertItemsActive } from '@/lib/item-availability';
+
+const RECURRING_INVOICE_SORTS: Record<string, (d: SortDirection) => Prisma.RecurringInvoiceOrderByWithRelationInput> = {
+  title: (d: SortDirection) => ({ title: d }),
+};
 
 export const runtime = 'nodejs';
 
@@ -26,7 +31,7 @@ export const GET = withPermission({ module: 'AR_INVOICES', action: 'view' }, asy
       where,
       skip: (page - 1) * limit,
       take: limit,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, RECURRING_INVOICE_SORTS, [{ createdAt: 'desc' }, { id: 'desc' }]),
       include: {
         customer: { select: { id: true, name: true, code: true } },
         lines: true,

@@ -33,7 +33,7 @@ import {
 import { SIDEBAR_PERMISSION_MAP, SUBITEM_PERMISSION_MAP } from '../../stores/useAccessStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsStore, type FeatureFlags } from '../../stores/useSettingsStore';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 
 interface SubItem {
@@ -201,7 +201,7 @@ const allGroupsCollapsed = (): Record<string, boolean> =>
 
 const Sidebar = (): React.ReactElement => {
     const location = useLocation();
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const t = (text: string) => translate(language, text);
     const permissions = useAuthStore((s) => s.permissions);
     const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -488,7 +488,7 @@ const Sidebar = (): React.ReactElement => {
 
 function RailFooter(): React.ReactElement {
     const user = useAuthStore((s) => s.user);
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const roleType = useAuthStore((s) => s.roleType);
     const initials = (user?.fullName || user?.email || 'U')
         .split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -504,7 +504,7 @@ function RailFooter(): React.ReactElement {
 
 const UserFooter = (): React.ReactElement => {
     const user = useAuthStore((s) => s.user);
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const roleType = useAuthStore((s) => s.roleType);
     const initials = (user?.fullName || user?.email || 'U')
         .split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();

@@ -21,6 +21,7 @@ import {
   type SubscriptionPlan,
   type Subscription,
 } from '../../hooks/useSubscriptions';
+import { businessToday } from '../../utils/businessDate';
 
 // ── Plan Form ────────────────────────────────────────────────────────────────
 
@@ -77,7 +78,7 @@ const SubscriptionsPage: React.FC<SubscriptionsPageProps> = ({ tab: activeTab = 
   const [subForm, setSubForm] = useState<SubFormState>({
     customerId: '',
     planId: '',
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: businessToday(),
   });
   const [cancelResult, setCancelResult] = useState<{ refundAmount: number; daysRemaining: number; daysTotal: number } | null>(null);
 

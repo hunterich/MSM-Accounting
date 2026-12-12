@@ -13,6 +13,7 @@ import { formatIDR, terbilang } from '../../utils/formatters';
 import type { BankAccount } from '../../types';
 import { getActionFromPath, ACTION_TITLES } from './bankingAction';
 import { calculateBankAmounts } from '../../../lib/bank-amounts';
+import { businessToday } from '../../utils/businessDate';
 
 /**
  * BankingActionForm — Payment, Receive, Bank Transfer and Add Bank Account.
@@ -63,7 +64,7 @@ const buildInitialState = (): BankingActionFormData => ({
     receivedFrom:    '',
     // ── Shared transaction fields
     amount:      '',
-    date:        new Date().toISOString().slice(0, 10),
+    date:        businessToday(),
     reference:   '',
     description: '',
     taxType:     'none',   // none | gst | ppn | withholding

@@ -3,7 +3,7 @@ import { api } from '../../api/apiClient';
 import { isWithinAccessSchedule, type AccessScheduleStatus } from '../../../lib/access-schedule';
 import { DRAFT_FLUSH_EVENT, SCHEDULE_DENIED_EVENT, useAccessScheduleStore } from '../../stores/useAccessScheduleStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import CompanySwitcher from '../Layout/CompanySwitcher';
 
 /** Keep forms and import promises mounted while blocking all new interaction. */
@@ -17,7 +17,7 @@ export default function AccessScheduleBoundary({ children }: { children: React.R
   const contextKey = `${userId}:${orgId}`;
   const status = context === contextKey ? cachedStatus : null;
   const logout = useAuthStore(s => s.logout);
-  const id = useLanguageStore(s => s.language) === 'id';
+  const id = useBackOfficeLanguage() === 'id';
   const loading = useRef(false);
   const refresh = useCallback(async () => {
     if (loading.current) return;

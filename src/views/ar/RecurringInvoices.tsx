@@ -387,7 +387,7 @@ const RecurringInvoices: React.FC = () => {
 
             {/* List table */}
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: listData?.total, busy: isFetching || !!error }}
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: listData?.total, busy: isFetching || !!error }}
                     columns={columns}
                     data={recurringInvoices as unknown as Record<string, unknown>[]}
                     isLoading={isLoading}

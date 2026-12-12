@@ -21,6 +21,7 @@ import {
     type StockCountLineRow,
 } from '../../hooks/useInventory';
 import { useModulePermissions } from '../../hooks/useModulePermissions';
+import { businessToday } from '../../utils/businessDate';
 
 // ── StatusTag helper ───────────────────────────────────────────────────────────
 
@@ -70,7 +71,7 @@ function VarianceCell({ systemQty, countedQty }: { systemQty: number; countedQty
 // ── Today's date helper ────────────────────────────────────────────────────────
 
 function todayIso(): string {
-    return new Date().toISOString().slice(0, 10);
+    return businessToday();
 }
 
 // ── New mode panel ─────────────────────────────────────────────────────────────

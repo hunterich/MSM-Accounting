@@ -4,11 +4,16 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { readPartyBalances } from '@/lib/party-balances';
 import { createCustomerInputSchema } from '@/types/api';
+
+const CUSTOMER_SORTS: Record<string, (d: SortDirection) => Prisma.CustomerOrderByWithRelationInput> = {
+  name: (d: SortDirection) => ({ name: d }),
+  category: (d: SortDirection) => ({ category: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -61,7 +66,7 @@ export const GET = withPermission(readScope('customers'), async function GET(req
   const [data, total] = await Promise.all([
     prisma.customer.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      orderBy: parseSortParams(searchParams, CUSTOMER_SORTS, [{ name: 'asc' }, { id: 'asc' }]),
       include: { category: true },
     }),
     prisma.customer.count({ where }),

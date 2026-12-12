@@ -11,8 +11,9 @@ import { useModulePermissions } from '../../hooks/useModulePermissions';
 import OffsetAccountSelect from '../../components/UI/OffsetAccountSelect';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/apiClient';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
+import { businessToday } from '../../utils/businessDate';
 
 interface AdjustmentLineDraft {
     id?: string;
@@ -61,7 +62,7 @@ const buildFormData = (adj: AdjustmentDraft | null) => {
     if (!adj) {
         return {
             id: '',
-            date: new Date().toISOString().split('T')[0],
+            date: businessToday(),
             type: 'Quantity',
             reason: '',
             notes: '',
@@ -121,7 +122,7 @@ const AdjustmentForm = () => {
     const { data: itemsData, isLoading: itemsLoading } = useAllItems({ isActive: 'all' });
     const products = itemsData?.data ?? [];
     const { data: allAccounts = [], isLoading: accountsLoading } = useChartOfAccounts({ withControlFlags: 1 });
-    const language = useLanguageStore(s => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const defaultAccount = useQuery({ queryKey: ['stockAdjustmentDefaultAccount'], queryFn: () => api.get<{ accountId: string }>('/api/v1/stock-adjustments/default-account'), refetchOnWindowFocus: false });
     const defaultAccountId = defaultAccount.data?.accountId ?? '';
 

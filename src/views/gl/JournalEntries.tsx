@@ -153,7 +153,7 @@ const JournalEntries = () => {
             </div>
 
             <Card title="All Journal Entries" padding={false}>
-                <Table error={error} pagination={{ ...paging, total: jeResult?.total, busy: isFetching || !!error }}
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: jeResult?.total, busy: isFetching || !!error }}
                     columns={columns as TableColumn<Record<string, unknown>>[]}
                     data={filteredEntries as unknown as Record<string, unknown>[]}
                     showCount

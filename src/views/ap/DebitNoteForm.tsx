@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Button from '../../components/UI/Button';
 import Input from '../../components/UI/Input';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import StatusTag from '../../components/UI/StatusTag';
 import type { Account, RawPurchaseReturn } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
@@ -58,6 +58,7 @@ import PrintPreviewModal from '../../components/UI/PrintPreviewModal';
 import ClosedPeriodBanner from '../../components/UI/ClosedPeriodBanner';
 import NotePrintTemplate from '../../components/print/NotePrintTemplate';
 import { resolveAccountDefaults, resolveBankLinkedAssetAccountId } from '../../../lib/account-defaults';
+import { businessToday } from '../../utils/businessDate';
 
 interface DebitNoteLocationState {
     returnDraft?: RawPurchaseReturn;
@@ -96,7 +97,7 @@ function legacyReturnTotals(draft: RawPurchaseReturn) {
 interface DebitNoteFormProps { recordId?: string; mode?: string; workspaceTabId?: string }
 
 const DebitNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: DebitNoteFormProps = {}) => {
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const navigate = useNavigate();
     const location = useLocation();
     // In the workspace, identity comes from the owning tab (props), not router state.
@@ -137,7 +138,7 @@ const DebitNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: DebitNoteFo
     const [formData, setFormData] = useState<DebitNoteFormData>({
         debitId: '',
         debitNumber: '',
-        debitDate: new Date().toISOString().split('T')[0],
+        debitDate: businessToday(),
         linkedReturnId: '',
         linkedReturnNumber: '',
         vendorId: '',
@@ -470,7 +471,7 @@ const DebitNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: DebitNoteFo
         >
             <div className="module-status-strip">
                 <div className="module-status-meta">
-                    <div className="module-status-number">{formData.debitNumber || 'Otomatis'}</div>
+                    <div className="module-status-number">{formData.debitNumber || 'Auto-numbered'}</div>
                     <StatusTag status={isView ? 'Completed' : 'Draft'} label={isView ? 'Posted' : 'Draft'} />
                 </div>
                 <div className="module-status-total">{formatIDR(totals.total || formData.amount)}</div>
@@ -489,7 +490,7 @@ const DebitNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: DebitNoteFo
                             </select>
                             <Input className="mb-0" value={formData.debitNumber} onChange={(event) => setFormData((prev) => ({ ...prev, debitNumber: event.target.value }))} disabled={isView || numberingMode === 'auto'} placeholder={debitNoPreview} />
                         </div>
-                        {numberingMode === 'auto' ? <div className="numbering-preview">Nomor ditetapkan server saat disimpan</div> : null}
+                        {numberingMode === 'auto' ? <div className="numbering-preview">Number is assigned when saved</div> : null}
                     </div>
                     <div className="col-span-2">
                         <label className="form-label">Debit Date</label>

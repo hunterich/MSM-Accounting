@@ -6,7 +6,7 @@ import Input from '../../components/UI/Input';
 import SearchableSelect from '../../components/UI/SearchableSelect';
 import Table, { type TableColumn } from '../../components/UI/Table';
 import { useItemPerWarehouse, useItemSkuIndex } from '../../hooks/useInventory';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 
 type BalanceRow = { id: string; code: string; name: string; quantity: number; address: string };
 const jakartaToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', dateStyle: 'short' }).format(new Date());
@@ -14,7 +14,7 @@ const jakartaToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ja
 export default function ItemPerWarehouse() {
     const [itemId, setItemId] = useState('');
     const [asOfDate, setAsOfDate] = useState(jakartaToday);
-    const language = useLanguageStore((state) => state.language);
+    const language = useBackOfficeLanguage();
     const index = useItemSkuIndex();
     const balances = useItemPerWarehouse(itemId, asOfDate);
     const options = useMemo(() => (index.data?.data ?? []).map((item) => ({

@@ -8,7 +8,7 @@ import { WIDGET_REGISTRY, DEFAULT_WIDGET_IDS } from '../config/dashboardWidgets'
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useAccessStore } from '../stores/useAccessStore';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useLanguageStore } from '../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../stores/useLanguageStore';
 import { translate } from '../i18n/language';
 
 // Widget components
@@ -49,7 +49,7 @@ const Dashboard = (): React.ReactElement => {
     const canApproveAny       = useAuthStore((s) => s.permissions.some((p) => p.canApprove === true));
     const dashboardConfig     = useSettingsStore((s) => s.dashboardConfig);
     const setDashboardWidgets = useSettingsStore((s) => s.setDashboardWidgets);
-    const language            = useLanguageStore((s) => s.language) ?? 'en';
+    const language            = useBackOfficeLanguage() ?? 'en';
 
     // Active widget IDs — user's saved list, filtered by current RBAC
     const activeWidgetIds = useMemo(() => {

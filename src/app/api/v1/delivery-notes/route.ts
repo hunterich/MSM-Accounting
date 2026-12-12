@@ -1,10 +1,18 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, listResponse, logAuditTx, nextNumber, ok, parsePaginationParams, requireAuth } from '@/lib/api-utils';
+import { ApiError, listResponse, logAuditTx, nextNumber, ok, parsePaginationParams, requireAuth, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { toNumber } from '@/lib/money';
+
+const DELIVERY_NOTE_SORTS: Record<string, (d: SortDirection) => Prisma.DeliveryNoteOrderByWithRelationInput> = {
+  id: (d: SortDirection) => ({ number: d }),
+  salesOrderNumber: (d: SortDirection) => ({ salesOrder: { number: { sort: d, nulls: 'last' } } }),
+  customerName: (d: SortDirection) => ({ salesOrder: { customerName: d } }),
+  date: (d: SortDirection) => ({ date: d }),
+};
 
 export const runtime = 'nodejs';
 
@@ -61,7 +69,7 @@ export const GET = withPermission({ module: 'AR_SALES_ORDERS', action: 'view' },
         warehouse: { select: { id: true, name: true } },
         _count: { select: { lines: true } },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, DELIVERY_NOTE_SORTS, [{ createdAt: 'desc' }, { id: 'desc' }]),
       skip: (page - 1) * limit,
       take: limit,
     }),

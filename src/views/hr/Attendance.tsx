@@ -23,6 +23,7 @@ import {
 } from '../../hooks/useHR';
 import { useModulePermissions } from '../../hooks/useModulePermissions';
 import { exportToCsv } from '../../utils/exportCsv';
+import { businessToday } from '../../utils/businessDate';
 
 type AttendanceStatus =
     | 'PRESENT'
@@ -80,11 +81,11 @@ const Attendance = () => {
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
     const [selectedDate, setSelectedDate] = useState(
-        today.toISOString().slice(0, 10),
+        businessToday(),
     );
     const [statusFilter, setStatusFilter] = useState<string>('');
     const [showBulkModal, setShowBulkModal] = useState(false);
-    const [bulkDate, setBulkDate] = useState(today.toISOString().slice(0, 10));
+    const [bulkDate, setBulkDate] = useState(businessToday());
     const [bulkCheckIn, setBulkCheckIn] = useState('08:00');
     const [bulkCheckOut, setBulkCheckOut] = useState('17:00');
     const [bulkStatus, setBulkStatus] = useState<AttendanceStatus>('PRESENT');

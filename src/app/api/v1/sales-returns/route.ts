@@ -1,7 +1,8 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey } from '@/lib/api-utils';
+import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { postSalesReturnOnApproval } from '@/lib/sales-return-posting';
 import { routeForApproval } from '@/lib/approval/engine';
@@ -9,6 +10,13 @@ import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { createSalesReturnInputSchema } from '@/types/api';
 import { lockSalesReturns, prepareSalesReturnValuation } from '@/lib/sales-return-lines';
 import { assertReturnPreview } from '@/lib/note-return-value';
+
+const SALES_RETURN_SORTS: Record<string, (d: SortDirection) => Prisma.SalesReturnOrderByWithRelationInput> = {
+  returnDate: (d: SortDirection) => ({ returnDate: d }),
+  // The Credit Notes screen shares one sort with its Credit Notes tab.
+  date: (d: SortDirection) => ({ returnDate: d }),
+  customerName: (d: SortDirection) => ({ customer: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -33,7 +41,7 @@ export const GET = withPermission({ module: 'AR_CREDITS', action: 'view' }, asyn
   const [data, total] = await Promise.all([
     prisma.salesReturn.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ returnDate: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, SALES_RETURN_SORTS, [{ returnDate: 'desc' }, { id: 'desc' }]),
       include: {
         customer: { select: { id: true, name: true, code: true } },
         invoice: { select: { id: true, number: true } },

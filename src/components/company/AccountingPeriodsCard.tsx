@@ -7,7 +7,7 @@ import StatusTag from '../UI/StatusTag';
 import Table, { TableColumn } from '../UI/Table';
 import { formatDateID } from '../../utils/formatters';
 import { useToastStore } from '../../stores/useToastStore';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 import {
     useAccountingPeriods,
@@ -39,7 +39,7 @@ interface Props {
 }
 
 const AccountingPeriodsCard = ({ canManage }: Props): React.ReactElement => {
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const pushToast = useToastStore((s) => s.pushToast);
     const { data: periods = [], isLoading, error } = useAccountingPeriods();
     const [pending, setPending] = useState<Pending | null>(null);

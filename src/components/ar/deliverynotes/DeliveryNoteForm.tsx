@@ -8,6 +8,7 @@ import Button from '../../UI/Button';
 import { useCreateDeliveryNote, useSalesOrders, type DeliveryNoteLine } from '../../../hooks/useAR';
 import { useWarehouses } from '../../../hooks/useInventory';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
+import { businessToday } from '../../../utils/businessDate';
 
 interface DNFormState { salesOrderId: string; date: string; warehouseId: string; notes: string; status: 'Draft' | 'Delivered'; lines: DeliveryNoteLine[] }
 
@@ -21,7 +22,7 @@ const DeliveryNoteForm = ({ workspaceTabId }: Props): React.ReactElement => {
     const openSOs = soResult?.data ?? [];
     const warehouses = useWarehouses().data ?? [];
 
-    const [form, setForm] = useState<DNFormState>({ salesOrderId: '', date: new Date().toISOString().slice(0, 10), warehouseId: '', notes: '', status: 'Draft', lines: [] });
+    const [form, setForm] = useState<DNFormState>({ salesOrderId: '', date: businessToday(), warehouseId: '', notes: '', status: 'Draft', lines: [] });
     const [saveError, setSaveError] = useState('');
 
     const handleSOChange = (soId: string) => {

@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import ChangePasswordModal from '../auth/ChangePasswordModal';
 import WorkspaceShell from '../workspace/WorkspaceShell';
 import LanguageSelect from '../UI/LanguageSelect';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { BACK_OFFICE_LANGUAGE_SWITCH_ENABLED, useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 
 /**
@@ -31,7 +31,7 @@ const Layout = (): React.ReactElement => {
     const navigate = useNavigate();
     const user = useAuthStore((s) => s.user);
     const logout = useAuthStore((s) => s.logout);
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const t = (text: string) => translate(language, text);
     const [showChangePassword, setShowChangePassword] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
@@ -99,7 +99,7 @@ const Layout = (): React.ReactElement => {
                                     role="menu"
                                     className="absolute right-2 top-[32px] z-[120] min-w-[215px] rounded-md border border-neutral-200 bg-neutral-0 py-1 shadow-lg"
                                 >
-                                    <div className="border-b border-neutral-200 px-3 py-2"><LanguageSelect /></div>
+                                    {BACK_OFFICE_LANGUAGE_SWITCH_ENABLED ? <div className="border-b border-neutral-200 px-3 py-2"><LanguageSelect /></div> : null}
                                     <button
                                         type="button"
                                         role="menuitem"

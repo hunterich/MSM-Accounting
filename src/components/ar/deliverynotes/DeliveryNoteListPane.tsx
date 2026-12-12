@@ -85,7 +85,7 @@ const DeliveryNoteListPane = (): React.ReactElement => {
             />
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: dnResult?.total, busy: isFetching || !!error }} columns={columns} data={filtered as unknown as Record<string, unknown>[]} isLoading={isLoading} loadingLabel="Loading delivery notes..." showCount countLabel="delivery notes" />
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: dnResult?.total, busy: isFetching || !!error }} columns={columns} data={filtered as unknown as Record<string, unknown>[]} isLoading={isLoading} loadingLabel="Loading delivery notes..." showCount countLabel="delivery notes" />
             </Card>
 
             <PrintPreviewModal isOpen={isPrintOpen} onClose={() => setIsPrintOpen(false)} title="Delivery Note Print Preview" documentTitle={`DeliveryNote_${activePrintNote?.number || activePrintNote?.id || ''}`} defaultPaperSize={printSettings.defaultPaperSize}>

@@ -105,7 +105,7 @@ const CustomerListPane = (): React.ReactElement => {
                 placeholder="Search by name or email..."
             />
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: cuResult?.total, busy: isFetching || !!error }}
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: cuResult?.total, busy: isFetching || !!error }}
                     columns={columns as TableColumn<Record<string, unknown>>[]}
                     data={filteredData as unknown as Record<string, unknown>[]}
                     onRowClick={(row) => openView(row['id'] as string)}

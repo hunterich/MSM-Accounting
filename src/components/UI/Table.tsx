@@ -14,10 +14,11 @@ export interface TableColumn<T = Record<string, unknown>> {
     render?: (value: unknown, row: T) => React.ReactNode;
 }
 
-interface SortConfig {
+export interface TableSort {
     key: string;
     direction: 'ascending' | 'descending';
 }
+type SortConfig = TableSort;
 
 interface TableProps<T = Record<string, unknown>> {
     error?: unknown;
@@ -34,6 +35,14 @@ interface TableProps<T = Record<string, unknown>> {
     isLoading?: boolean;
     loadingLabel?: string;
     loadingRowCount?: number;
+    /**
+     * Server-side sorting. With `onSortChange` the table only shows `sort` and
+     * reports header clicks; the caller re-queries. A paginated table without
+     * it does not offer header sorting at all: sorting in the browser would only
+     * reorder the current page, which reads as a sort of the whole list.
+     */
+    sort?: TableSort | null;
+    onSortChange?: (sort: TableSort) => void;
 }
 
 const Table = <T extends Record<string, unknown>>({
@@ -50,9 +59,14 @@ const Table = <T extends Record<string, unknown>>({
     countLabel = 'records',
     isLoading = false,
     loadingLabel = 'Loading records...',
-    loadingRowCount = 6
+    loadingRowCount = 6,
+    sort,
+    onSortChange,
 }: TableProps<T>): React.ReactElement => {
-    const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
+    const [localSort, setLocalSort] = useState<SortConfig | null>(null);
+    const serverSort = Boolean(onSortChange);
+    const sortingEnabled = serverSort || !pagination;
+    const sortConfig = serverSort ? sort ?? null : localSort;
     const scrollElementRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (pagination && scrollElementRef.current) scrollElementRef.current.scrollTop = 0;
@@ -62,7 +76,7 @@ const Table = <T extends Record<string, unknown>>({
 
     const sortedData = useMemo(() => {
         const sortableItems = [...rows];
-        if (sortConfig !== null) {
+        if (sortConfig !== null && !serverSort) {
             sortableItems.sort((a, b) => {
                 const aVal = a[sortConfig.key] as string | number | null | undefined;
                 const bVal = b[sortConfig.key] as string | number | null | undefined;
@@ -76,7 +90,7 @@ const Table = <T extends Record<string, unknown>>({
             });
         }
         return sortableItems;
-    }, [rows, sortConfig]);
+    }, [rows, sortConfig, serverSort]);
 
     const shouldVirtualize = useMemo(() => {
         if (virtualize === true) return true;
@@ -96,7 +110,8 @@ const Table = <T extends Record<string, unknown>>({
         if (sortConfig && sortConfig.key === key && sortConfig.direction === 'ascending') {
             direction = 'descending';
         }
-        setSortConfig({ key, direction });
+        if (onSortChange) onSortChange({ key, direction });
+        else setLocalSort({ key, direction });
     };
 
     const renderColGroup = (): React.ReactElement => {
@@ -112,20 +127,36 @@ const Table = <T extends Record<string, unknown>>({
 
     const renderHeaderCells = (): React.ReactElement => (
         <tr>
-            {columns.map((col, index) => (
+            {columns.map((column, index) => {
+                const col = { ...column, sortable: column.sortable && sortingEnabled };
+                return (
                 <th
                     key={index}
+                    scope="col"
                     className={col.sortable ? 'sortable' : ''}
                     onClick={() => (col.sortable ? requestSort(col.key) : null)}
+                    // Sortable headers were mouse-only: reachable by Tab, operable
+                    // with Enter/Space, and announced with their current order.
+                    tabIndex={col.sortable ? 0 : undefined}
+                    onKeyDown={col.sortable ? (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            requestSort(col.key);
+                        }
+                    } : undefined}
+                    aria-sort={col.sortable
+                        ? (sortConfig?.key === col.key ? sortConfig.direction : 'none')
+                        : undefined}
                 >
                     {col.sortable && (
-                        <span className="acc-grid-sort">
+                        <span className="acc-grid-sort" aria-hidden="true">
                             {sortConfig?.key === col.key ? (sortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
                         </span>
                     )}
                     {col.label}
                 </th>
-            ))}
+                );
+            })}
         </tr>
     );
 
