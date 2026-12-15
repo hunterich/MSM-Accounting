@@ -37,7 +37,12 @@ export const GET = withPermission({ module: 'AP_POS', action: 'view' }, async fu
   const vendorId = searchParams.get('vendorId');
 
   const where: any = { organizationId: orgId };
-  if (status) where.status = status;
+  if (status) {
+    // Comma-separated (each value checked by validateListFilters), so the
+    // receiving screen can ask for every receivable PO in one paged query.
+    const statuses = status.split(',');
+    where.status = statuses.length === 1 ? statuses[0] : { in: statuses };
+  }
   if (search) where.OR = [
     { number: { contains: search, mode: 'insensitive' } },
     { vendor: { name: { contains: search, mode: 'insensitive' } } },
