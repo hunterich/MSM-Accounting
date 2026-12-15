@@ -7,6 +7,7 @@ import { corsPreflightResponse, withCors } from '@/lib/cors';
 import { getInvoiceAccessContext } from '@/lib/document-access';
 import { invoiceListWhere } from '@/lib/invoice-list-filter';
 import { invoiceExportCsv } from '@/lib/invoice-export-csv';
+import { withDerivedInvoiceStatus } from '@/lib/invoice-overdue';
 
 export const runtime = 'nodejs';
 export async function OPTIONS() { return corsPreflightResponse(); }
@@ -26,7 +27,7 @@ export const GET = withPermission({ module: 'AR_INVOICES', action: 'view' }, asy
         currency: true, totalAmount: true, customer: { select: { name: true, code: true } } },
     });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 });
-  return withCors(new NextResponse(invoiceExportCsv(data), { headers: {
+  return withCors(new NextResponse(invoiceExportCsv(data.map((invoice) => withDerivedInvoiceStatus(invoice))), { headers: {
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': 'attachment; filename="invoices-filtered.csv"',
     'Cache-Control': 'no-store',

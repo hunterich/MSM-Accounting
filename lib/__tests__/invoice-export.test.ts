@@ -14,9 +14,11 @@ describe('invoice export', () => {
       dateTo: '2026-01-31', customerId: 'customer' });
     const where = invoiceListWhere(query, 'company', { userId: 'owner', invoiceAccessScope: 'OWN' });
     expect(where).toMatchObject({ organizationId: 'company', createdById: 'owner', deletedAt: null,
-      status: 'SENT', customerId: 'customer', issueDate: {
+      customerId: 'customer', issueDate: {
         gte: new Date('2026-01-01'), lt: new Date('2026-02-01'),
       } });
     expect(where.OR).toHaveLength(5);
+    // "Sent" means sent and not yet past due: overdue is derived on read.
+    expect(where.AND).toEqual([expect.objectContaining({ status: { in: ['SENT', 'OVERDUE'] } })]);
   });
 });

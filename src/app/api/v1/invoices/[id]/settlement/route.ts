@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
 import { AccessError, applyInvoiceAccessScope, getInvoiceAccessContext } from '@/lib/document-access';
 import { computeSettlement } from '@/lib/document-settlement';
+import { deriveInvoiceStatus } from '@/lib/invoice-overdue';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { unexpectedErrorResponse } from '@/lib/api-utils';
@@ -28,7 +29,7 @@ export const GET = withPermission(readScope('invoices'), async function GET(req:
     const access = await getInvoiceAccessContext(orgId, userId);
     const invoice = await prisma.salesInvoice.findFirst({
       where: applyInvoiceAccessScope({ id, organizationId: orgId }, access),
-      select: { id: true, status: true, totalAmount: true },
+      select: { id: true, status: true, dueDate: true, totalAmount: true },
     });
     if (!invoice) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
 
@@ -56,7 +57,7 @@ export const GET = withPermission(readScope('invoices'), async function GET(req:
 
     return withCors(NextResponse.json(computeSettlement({
       total: num(invoice.totalAmount),
-      status: invoice.status,
+      status: deriveInvoiceStatus(invoice.status, invoice.dueDate),
       payments: allocations.map((a) => ({
         id: a.payment.id,
         number: a.payment.number,
