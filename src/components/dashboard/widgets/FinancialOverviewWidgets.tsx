@@ -3,7 +3,7 @@ import { ArrowDownCircle, ArrowUpCircle, ChevronLeft, ChevronRight, Clock, MoreV
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../api/apiClient';
 import { useAuthStore } from '../../../stores/useAuthStore';
-import { useLanguageStore } from '../../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../../stores/useLanguageStore';
 import { translate } from '../../../i18n/language';
 import { dashboardPeriod, jakartaToday, percentageChange, periodLabel, previousYear, profitRing } from '../../../utils/dashboardPeriod';
 import './financialOverview.css';
@@ -17,7 +17,7 @@ const share = (amount: number, total: number) => total > 0 ? Math.min(100, Math.
 const RING_LABELS = { cogs: 'COGS Value', expenditure: 'Expenditure', profit: 'Profit' } as const;
 
 function useT() {
-    const language = useLanguageStore(s => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     return { language, t: (english: string) => translate(language, english) };
 }
 
@@ -76,14 +76,14 @@ export function MonthlySalesWidget() {
                 <div className="financial-pair financial-muted"><span>{t('Gross Invoices')}</span><span>{t('Credit Notes')}</span></div>
                 <div className="financial-pair financial-values"><span>{money(d.grossSales)}</span><span>{money(d.returns)}</span></div>
                 <div className="financial-pair financial-muted"><span>{t('Paid Invoices')}</span><span>{t('Unpaid Invoices')}</span></div>
-                <div className="financial-pair financial-values"><span style={{ color: '#3cbd00' }}>{money(d.paid)}</span><span style={{ color: '#ed9200' }}>{money(d.unpaid)}</span></div>
+                <div className="financial-pair financial-values"><span style={{ color: 'var(--color-success-700)' }}>{money(d.paid)}</span><span style={{ color: 'var(--color-warning-700)' }}>{money(d.unpaid)}</span></div>
                 <SplitBar left={d.paid} right={d.unpaid} leftColor="#3cbd00" rightColor="#ffbe32" label={`${t('Paid Invoices')} ${money(d.paid)}; ${t('Unpaid Invoices')} ${money(d.unpaid)}`} />
             </div>
             <div>
                 <div className="financial-asof">{t('Today')} · {periodLabel(period.today, period.today, language).split(' – ')[0]}</div>
                 <div className="financial-total"><h4>{t('Outstanding')}</h4><strong>{money(d.outstanding)}</strong></div>
                 <div className="financial-pair financial-muted"><span>{t('Not overdue yet')}</span><span>{t('Overdue')}</span></div>
-                <div className="financial-pair financial-values"><span style={{ color: '#ed9200' }}>{money(d.current)}</span><span style={{ color: '#f04424' }}>{money(d.overdue)}</span></div>
+                <div className="financial-pair financial-values"><span style={{ color: 'var(--color-warning-700)' }}>{money(d.current)}</span><span style={{ color: 'var(--color-danger-600)' }}>{money(d.overdue)}</span></div>
                 <SplitBar left={d.current} right={d.overdue} leftColor="#ffbe32" rightColor="#ff5130" label={`${t('Not overdue yet')} ${money(d.current)}; ${t('Overdue')} ${money(d.overdue)}`} />
             </div>
         </div>}

@@ -154,7 +154,7 @@ const BankingListPane = (): React.ReactElement => {
             />
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: txnResult?.total, busy: isFetching || !!error }}
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: txnResult?.total, busy: isFetching || !!error }}
                     columns={transactionColumns as TableColumn<Record<string, unknown>>[]}
                     data={filteredTransactions as unknown as Record<string, unknown>[]}
                     onRowClick={(row) => openView(row['id'] as string)}

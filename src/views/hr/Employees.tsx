@@ -153,7 +153,7 @@ const Employees = () => {
             </div>
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: empResult?.total, busy: isFetching || !!error }}
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: empResult?.total, busy: isFetching || !!error }}
                     columns={columns as TableColumn<Record<string, unknown>>[]}
                     data={filteredData as unknown as Record<string, unknown>[]}
                     onRowClick={(row) => navigate(`/hr/employees/edit?employeeId=${row['id'] as string}&mode=view`)}

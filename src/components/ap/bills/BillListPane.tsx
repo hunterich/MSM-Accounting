@@ -132,7 +132,7 @@ const BillListPane = (): React.ReactElement => {
             />
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: billsResult?.total, busy: isFetching || !!error }} columns={columns as TableColumn<Record<string, unknown>>[]} data={filteredData as unknown as Record<string, unknown>[]} onRowClick={(row) => openForm(row['id'] as string)} showCount countLabel="bills" isLoading={isLoading} loadingLabel="Loading bills..." />
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: billsResult?.total, busy: isFetching || !!error }} columns={columns as TableColumn<Record<string, unknown>>[]} data={filteredData as unknown as Record<string, unknown>[]} onRowClick={(row) => openForm(row['id'] as string)} showCount countLabel="bills" isLoading={isLoading} loadingLabel="Loading bills..." />
             </Card>
 
             <PrintPreviewModal isOpen={isPreviewOpen} onClose={() => setIsPreviewOpen(false)} title="Bill Print Preview" documentTitle={`Bill_${activePrintBill?.id || ''}`} defaultPaperSize={printSettings.defaultPaperSize}>

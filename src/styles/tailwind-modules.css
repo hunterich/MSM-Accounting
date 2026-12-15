@@ -321,7 +321,7 @@
   }
 
   .stock-warning {
-    @apply font-bold text-warning-500;
+    @apply font-bold text-warning-700;
   }
 
   .stock-normal {

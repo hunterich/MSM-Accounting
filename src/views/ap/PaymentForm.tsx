@@ -67,6 +67,7 @@ import FormPage from '../../components/Layout/FormPage';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { resolveAccountDefaults, resolveBankLinkedAssetAccountId, selectPaymentCashAccounts } from '../../../lib/account-defaults';
+import { businessToday } from '../../utils/businessDate';
 
 const buildPaymentNo = (bankCode: string, dateStr?: string, seq = 1) => {
     const date = dateStr ? new Date(dateStr) : new Date();
@@ -113,7 +114,7 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: APPaymentForm
     const [paymentData, setPaymentData] = useState<APPaymentData>({
         paymentNumber: '',
         vendorId: '',
-        date: new Date().toISOString().split('T')[0],
+        date: businessToday(),
         method: 'Bank Transfer',
         payFrom: '',
         cashAccountId: '',
@@ -539,7 +540,7 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: APPaymentForm
         >
             <div className="module-status-strip">
                 <div className="module-status-meta">
-                    <div className="module-status-number">{paymentData.paymentNumber || 'Otomatis'}</div>
+                    <div className="module-status-number">{paymentData.paymentNumber || 'Auto-numbered'}</div>
                     <StatusTag status={mode === 'view' ? 'Completed' : 'Draft'} label={mode === 'view' ? 'Completed' : 'Draft'} />
                 </div>
                 <div className="module-status-total">{formatIDR(paymentData.totalAmount)}</div>
@@ -578,7 +579,7 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: APPaymentForm
                                 <Input className="mb-0" value={paymentData.paymentNumber} onChange={(event) => setPaymentData((prev) => ({ ...prev, paymentNumber: event.target.value }))} disabled={mode === 'view' || paymentNumberingMode === 'auto'} placeholder={paymentNoPreview} />
                             </div>
                             {paymentNumberingMode === 'auto' ? (
-                                <div className="numbering-preview">Nomor ditetapkan server saat disimpan</div>
+                                <div className="numbering-preview">Number is assigned when saved</div>
                             ) : null}
                         </div>
 

@@ -1,10 +1,11 @@
+import { Prisma } from '@prisma/client';
 // ARPayment model: number, customerId, date, method (PaymentMethod), totalAmount, status (PaymentStatus)
 // PaymentStatus: DRAFT | PROCESSING | COMPLETED | VOID
 // Unique: @@unique([organizationId, number])
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, validateForeignKey, ApiError, nextNumber } from '@/lib/api-utils';
+import { err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, validateForeignKey, ApiError, nextNumber, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { arPaymentInputSchema } from '@/types/api';
 import { postArPaymentIfNeeded } from '@/lib/payment-posting';
@@ -13,6 +14,11 @@ import { routeForApproval } from '@/lib/approval/engine';
 import { normalizeArPaymentAccount } from '@/lib/ar-payment-input';
 
 import { validatePaymentAllocations } from '@/lib/payment-validation';
+
+const AR_PAYMENT_SORTS: Record<string, (d: SortDirection) => Prisma.ARPaymentOrderByWithRelationInput> = {
+  date: (d: SortDirection) => ({ date: d }),
+  customerName: (d: SortDirection) => ({ customer: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -45,7 +51,7 @@ export const GET = withPermission({ module: 'AR_PAYMENTS', action: 'view' }, asy
   const [data, total] = await Promise.all([
     prisma.aRPayment.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, AR_PAYMENT_SORTS, [{ date: 'desc' }, { id: 'desc' }]),
       include: { customer: { select: { id: true, name: true, code: true } }, allocations: true },
     }),
     prisma.aRPayment.count({ where }),

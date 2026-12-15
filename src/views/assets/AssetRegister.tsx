@@ -193,6 +193,10 @@ const AssetRegister = () => {
           </select>
         </div>
         <Table
+          sort={paging.sort}
+          onSortChange={paging.onSortChange}
+          error={error}
+          pagination={{ ...paging, total: assetsResult?.total, busy: isFetching || !!error }}
           columns={columns}
           data={assets as unknown as Record<string, unknown>[]}
           showCount

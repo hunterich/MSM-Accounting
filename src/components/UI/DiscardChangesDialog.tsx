@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 import Button from './Button';
 
 function DiscardChangesDialog({ onCancel, onDiscard }: { onCancel: () => void; onDiscard: () => void }) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const t = (text: string) => translate(language, text);
 
     useEffect(() => {

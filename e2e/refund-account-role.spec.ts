@@ -34,10 +34,12 @@ for (const ar of [true, false]) {
     const blocked = await page.request.put(`http://localhost:3100/api/v1${path}/${note.id}`, { data: { settlementAccountId: alternate.id } })
     expect(blocked.status()).toBe(422)
     await api(page, `${path}/${note.id}`, { settlementAccountId: holding.id }, 'PUT')
+    // The back office is English-only until it is fully translated: a stored
+    // Indonesian preference (e.g. from the POS) must not change this text.
     await page.evaluate(() => localStorage.setItem('msm-ui-language', JSON.stringify({ state: { language: 'id' }, version: 0 })))
     if (ar) await db.creditNote.update({ where: { id: note.id }, data: { settlementAccountId: control.id } })
     else await db.debitNote.update({ where: { id: note.id }, data: { settlementAccountId: control.id } })
     await page.reload()
-    await expect(picker.locator(`option[value="${control.id}"]`)).toContainText('Tidak dapat digunakan untuk pengembalian dana')
+    await expect(picker.locator(`option[value="${control.id}"]`)).toContainText('Unavailable for refunds')
   })
 }

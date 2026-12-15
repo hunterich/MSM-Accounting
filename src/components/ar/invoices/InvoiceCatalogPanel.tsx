@@ -46,7 +46,9 @@ interface InvoiceCatalogPanelProps {
 }
 
 const getAgeDays = (row: InvoiceRow): number | null => {
-    if (row.status === 'Paid' || row.status === 'Cancelled') return null;
+    // Only issued, unsettled invoices age. A draft or pending invoice is not a
+    // receivable yet, so showing it as hundreds of days overdue was misleading.
+    if (!['Sent', 'Overdue', 'SENT', 'OVERDUE'].includes(row.status ?? '')) return null;
     if (!row.dueDate) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -55,9 +57,10 @@ const getAgeDays = (row: InvoiceRow): number | null => {
 
 const AgeBadge: React.FC<{ row: InvoiceRow }> = ({ row }) => {
     const ageDays = getAgeDays(row);
-    if (ageDays === null) return <span className="text-neutral-400">—</span>;
-    if (ageDays <= 0) return <span className="text-neutral-500 text-xs">Current</span>;
-    if (ageDays <= 30) return <span className="text-xs font-medium px-1.5 py-0.5 rounded text-warning-600 bg-warning-50">{ageDays}d</span>;
+    if (ageDays === null) return <span className="text-neutral-600" aria-label="Not applicable">—</span>;
+    if (ageDays <= 0) return <span className="text-neutral-600 text-xs">Current</span>;
+    // `warning-600` is not a theme token, so this tier rendered uncoloured.
+    if (ageDays <= 30) return <span className="text-xs font-medium px-1.5 py-0.5 rounded text-warning-800 bg-warning-50">{ageDays}d</span>;
     if (ageDays <= 60) return <span className="text-xs font-medium px-1.5 py-0.5 rounded text-orange-600 bg-orange-50">{ageDays}d</span>;
     return <span className="text-xs font-medium px-1.5 py-0.5 rounded text-danger-600 bg-danger-50">{ageDays}d</span>;
 };
@@ -130,7 +133,7 @@ const InvoiceCatalogPanel: React.FC<InvoiceCatalogPanelProps> = ({
                             <th className="py-[9px] px-2.5 text-left font-semibold text-neutral-700 border-b border-neutral-200 bg-neutral-100 sticky top-0 z-[1]">Customer</th>
                             <th className="py-[9px] px-2.5 text-left font-semibold text-neutral-700 border-b border-neutral-200 bg-neutral-100 sticky top-0 z-[1]">Status</th>
                             <th className="py-[9px] px-2.5 text-right font-semibold text-neutral-700 border-b border-neutral-200 bg-neutral-100 sticky top-0 z-[1]">Total</th>
-                            <th className="py-[9px] px-2.5 text-center font-semibold text-neutral-700 border-b border-neutral-200 bg-neutral-100 sticky top-0 z-[1]">Age (days)</th>
+                            <th className="py-[9px] px-2.5 text-center font-semibold text-neutral-700 border-b border-neutral-200 bg-neutral-100 sticky top-0 z-[1]">Days overdue</th>
                             <th className="py-[9px] px-2.5 text-left font-semibold text-neutral-700 border-b border-neutral-200 bg-neutral-100 sticky top-0 z-[1]"></th>
                         </tr>
                     </thead>

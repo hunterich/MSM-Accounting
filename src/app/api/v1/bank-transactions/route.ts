@@ -1,12 +1,17 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, err, ok, listResponse, logAudit, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { requireOrg, err, ok, listResponse, logAudit, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { bankTransactionInputSchema } from '@/types/api';
 import { postBankTransactionIfNeeded } from '@/lib/bank-transaction-posting';
 import { bankCashJournal, recordedBankCashAmount } from '@/lib/bank-amounts';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
+
+const BANK_TRANSACTION_SORTS: Record<string, (d: SortDirection) => Prisma.BankTransactionOrderByWithRelationInput> = {
+  date: (d: SortDirection) => ({ date: d }),
+};
 
 export const runtime = 'nodejs';
 
@@ -41,7 +46,7 @@ export const GET = withPermission({ module: 'BANKING', action: 'view' }, async f
       where,
       skip: (page - 1) * limit,
       take: limit,
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, BANK_TRANSACTION_SORTS, [{ date: 'desc' }, { id: 'desc' }]),
       include: { bankAccount: { select: { id: true, name: true } }, journalEntry: bankCashJournal },
     }),
     prisma.bankTransaction.count({ where }),

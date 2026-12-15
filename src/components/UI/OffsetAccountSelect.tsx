@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 
 export interface OffsetAccountOption { value: string; label: string; disabled?: boolean }
 /** Keep an invalid saved selection visible; never silently replace financial intent. */
@@ -7,7 +7,7 @@ export default function OffsetAccountSelect({ value, options, onChange, disabled
   value: string; options: OffsetAccountOption[]; onChange: (value: string) => void;
   disabled?: boolean; className?: string; label?: string;
 }) {
-  const id = useLanguageStore(s => s.language) === 'id';
+  const id = useBackOfficeLanguage() === 'id';
   const selected = options.find(option => option.value === value);
   const invalid = !!value && (!selected || selected.disabled);
   const explanation = id ? 'Tidak dapat digunakan sebagai akun lawan. Pilih akun aktif selain kontrol piutang/utang.' : 'Cannot be used as an offset. Choose an active account other than AR/AP control.';

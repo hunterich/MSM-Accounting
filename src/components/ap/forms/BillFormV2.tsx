@@ -31,6 +31,7 @@ import { useAllItems } from '../../../hooks/useInventory';
 import { useChartOfAccounts } from '../../../hooks/useGL';
 import { useAssetCategories, useAssets } from '../../../hooks/useAssets';
 import AssetPurchaseFields from './AssetPurchaseFields';
+import { businessToday } from '../../../utils/businessDate';
 
 /**
  * BillFormV2 — Vendor Bill on the shared document-form system.
@@ -49,7 +50,7 @@ import AssetPurchaseFields from './AssetPurchaseFields';
  */
 
 const TAX_RATE = 11;
-const todayString = (): string => new Date().toISOString().slice(0, 10);
+const todayString = (): string => businessToday();
 
 type Rec = { id: string } & Record<string, unknown>;
 const str = (v: unknown): string => String(v ?? '').trim();

@@ -90,7 +90,7 @@ const VendorListPane = (): React.ReactElement => {
             />
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: vendorsResult?.total, busy: isFetching || !!error }} columns={columns as TableColumn<Record<string, unknown>>[]} data={filteredData as unknown as Record<string, unknown>[]} onRowClick={(row) => openView(row['id'] as string)} showCount countLabel="vendors" isLoading={isLoading} loadingLabel="Loading vendors..." />
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: vendorsResult?.total, busy: isFetching || !!error }} columns={columns as TableColumn<Record<string, unknown>>[]} data={filteredData as unknown as Record<string, unknown>[]} onRowClick={(row) => openView(row['id'] as string)} showCount countLabel="vendors" isLoading={isLoading} loadingLabel="Loading vendors..." />
             </Card>
         </div>
     );

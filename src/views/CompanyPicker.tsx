@@ -129,7 +129,7 @@ const CompanyPicker = (): React.ReactElement => {
     setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 py-8">
+    <div className="flex min-h-screen w-full items-center justify-center bg-neutral-50 px-4 py-8">
       <div
         data-testid="company-picker"
         className="w-full max-w-md rounded-2xl border border-neutral-200 bg-neutral-0 p-6 shadow-lg sm:p-8"

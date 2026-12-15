@@ -173,7 +173,7 @@ const InventoryAdjustments = () => {
             </div>
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: adjResult?.total, busy: isFetching || !!error }}
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: adjResult?.total, busy: isFetching || !!error }}
                     columns={columns}
                     data={filteredData}
                     onRowClick={(row) => navigate(`/inventory/adjustments/edit?id=${row.id}&mode=view`)}

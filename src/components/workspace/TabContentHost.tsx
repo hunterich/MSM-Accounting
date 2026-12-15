@@ -6,14 +6,14 @@ import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { renderTab, tabViewPermission } from './tabRegistry';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { isTablessPath } from '../../stores/workspace/modules';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 
 const TabContentHost = (): React.ReactElement => {
     const tabs = useWorkspaceStore((s) => s.tabs);
     const activeTabId = useWorkspaceStore((s) => s.activeTabId);
     const hasPermission = useAuthStore((s) => s.hasPermission);
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const location = useLocation();
     // Restored tabs load on first focus. Once visited, forms stay mounted so
     // switching tabs preserves their local state and unsaved edits.

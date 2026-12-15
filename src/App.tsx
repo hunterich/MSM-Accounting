@@ -8,7 +8,7 @@ import Login from './views/Login'
 import Forbidden from './views/Forbidden'
 import { TableSkeleton } from './components/UI/LoadingSkeleton'
 import type { JSX } from 'react'
-import { useLanguageStore } from './stores/useLanguageStore'
+import { useBackOfficeLanguage } from './stores/useLanguageStore'
 
 const Dashboard = lazy(() => import('./views/Dashboard'))
 const ChartOfAccounts = lazy(() => import('./views/gl/ChartOfAccounts'))
@@ -86,7 +86,7 @@ const PageFallback = (): JSX.Element => (
 const WorkspaceTabRoute = (): null => null
 
 function App(): JSX.Element {
-    const language = useLanguageStore((state) => state.language) ?? 'en'
+    const language = useBackOfficeLanguage() ?? 'en'
 
     useEffect(() => {
         document.documentElement.lang = language === 'id' ? 'id' : 'en'

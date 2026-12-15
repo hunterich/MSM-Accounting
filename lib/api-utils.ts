@@ -143,6 +143,31 @@ export function parsePaginationParams(
   return { searchParams, page, limit };
 }
 
+export type SortDirection = 'asc' | 'desc';
+
+/**
+ * Server-side list sorting. `sortBy` must name one of the route's allow-listed
+ * columns (anything else is a 400, never a raw Prisma field), `sortDir` is
+ * `asc` (default) or `desc`. Without `sortBy` the route's default order is
+ * kept. An `id` tie-breaker keeps paging stable when sort values repeat.
+ *
+ * Sorting has to happen here: the lists are paged on the server, so sorting
+ * in the browser only reordered the rows of the current page.
+ */
+export function parseSortParams<T extends Record<string, unknown>>(
+  searchParams: URLSearchParams,
+  columns: Record<string, (direction: SortDirection) => T>,
+  fallback: T[],
+): T[] {
+  const sortBy = searchParams.get('sortBy');
+  const rawDirection = searchParams.get('sortDir');
+  if (rawDirection && rawDirection !== 'asc' && rawDirection !== 'desc') throw new ApiError('Invalid sortDir', 400);
+  if (!sortBy) return fallback;
+  if (!Object.prototype.hasOwnProperty.call(columns, sortBy)) throw new ApiError('Invalid sortBy', 400);
+  const direction: SortDirection = rawDirection === 'desc' ? 'desc' : 'asc';
+  return [columns[sortBy](direction), { id: direction } as unknown as T];
+}
+
 export function listResponse(
   data: unknown[],
   total: number,

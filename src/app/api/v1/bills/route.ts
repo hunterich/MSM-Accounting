@@ -6,7 +6,7 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, requireOrg } from '@/lib/api-utils';
+import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { billInputSchema } from '@/types/api';
 import { createBillRecord } from '@/lib/bills';
 import { postBillToLedger } from '@/lib/bill-posting';
@@ -16,6 +16,13 @@ import { routeForApproval } from '@/lib/approval/engine';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { assertItemsActive } from '@/lib/item-availability';
+
+const BILL_SORTS: Record<string, (d: SortDirection) => Prisma.BillOrderByWithRelationInput> = {
+  id: (d: SortDirection) => ({ number: d }),
+  vendor: (d: SortDirection) => ({ vendor: { name: d } }),
+  date: (d: SortDirection) => ({ issueDate: d }),
+  due: (d: SortDirection) => ({ dueDate: { sort: d, nulls: 'last' } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -60,7 +67,7 @@ export const GET = withPermission(readScope('bills'), async function GET(req: Ne
   const [data, total] = await Promise.all([
     prisma.bill.findMany({
       where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ issueDate: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, BILL_SORTS, [{ issueDate: 'desc' }, { id: 'desc' }]),
       include: { vendor: { select: { id: true, name: true, code: true } }, lines: true, attachments: true },
     }),
     prisma.bill.count({ where }),

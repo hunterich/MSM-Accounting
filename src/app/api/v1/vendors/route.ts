@@ -1,13 +1,20 @@
+import { Prisma } from '@prisma/client';
 // Vendor model: code (required), name, category, email, phone, status (PartnerStatus)
 // Unique: @@unique([organizationId, code])
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
 import { readPartyBalances } from '@/lib/party-balances';
-import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { createVendorInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
+
+const VENDOR_SORTS: Record<string, (d: SortDirection) => Prisma.VendorOrderByWithRelationInput> = {
+  code: (d: SortDirection) => ({ code: d }),
+  name: (d: SortDirection) => ({ name: d }),
+  category: (d: SortDirection) => ({ vendorCategory: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -81,10 +88,28 @@ export const GET = withPermission(readScope('vendors'), async function GET(req: 
     { vendorCategory: { name: { contains: search, mode: 'insensitive' } } },
   ];
 
-  const [data, total] = await Promise.all([
+  const orderBy = parseSortParams(searchParams, VENDOR_SORTS, [{ name: 'asc' }, { id: 'asc' }]);
+  // The displayed category uses the related name, falling back to legacy text.
+  // Read only the sort keys across matching vendors before selecting a page;
+  // sorting the fetched page or the relation alone loses legacy categories.
+  let categoryPageIds: string[] | null = null;
+  if (searchParams.get('sortBy') === 'category') {
+    const candidates = await prisma.vendor.findMany({
+      where, select: { id: true, category: true, vendorCategory: { select: { name: true } } },
+    });
+    const direction = searchParams.get('sortDir') === 'desc' ? -1 : 1;
+    candidates.sort((a, b) => {
+      const labelA = a.vendorCategory?.name || a.category || '';
+      const labelB = b.vendorCategory?.name || b.category || '';
+      return direction * (labelA.localeCompare(labelB, 'en') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    });
+    categoryPageIds = candidates.slice((page - 1) * limit, page * limit).map(v => v.id);
+  }
+  const [rows, total] = await Promise.all([
     prisma.vendor.findMany({
-      where, skip: (page - 1) * limit, take: limit,
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      where: categoryPageIds ? { ...where, id: { in: categoryPageIds } } : where,
+      skip: categoryPageIds ? 0 : (page - 1) * limit, take: limit,
+      orderBy,
       include: {
         vendorCategory: {
           select: { id: true, name: true, code: true, defaultPaymentTerms: true, defaultApAccountId: true },
@@ -93,6 +118,8 @@ export const GET = withPermission(readScope('vendors'), async function GET(req: 
     }),
     prisma.vendor.count({ where }),
   ]);
+  const positions = new Map(categoryPageIds?.map((id, index) => [id, index]));
+  const data = categoryPageIds ? rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!) : rows;
 
   // Opt-in: the vendor list's Open Balance column. Pickers skip the extra queries.
   if (['1', 'true'].includes(searchParams.get('withBalance') ?? '')) {

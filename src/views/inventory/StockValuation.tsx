@@ -8,6 +8,7 @@ import { formatIDR } from '../../utils/formatters';
 import { useStockValuation, useWarehouses, StockValuationRow } from '../../hooks/useInventory';
 import { useItemCategories } from '../../hooks/useInventory';
 import { exportToExcel } from '../../utils/exportExcel';
+import { businessToday } from '../../utils/businessDate';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -40,7 +41,7 @@ const StockValuation: React.FC = () => {
 
     const handleExportExcel = () => {
         exportToExcel(
-            `stock-valuation-${new Date().toISOString().slice(0, 10)}.xlsx`,
+            `stock-valuation-${businessToday()}.xlsx`,
             'Stock Valuation',
             [
                 { label: 'SKU', key: 'sku' },

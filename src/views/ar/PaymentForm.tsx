@@ -42,6 +42,7 @@ import { useChartOfAccounts } from '../../hooks/useGL';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { isAccountUsableForRole, resolveAccountDefaults, resolveBankLinkedAssetAccountId, selectPaymentCashAccounts } from '../../../lib/account-defaults';
+import { businessToday } from '../../utils/businessDate';
 
 interface PaymentFormProps { recordId?: string; mode?: PaymentMode; workspaceTabId?: string }
 
@@ -73,7 +74,7 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: PaymentFormPr
     const [paymentData, setPaymentData] = useState<ARPaymentData>({
         paymentNumber: '',
         customerId: '',
-        date: new Date().toISOString().split('T')[0],
+        date: businessToday(),
         method: 'Bank Transfer',
         depositTo: '',
         depositAccountId: '',
@@ -509,7 +510,7 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: PaymentFormPr
 
             <div className="module-status-strip">
                 <div className="module-status-meta">
-                    <div className="module-status-number">{paymentData.paymentNumber || 'Otomatis'}</div>
+                    <div className="module-status-number">{paymentData.paymentNumber || 'Auto-numbered'}</div>
                     <StatusTag status={mode === 'view' ? 'Completed' : 'Draft'} label={mode === 'view' ? 'Completed' : 'Draft'} />
                 </div>
                 <div className="module-status-total">
@@ -564,7 +565,7 @@ const PaymentForm = ({ recordId, mode: modeProp, workspaceTabId }: PaymentFormPr
                             </div>
                             {paymentNumberingMode === 'auto' && (
                                 <div className="numbering-preview">
-                                    Nomor ditetapkan server saat disimpan
+                                    Number is assigned when saved
                                 </div>
                             )}
                         </div>

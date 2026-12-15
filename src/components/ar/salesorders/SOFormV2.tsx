@@ -21,6 +21,7 @@ import { useSettingsStore } from '../../../stores/useSettingsStore';
 import PrintPreviewModal from '../../UI/PrintPreviewModal';
 import SalesOrderPrintTemplate from '../../print/SalesOrderPrintTemplate';
 import { useDraftAutosave } from '../../../hooks/useDraftAutosave';
+import { businessToday } from '../../../utils/businessDate';
 
 /**
  * SOFormV2 — Sales Order on the shared document-form system.
@@ -35,7 +36,7 @@ import { useDraftAutosave } from '../../../hooks/useDraftAutosave';
  */
 
 const TAX_RATE = 11; // PPN
-const todayString = (): string => new Date().toISOString().slice(0, 10);
+const todayString = (): string => businessToday();
 
 type Rec = { id: string } & Record<string, unknown>;
 
