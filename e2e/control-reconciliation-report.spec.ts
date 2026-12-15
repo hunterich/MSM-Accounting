@@ -6,7 +6,8 @@ import {
   api,
   db,
 } from './accounting-helpers';
-import { formatIDR } from '../src/utils/formatters';
+import { formatIDRFixed as formatIDR } from '../src/utils/formatters';
+// Reports always show two decimals (formatIDRFixed); screens drop ,00.
 import type { ControlReconciliation } from '../lib/control-reconciliation';
 test.setTimeout(180_000);
 test.afterEach(cleanupAccountingCompany);
