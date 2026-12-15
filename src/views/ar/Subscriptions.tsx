@@ -171,7 +171,7 @@ const SubscriptionsPage: React.FC<SubscriptionsPageProps> = ({ tab: activeTab = 
 
   const planColumns: TableColumn<SubscriptionPlan>[] = [
     { key: 'name', label: 'Plan Name' },
-    { key: 'price', label: 'Price', render: (val) => formatIDR(Number(val)) },
+    { key: 'price', label: 'Price', align: 'right', render: (val) => formatIDR(Number(val)) },
     { key: 'interval', label: 'Interval', render: (val) => <StatusTag status={val as string} /> },
     { key: 'trialDays', label: 'Trial Days' },
     {

@@ -131,7 +131,7 @@ test.describe('sales return → credit note → ledger', () => {
     // Assert on the form's own total, not the first Rp 222.000,00 anywhere on
     // the page: the same figure also appears in the sticky status bar, and
     // whichever of the two `.first()` picks may be scrolled out of view.
-    await expect(page.locator('.panel-summary-total .value')).toHaveText('Rp 222.000,00')
+    await expect(page.locator('.panel-summary-total .value')).toHaveText('Rp 222.000')
 
     const save = page.waitForResponse(r => r.url().endsWith('/api/v1/sales-returns') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'Save & Create Credit Note' }).click()

@@ -1,6 +1,6 @@
 import React from 'react';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from '../../types';
-import { formatIDR, terbilang } from '../../utils/formatters';
+import { formatIDRFixed, terbilang } from '../../utils/formatters';
 import type { DocTotals } from '../documents/types';
 
 export type { PrintOptions } from '../../types';
@@ -87,12 +87,12 @@ export const PurchasePrintTotals = ({ amount, totals, options }: { amount: numbe
         ].filter((row) => row.label === 'Subtotal' || row.amount !== 0).map((row) => (
             <div key={row.label} data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                 <span>{row.label}</span>
-                <strong data-print-number={row.amount}>{formatIDR(row.amount)}</strong>
+                <strong data-print-number={row.amount}>{formatIDRFixed(row.amount)}</strong>
             </div>
         ))}
         <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
             <span>TOTAL</span>
-            <strong data-print-number={amount}>{formatIDR(amount)}</strong>
+            <strong data-print-number={amount}>{formatIDRFixed(amount)}</strong>
         </div>
     </div>
 );

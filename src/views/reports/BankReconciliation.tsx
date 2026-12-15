@@ -4,7 +4,7 @@ import { api } from '../../api/apiClient';
 import Card from '../../components/UI/Card';
 import Table, { TableColumn } from '../../components/UI/Table';
 import Button from '../../components/UI/Button';
-import { formatIDR, formatDateID } from '../../utils/formatters';
+import { formatIDRFixed, formatDateID } from '../../utils/formatters';
 import { exportToCsv } from '../../utils/exportCsv';
 import { Download } from 'lucide-react';
 import type { BankReconciliationRow, BankReconciliationSummary } from './Reports';
@@ -66,7 +66,7 @@ const BankReconciliation: React.FC = () => {
       key: 'bookBalance',
       label: 'Book Balance',
       align: 'right',
-      render: (_v, row) => formatIDR(row.bookBalance),
+      render: (_v, row) => formatIDRFixed(row.bookBalance),
     },
     {
       key: 'statementEndBalance',
@@ -74,7 +74,7 @@ const BankReconciliation: React.FC = () => {
       align: 'right',
       render: (_v, row) =>
         row.statementEndBalance != null
-          ? formatIDR(row.statementEndBalance)
+          ? formatIDRFixed(row.statementEndBalance)
           : <span className="text-neutral-400 text-xs">No statement</span>,
     },
     {
@@ -86,7 +86,7 @@ const BankReconciliation: React.FC = () => {
         const hasVariance = Math.abs(row.variance) > 0.01;
         return (
           <span className={hasVariance ? 'text-danger-600 font-semibold' : 'text-success-700'}>
-            {formatIDR(row.variance)}
+            {formatIDRFixed(row.variance)}
           </span>
         );
       },
@@ -104,7 +104,7 @@ const BankReconciliation: React.FC = () => {
       render: (_v, row) =>
         row.unmatchedCount > 0 ? (
           <span className="text-amber-600 font-semibold">
-            {row.unmatchedCount} ({formatIDR(row.unmatchedAmount)})
+            {row.unmatchedCount} ({formatIDRFixed(row.unmatchedAmount)})
           </span>
         ) : (
           <span>{row.unmatchedCount}</span>
@@ -140,7 +140,7 @@ const BankReconciliation: React.FC = () => {
         </Card>
         <Card className="p-4 border-amber-200 bg-amber-50">
           <div className="text-sm text-amber-600">Unmatched Amount</div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">{formatIDR(summary.totalUnmatchedAmount)}</div>
+          <div className="text-2xl font-bold text-amber-700 mt-1">{formatIDRFixed(summary.totalUnmatchedAmount)}</div>
         </Card>
       </div>
 

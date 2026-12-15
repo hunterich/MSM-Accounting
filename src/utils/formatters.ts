@@ -1,13 +1,34 @@
-export const formatIDR = (amount: number | string | null | undefined): string => {
-    const raw = Number(amount || 0);
-    const num = Number.isNaN(raw) ? 0 : raw;
-    return new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-    }).format(num);
+const idrFormatters = new Map<number, Intl.NumberFormat>();
+const idr = (digits: number) => {
+    let formatter = idrFormatters.get(digits);
+    if (!formatter) {
+        formatter = new Intl.NumberFormat('id-ID', {
+            style: 'currency', currency: 'IDR', minimumFractionDigits: digits, maximumFractionDigits: 2,
+        });
+        idrFormatters.set(digits, formatter);
+    }
+    return formatter;
 };
+const toAmount = (amount: number | string | null | undefined): number => {
+    const raw = Number(amount || 0);
+    return Number.isNaN(raw) ? 0 : raw;
+};
+
+/**
+ * Rupiah for screens: whole amounts without ",00" (Rp 555.000), amounts with
+ * real cents keep both digits (Rp 1.234,50). Cents are never hidden.
+ */
+export const formatIDR = (amount: number | string | null | undefined): string => {
+    const num = toAmount(amount);
+    const hasCents = Math.round(Math.abs(num) * 100) % 100 !== 0;
+    return idr(hasCents ? 2 : 0).format(num);
+};
+
+/**
+ * Rupiah with two decimals always, for printed documents, financial reports
+ * and migration checks, where columns must line up to the cent.
+ */
+export const formatIDRFixed = (amount: number | string | null | undefined): string => idr(2).format(toAmount(amount));
 
 export const formatDateID = (dateStr: string | null | undefined): string => {
     if (!dateStr) return '';

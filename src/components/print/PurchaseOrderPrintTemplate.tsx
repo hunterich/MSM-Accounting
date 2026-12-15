@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatIDR } from '../../utils/formatters';
+import { formatIDRFixed } from '../../utils/formatters';
 import {
     CompanyBlock, Letterhead, DocumentFooter, SignatureBlock,
     pageStyle, cellStyle, cellRightStyle, titleStyle, tableHeadCellStyle, PurchasePrintTotals,
@@ -145,8 +145,8 @@ const PurchaseOrderPrintTemplate: React.FC<PurchaseOrderPrintTemplateProps> = ({
                             <td style={cellStyle(options)}>{row.description}</td>
                             <td data-print-number={row.qty} style={cellRightStyle(options)}>{row.qty}</td>
                             {showUnit ? <td style={cellStyle(options)}>{row.unit}</td> : null}
-                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
-                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
+                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDRFixed(row.price)}</td>
+                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDRFixed(row.total)}</td>
                         </tr>
                     ))}
                 </tbody>

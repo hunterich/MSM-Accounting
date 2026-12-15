@@ -7,6 +7,7 @@ import { isPinnedTab } from '../../stores/workspace/reducers';
 import { TAB_CAP, MODULE_CAP } from '../../stores/workspace/types';
 import TabContextMenu, { type TabMenuItem } from './TabContextMenu';
 import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { translate } from '../../i18n/language';
 import { useDiscardChanges, useWarnBeforeUnload } from '../UI/DiscardChangesDialog';
 
@@ -36,6 +37,11 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
     const discardChanges = useDiscardChanges();
     useWarnBeforeUnload(tabs.some(tab => tab.status !== 'clean'));
 
+    // The tab bar's "New" is each document module's only create action (list
+    // headers no longer repeat it), so it follows the module's create right,
+    // read the same way useModulePermissions reads it.
+    const hasPermission = useAuthStore((state) => state.hasPermission);
+
     if (tabs.length === 0) return null;
 
     const activeTab = tabs.find((t) => t.id === activeTabId);
@@ -64,6 +70,7 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
     const docTabs = activeModuleKey ? tabs.filter((t) => moduleKeyOf(t.target) === activeModuleKey) : [];
     const listTab = docTabs.find((t) => t.kind === 'list');
     const recordTabs = docTabs.filter((t) => t.kind !== 'list');
+    const canCreateDoc = Boolean(docModule?.permission && hasPermission(docModule.permission, 'create'));
 
     const openCatalog = () => {
         if (listTab) activateTab(listTab.id);
@@ -125,7 +132,7 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
                     >
                         <List size={16} />
                     </button>
-                    {docModule.newPath && (
+                    {docModule.newPath && canCreateDoc && (
                         <button className="workbench-doc-tab workbench-doc-tab-new" onClick={openNew} title={t(docModule.newLabel ?? 'New')}>
                             <Plus size={16} />
                             {docModule.newLabel && t(docModule.newLabel)}

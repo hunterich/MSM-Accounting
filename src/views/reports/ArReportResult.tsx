@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import { getStatusPillClass, renderEmptyReport, type ReportResultProps } from './reportResultHelpers';
 import type {
   AgingRow,
@@ -46,25 +46,25 @@ export default function ArReportResult({ activeReport }: ReportResultProps): Rea
                 <td className="p-3 border border-neutral-200 text-right">
                   {row.daysOverdue > 0 ? <span className="text-danger-600 font-medium">{row.daysOverdue}</span> : 'Current'}
                 </td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.originalAmount)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.clearedAmount)}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.balance)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.current ? formatIDR(row.current) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.d1To30 ? formatIDR(row.d1To30) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.d31To60 ? formatIDR(row.d31To60) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.d61To90 ? formatIDR(row.d61To90) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.d90Plus ? formatIDR(row.d90Plus) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.originalAmount)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.clearedAmount)}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.balance)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.current ? formatIDRFixed(row.current) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.d1To30 ? formatIDRFixed(row.d1To30) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.d31To60 ? formatIDRFixed(row.d31To60) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.d61To90 ? formatIDRFixed(row.d61To90) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.d90Plus ? formatIDRFixed(row.d90Plus) : '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="mt-4 pt-4 border-t border-neutral-200 flex flex-wrap gap-4 text-sm font-semibold text-neutral-700">
-          <span>Current: {formatIDR(agingData.summary.current || 0)}</span>
-          <span>1-30: {formatIDR(agingData.summary.d1To30 || 0)}</span>
-          <span>31-60: {formatIDR(agingData.summary.d31To60 || 0)}</span>
-          <span>61-90: {formatIDR(agingData.summary.d61To90 || 0)}</span>
-          <span>90+: {formatIDR(agingData.summary.d90Plus || 0)}</span>
-          <span className="ml-auto text-primary-700">Total Outstanding: {formatIDR(agingData.summary.totalOutstanding || 0)}</span>
+          <span>Current: {formatIDRFixed(agingData.summary.current || 0)}</span>
+          <span>1-30: {formatIDRFixed(agingData.summary.d1To30 || 0)}</span>
+          <span>31-60: {formatIDRFixed(agingData.summary.d31To60 || 0)}</span>
+          <span>61-90: {formatIDRFixed(agingData.summary.d61To90 || 0)}</span>
+          <span>90+: {formatIDRFixed(agingData.summary.d90Plus || 0)}</span>
+          <span className="ml-auto text-primary-700">Total Outstanding: {formatIDRFixed(agingData.summary.totalOutstanding || 0)}</span>
         </div>
       </div>
     );
@@ -91,18 +91,18 @@ export default function ArReportResult({ activeReport }: ReportResultProps): Rea
               <tr key={row.customerId} className="hover:bg-neutral-50">
                 <td className="p-3 border border-neutral-200">{row.customerCode || '—'}</td>
                 <td className="p-3 border border-neutral-200">{row.customerName}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.invoicedAmount)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.paidAmount)}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.outstandingAmount)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.invoicedAmount)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.paidAmount)}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.outstandingAmount)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-blue-50 font-bold">
               <td colSpan={2} className="p-3 border border-neutral-300">Total ({cbData.summary.customerCount || 0} pelanggan)</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(cbData.summary.totalInvoiced || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(cbData.summary.totalPaid || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(cbData.summary.totalOutstanding || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(cbData.summary.totalInvoiced || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(cbData.summary.totalPaid || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(cbData.summary.totalOutstanding || 0)}</td>
             </tr>
           </tfoot>
         </table>
@@ -139,14 +139,14 @@ export default function ArReportResult({ activeReport }: ReportResultProps): Rea
                     {row.status}
                   </span>
                 </td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.balance)}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.balance)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-blue-50 font-bold">
               <td colSpan={5} className="p-3 border border-neutral-300">Total Invoice Overdue ({ovData.summary.overdueInvoiceCount || 0})</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(ovData.summary.overdueAmount || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(ovData.summary.overdueAmount || 0)}</td>
             </tr>
           </tfoot>
         </table>

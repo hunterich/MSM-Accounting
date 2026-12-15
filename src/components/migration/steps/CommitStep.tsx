@@ -6,7 +6,7 @@ import {
   type CommitResult,
   type ReconcileCheck,
 } from '../../../hooks/useMigration';
-import { formatIDR, formatDateID } from '../../../utils/formatters';
+import { formatIDRFixed, formatDateID } from '../../../utils/formatters';
 import { useToastStore } from '../../../stores/useToastStore';
 
 export interface CommitStepProps {
@@ -79,7 +79,7 @@ const CommitStep: React.FC<CommitStepProps> = ({ batchId, cutoverDate, onCommitt
                     {CHECK_LABELS[c.id] ?? c.label}
                   </span>
                   <span className="shrink-0 text-right text-xs text-neutral-500">
-                    expected {formatIDR(c.expected)} · actual {formatIDR(c.actual)}
+                    expected {formatIDRFixed(c.expected)} · actual {formatIDRFixed(c.actual)}
                   </span>
                 </li>
               ))}

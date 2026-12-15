@@ -48,21 +48,24 @@ export const DOC_MODULES: Record<string, {
     newLabel?: string;
     listPath: string;
     newPath?: string;
+    /** Permission module whose `create` right shows the tab bar's "New" button. */
+    permission?: string;
 }> = {
-    'ar/sales-order': { module: 'ar', entity: 'sales-order', title: 'Sales orders', newLabel: 'New sales order', listPath: '/ar/sales-orders', newPath: '/ar/sales-orders/new' },
-    'ar/invoice': { module: 'ar', entity: 'invoice', title: 'Invoices', newLabel: 'New invoice', listPath: '/ar/invoices', newPath: '/ar/invoices/new' },
-    'ar/customer': { module: 'ar', entity: 'customer', title: 'Customers', newLabel: 'New customer', listPath: '/ar/customers', newPath: '/ar/customers/new' },
-    'ar/payment': { module: 'ar', entity: 'payment', title: 'Payments (AR)', newLabel: 'Record payment', listPath: '/ar/payments', newPath: '/ar/payments/new' },
-    'ar/credit-note': { module: 'ar', entity: 'credit-note', title: 'Returns & credits', newLabel: 'New sales return', listPath: '/ar/credits', newPath: '/ar/returns/new' },
-    'ar/delivery-note': { module: 'ar', entity: 'delivery-note', title: 'Delivery notes', newLabel: 'New delivery note', listPath: '/ar/delivery-notes', newPath: '/ar/delivery-notes/new' },
-    'stock-count': { module: 'stock-count', entity: 'count', title: 'Stock counts', newLabel: 'New count', listPath: '/inventory/counts', newPath: '/inventory/counts/new' },
-    'banking': { module: 'banking', entity: 'transaction', title: 'Banking', newLabel: 'New payment', listPath: '/banking', newPath: '/banking/payment' },
+    'ar/sales-order': { module: 'ar', entity: 'sales-order', title: 'Sales orders', newLabel: 'New sales order', listPath: '/ar/sales-orders', newPath: '/ar/sales-orders/new', permission: 'ar_sales_orders' },
+    'ar/invoice': { module: 'ar', entity: 'invoice', title: 'Invoices', newLabel: 'New invoice', listPath: '/ar/invoices', newPath: '/ar/invoices/new', permission: 'ar_invoices' },
+    'ar/customer': { module: 'ar', entity: 'customer', title: 'Customers', newLabel: 'New customer', listPath: '/ar/customers', newPath: '/ar/customers/new', permission: 'ar_customers' },
+    'ar/payment': { module: 'ar', entity: 'payment', title: 'Payments (AR)', newLabel: 'Record payment', listPath: '/ar/payments', newPath: '/ar/payments/new', permission: 'ar_payments' },
+    'ar/credit-note': { module: 'ar', entity: 'credit-note', title: 'Returns & credits', newLabel: 'New sales return', listPath: '/ar/credits', newPath: '/ar/returns/new', permission: 'ar_credits' },
+    'ar/delivery-note': { module: 'ar', entity: 'delivery-note', title: 'Delivery notes', newLabel: 'New delivery note', listPath: '/ar/delivery-notes', newPath: '/ar/delivery-notes/new', permission: 'ar_sales_orders' },
+    'stock-count': { module: 'stock-count', entity: 'count', title: 'Stock counts', newLabel: 'New count', listPath: '/inventory/counts', newPath: '/inventory/counts/new', permission: 'inv_adj' },
+    // No tab-bar "New": the Banking header offers Payment, Receive and Transfer side by side.
+    'banking': { module: 'banking', entity: 'transaction', title: 'Banking', listPath: '/banking' },
     'reports': { module: 'reports', entity: 'catalog', title: 'Reports', listPath: '/reports' },
-    'ap/purchase-order': { module: 'ap', entity: 'purchase-order', title: 'Purchase orders', newLabel: 'New PO', listPath: '/ap/pos', newPath: '/ap/pos/new' },
-    'ap/bill': { module: 'ap', entity: 'bill', title: 'Bills', newLabel: 'New bill', listPath: '/ap/bills', newPath: '/ap/bills/new' },
-    'ap/payment': { module: 'ap', entity: 'payment', title: 'Payments (AP)', newLabel: 'Pay bills', listPath: '/ap/payments', newPath: '/ap/payments/new' },
-    'ap/vendor': { module: 'ap', entity: 'vendor', title: 'Vendors', newLabel: 'Add vendor', listPath: '/ap/vendors', newPath: '/ap/vendors/new?mode=create' },
-    'ap/debit-note': { module: 'ap', entity: 'debit-note', title: 'Returns & debits', newLabel: 'New purchase return', listPath: '/ap/debits', newPath: '/ap/returns/new' },
+    'ap/purchase-order': { module: 'ap', entity: 'purchase-order', title: 'Purchase orders', newLabel: 'New PO', listPath: '/ap/pos', newPath: '/ap/pos/new', permission: 'ap_pos' },
+    'ap/bill': { module: 'ap', entity: 'bill', title: 'Bills', newLabel: 'New bill', listPath: '/ap/bills', newPath: '/ap/bills/new', permission: 'ap_bills' },
+    'ap/payment': { module: 'ap', entity: 'payment', title: 'Payments (AP)', newLabel: 'Pay bills', listPath: '/ap/payments', newPath: '/ap/payments/new', permission: 'ap_payments' },
+    'ap/vendor': { module: 'ap', entity: 'vendor', title: 'Vendors', newLabel: 'Add vendor', listPath: '/ap/vendors', newPath: '/ap/vendors/new?mode=create', permission: 'ap_vendors' },
+    'ap/debit-note': { module: 'ap', entity: 'debit-note', title: 'Returns & debits', newLabel: 'New purchase return', listPath: '/ap/debits', newPath: '/ap/returns/new', permission: 'ap_debits' },
 };
 
 /**

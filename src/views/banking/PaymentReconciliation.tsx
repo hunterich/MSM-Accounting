@@ -151,10 +151,10 @@ const PaymentReconciliation: React.FC = () => {
   const matchedColumns: TableColumn<ReconciliationMatch>[] = [
     { key: 'paymentType', label: 'Type', render: (val) => <StatusTag status={val as string} /> },
     { key: 'paymentNumber', label: 'Payment #' },
-    { key: 'paymentAmount', label: 'Payment Amt', render: (val) => formatIDR(Number(val)) },
+    { key: 'paymentAmount', label: 'Payment Amt', align: 'right', render: (val) => formatIDR(Number(val)) },
     { key: 'paymentDate', label: 'Pay Date', render: (val) => formatDateID(val as string) },
     { key: 'bankTxnDescription', label: 'Bank Description' },
-    { key: 'bankTxnAmount', label: 'Bank Amt', render: (val) => formatIDR(Number(val)) },
+    { key: 'bankTxnAmount', label: 'Bank Amt', align: 'right', render: (val) => formatIDR(Number(val)) },
     { key: 'bankTxnDate', label: 'Bank Date', render: (val) => formatDateID(val as string) },
     { key: 'customerOrVendor', label: 'Name' },
   ];

@@ -3,7 +3,7 @@ import Button from '../../UI/Button';
 import Card from '../../UI/Card';
 import Table, { type TableColumn } from '../../UI/Table';
 import { useReconcile, type ReconcileCheck } from '../../../hooks/useMigration';
-import { formatIDR } from '../../../utils/formatters';
+import { formatIDRFixed } from '../../../utils/formatters';
 
 export interface ReconcileStepProps {
   batchId: string;
@@ -77,13 +77,13 @@ const ReconcileStep: React.FC<ReconcileStepProps> = ({ batchId, onProceed, onBac
       key: 'expected',
       label: 'Expected',
       align: 'right',
-      render: (value) => formatIDR(value as number),
+      render: (value) => formatIDRFixed(value as number),
     },
     {
       key: 'actual',
       label: 'Actual',
       align: 'right',
-      render: (value) => formatIDR(value as number),
+      render: (value) => formatIDRFixed(value as number),
     },
     {
       key: 'pass',

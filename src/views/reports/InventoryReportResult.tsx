@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import { renderEmptyReport, type ReportResultProps } from './reportResultHelpers';
 import type { StockCardData, StockMovementData, StockValuationData } from './reportTypes';
 
@@ -32,11 +32,11 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
                 <td className="p-3 border border-neutral-200 font-mono text-xs">{row.sku}</td>
                 <td className="p-3 border border-neutral-200">{row.itemName}</td>
                 <td className="p-3 border border-neutral-200 text-right">{Number(row.openingBalance).toFixed(2)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.openingValue)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.openingValue)}</td>
                 <td className="p-3 border border-neutral-200 text-right text-success-700">{Number(row.totalIn).toFixed(2)}</td>
                 <td className="p-3 border border-neutral-200 text-right text-danger-600">{Number(row.totalOut).toFixed(2)}</td>
                 <td className="p-3 border border-neutral-200 text-right font-medium">{Number(row.closingBalance).toFixed(2)}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.closingValue)}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.closingValue)}</td>
               </tr>
             ))}
           </tbody>
@@ -44,9 +44,9 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
             <tfoot>
               <tr className="bg-neutral-50 font-semibold">
                 <td className="p-3 border border-neutral-300 text-right" colSpan={3}>Total Value</td>
-                <td className="p-3 border border-neutral-300 text-right">{formatIDR(smData.totals.openingValue)}</td>
+                <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(smData.totals.openingValue)}</td>
                 <td className="p-3 border border-neutral-300" colSpan={3} />
-                <td className="p-3 border border-neutral-300 text-right text-primary-700">{formatIDR(smData.totals.closingValue)}</td>
+                <td className="p-3 border border-neutral-300 text-right text-primary-700">{formatIDRFixed(smData.totals.closingValue)}</td>
               </tr>
             </tfoot>
           )}
@@ -90,7 +90,7 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
               <td className={cell}>{formatDateID(String(activeReport.dateFrom ?? activeReport.params.dateFrom ?? ''))}</td>
               <td className={cell} colSpan={7}>Opening balance</td>
               <td className={`${cell} text-right`}>{qtyText(card.opening.qty)}</td>
-              <td className={`${cell} text-right`}>{formatIDR(card.opening.value)}</td>
+              <td className={`${cell} text-right`}>{formatIDRFixed(card.opening.value)}</td>
             </tr>
             {rows.length === 0 && (
               <tr><td className={`${cell} text-center text-neutral-500`} colSpan={10}>No stock movement for this item in the selected period.</td></tr>
@@ -103,10 +103,10 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
                 <td className={`${cell} text-neutral-600`}>{row.party ?? ''}{row.warehouseName ? <span className="text-neutral-400"> · {row.warehouseName}</span> : null}</td>
                 <td className={`${cell} text-right text-success-700`}>{row.qtyIn ? qtyText(row.qtyIn) : ''}</td>
                 <td className={`${cell} text-right text-danger-600`}>{row.qtyOut ? qtyText(row.qtyOut) : ''}</td>
-                <td className={`${cell} text-right`}>{formatIDR(row.unitCost)}</td>
-                <td className={`${cell} text-right`}>{formatIDR(row.valueChange)}</td>
+                <td className={`${cell} text-right`}>{formatIDRFixed(row.unitCost)}</td>
+                <td className={`${cell} text-right`}>{formatIDRFixed(row.valueChange)}</td>
                 <td className={`${cell} text-right font-medium`}>{qtyText(row.balanceQty)}</td>
-                <td className={`${cell} text-right font-medium`}>{formatIDR(row.balanceValue)}</td>
+                <td className={`${cell} text-right font-medium`}>{formatIDRFixed(row.balanceValue)}</td>
               </tr>
             ))}
           </tbody>
@@ -116,9 +116,9 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
               <td className="p-2.5 border border-neutral-300 text-right text-success-700">{qtyText(card.totals.qtyIn)}</td>
               <td className="p-2.5 border border-neutral-300 text-right text-danger-600">{qtyText(card.totals.qtyOut)}</td>
               <td className="p-2.5 border border-neutral-300" />
-              <td className="p-2.5 border border-neutral-300 text-right">{formatIDR(card.totals.valueChange)}</td>
+              <td className="p-2.5 border border-neutral-300 text-right">{formatIDRFixed(card.totals.valueChange)}</td>
               <td className="p-2.5 border border-neutral-300 text-right">{qtyText(card.closing.qty)}</td>
-              <td className="p-2.5 border border-neutral-300 text-right text-primary-700">{formatIDR(card.closing.value)}</td>
+              <td className="p-2.5 border border-neutral-300 text-right text-primary-700">{formatIDRFixed(card.closing.value)}</td>
             </tr>
           </tfoot>
         </table>
@@ -160,15 +160,15 @@ export default function InventoryReportResult({ activeReport, categoryNameById }
                   {(row.categoryId && categoryNameById.get(row.categoryId)) || '—'}
                 </td>
                 <td className="p-3 border border-neutral-200 text-right">{Number(row.totalQty).toLocaleString('id-ID')}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.avgCost)}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.totalValue)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.avgCost)}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.totalValue)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-neutral-50 font-semibold">
               <td className="p-3 border border-neutral-300 text-right" colSpan={5}>Total Inventory Value</td>
-              <td className="p-3 border border-neutral-300 text-right text-primary-700">{formatIDR(totalValue)}</td>
+              <td className="p-3 border border-neutral-300 text-right text-primary-700">{formatIDRFixed(totalValue)}</td>
             </tr>
           </tfoot>
         </table>

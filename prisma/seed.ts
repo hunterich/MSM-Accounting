@@ -2,6 +2,7 @@ import { PrismaClient, ModuleKey } from '@prisma/client';
 import { postBillToLedger } from '../lib/bill-posting';
 import { postInvoiceSend } from '../lib/invoice-send-posting';
 import { postArPaymentIfNeeded } from '../lib/payment-posting';
+import { postBankOpeningBalance } from '../lib/bank-transaction-posting';
 import { assertPeriodOpen } from '../lib/period-guard';
 import {
   ROLE_TEMPLATES,
@@ -459,6 +460,25 @@ async function seedDemo() {
   });
   accountMap['1-1100'] = bankBcaAcc.id;
 
+  // Each Banking account gets its own GL account, so its opening balance posts
+  // to the right place (the bank → GL match is by account name).
+  const bankMandiriAcc = await prisma.account.upsert({
+    where: { organizationId_code: { organizationId: org.id, code: '1-1110' } },
+    update: {},
+    create: {
+      organizationId: org.id,
+      code: '1-1110', name: 'Bank Mandiri IDR',
+      reportGroup: 'Cash and Bank',
+      cashFlowClass: 'CASH',
+      type: 'ASSET' as any,
+      normalSide: 'DEBIT' as any,
+      parentId: accountMap['1-1000'],
+      isActive: true,
+      isPostable: true,
+    },
+  });
+  accountMap['1-1110'] = bankMandiriAcc.id;
+
   // ============================================================
   // 2. Bank Accounts (unique on organizationId + name)
   // ============================================================
@@ -490,6 +510,19 @@ async function seedDemo() {
       },
     }),
   ]);
+
+  // Post the opening balances (Dr Bank / Cr Opening Balance Equity) the way
+  // creating a bank account in the app does. Without this, Banking showed
+  // Rp 75.000.000 in the bank while the ledger's Cash and Bank held only the
+  // posted receipts. Keyed on the posting memo, so a re-seed posts nothing new.
+  for (const bank of bankAccounts) {
+    await prisma.$transaction(async tx => {
+      const memo = `Bank opening balance: ${bank.name}`;
+      const posted = await tx.journalEntry.findFirst({ where: { organizationId: org.id, memo }, select: { id: true } });
+      if (posted) return;
+      await postBankOpeningBalance(tx, org.id, bank.id, bank.openingBalance, new Date('2026-01-01T00:00:00.000Z'));
+    });
+  }
 
   // ============================================================
   // 3. Customers (unique on organizationId + code)

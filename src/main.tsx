@@ -38,7 +38,8 @@ const googleClientId = import.meta.env?.VITE_GOOGLE_CLIENT_ID
 const appTree = (
     <QueryClientProvider client={queryClient}>
         <App />
-        <ReactQueryDevtools initialIsOpen={false} />
+        {/* Bottom-left: bottom-right sat on list pagination and period buttons. */}
+        <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
     </QueryClientProvider>
 )
 

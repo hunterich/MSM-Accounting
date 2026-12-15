@@ -27,7 +27,7 @@ test('discounted partial return creates a matching applied credit note', async (
     await control.locator('xpath=following-sibling::div[1]').locator('div.cursor-pointer', { hasText: label }).first().click()
   }
   await page.getByRole('row').filter({ hasText: 'Discounted widget' }).locator('input[type="number"]').fill('2')
-  await expect(page.locator('.panel-summary-total .value')).toHaveText('Rp 179.820,00')
+  await expect(page.locator('.panel-summary-total .value')).toHaveText('Rp 179.820')
   const save = page.waitForResponse(r => r.url().endsWith('/api/v1/sales-returns') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Save & Create Credit Note' }).click()
   const response = await save

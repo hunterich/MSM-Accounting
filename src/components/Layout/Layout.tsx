@@ -60,6 +60,18 @@ const Layout = (): React.ReactElement => {
 
     return (
         <div className="flex h-screen w-screen overflow-hidden">
+            {/* First focusable element: keyboard users skip the rail and the
+                top bar (about 13 stops) and land on the page itself. */}
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[1000] focus:rounded-md focus:bg-neutral-0 focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-800 focus:shadow-lg focus:outline focus:outline-2 focus:outline-primary-700"
+                onClick={(event) => {
+                    event.preventDefault();
+                    document.getElementById('main-content')?.focus();
+                }}
+            >
+                Skip to content
+            </a>
             <Sidebar />
             <div className="flex flex-col flex-1 min-w-0 h-screen overflow-hidden">
                 <header className="acc-topbar flex max-md:h-0 max-md:min-h-0 max-md:p-0 max-md:border-0">
@@ -125,7 +137,7 @@ const Layout = (): React.ReactElement => {
 
                 {/* Full-bleed work surface. Accurate gives the content an ~8px
                     gutter and lets grids run the full width of the window. */}
-                <main id="main-content" className="overflow-y-auto flex-1 p-2 bg-neutral-100 relative pt-14 md:pt-2">
+                <main id="main-content" tabIndex={-1} className="focus:outline-none overflow-y-auto flex-1 p-2 bg-neutral-100 relative pt-14 md:pt-2">
                     <WorkspaceShell />
                 </main>
             </div>

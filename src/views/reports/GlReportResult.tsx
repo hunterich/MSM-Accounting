@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import { renderEmptyReport, type ReportResultProps } from './reportResultHelpers';
 import type {
   AccountLedgerRow,
@@ -29,7 +29,7 @@ function OutOfBalanceWarning({ title, left, right, leftLabel, rightLabel }: {
     <div role="alert" className="mb-4 rounded-md border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
       <div className="font-semibold">{title}</div>
       <div className="mt-1">
-        {leftLabel} {formatIDR(left || 0)} vs {rightLabel} {formatIDR(right || 0)} — difference {formatIDR((left || 0) - (right || 0))}.
+        {leftLabel} {formatIDRFixed(left || 0)} vs {rightLabel} {formatIDRFixed(right || 0)} — difference {formatIDRFixed((left || 0) - (right || 0))}.
         {' '}Some journal lines may not be reaching this report; check the chart of accounts and recent journals.
       </div>
     </div>
@@ -68,20 +68,20 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
               <tr key={row.accountId} className="hover:bg-neutral-50">
                 <td className="p-3 border border-neutral-200 font-mono text-xs">{row.accountCode}</td>
                 <td className="p-3 border border-neutral-200">{row.accountName}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.totalDebit)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.totalCredit)}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{row.endingDebit ? formatIDR(row.endingDebit) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{row.endingCredit ? formatIDR(row.endingCredit) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.totalDebit)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.totalCredit)}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{row.endingDebit ? formatIDRFixed(row.endingDebit) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{row.endingCredit ? formatIDRFixed(row.endingCredit) : '—'}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-blue-50 font-bold">
               <td colSpan={2} className="p-3 border border-neutral-300">Total</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(tbData.summary.totalDebit || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(tbData.summary.totalCredit || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(tbData.summary.endingDebit || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(tbData.summary.endingCredit || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(tbData.summary.totalDebit || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(tbData.summary.totalCredit || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(tbData.summary.endingDebit || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(tbData.summary.endingCredit || 0)}</td>
             </tr>
           </tfoot>
         </table>
@@ -120,19 +120,19 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                   <tr key={row.accountId} className="hover:bg-neutral-50">
                     <td className="p-3 border border-neutral-200 font-mono text-xs">{row.accountCode}</td>
                     <td className="p-3 border border-neutral-200">{row.accountName}</td>
-                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.amount)}</td>
+                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.amount)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="bg-blue-50 font-bold">
                   <td colSpan={2} className="p-3 border border-neutral-300">Subtotal {section.label}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.total || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.total || 0)}</td>
                 </tr>
                 {layered && resultAfter[section.id] && (
                   <tr className="bg-neutral-100 font-bold">
                     <td colSpan={2} className="p-3 border border-neutral-300">{resultAfter[section.id].label}</td>
-                    <td className="p-3 border border-neutral-300 text-right">{formatIDR(resultAfter[section.id].amount || 0)}</td>
+                    <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(resultAfter[section.id].amount || 0)}</td>
                   </tr>
                 )}
               </tfoot>
@@ -155,12 +155,12 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
           ] as Array<[string, number | undefined]>).map(([label, amount], index) => (
             <div key={label} className={`${index ? 'mt-2 ' : ''}flex items-center justify-between text-sm`}>
               <span className="text-neutral-600">{label}</span>
-              <span className="font-semibold">{formatIDR(amount || 0)}</span>
+              <span className="font-semibold">{formatIDRFixed(amount || 0)}</span>
             </div>
           ))}
           <div className="mt-3 border-t border-neutral-200 pt-3 flex items-center justify-between">
             <span className="font-semibold text-neutral-900">{layered ? 'Net Profit' : 'Net Income'}</span>
-            <span className="font-bold text-primary-700">{formatIDR(summary.netIncome || 0)}</span>
+            <span className="font-bold text-primary-700">{formatIDRFixed(summary.netIncome || 0)}</span>
           </div>
         </div>
       </div>
@@ -196,14 +196,14 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                   <tr key={row.accountId} className="hover:bg-neutral-50">
                     <td className="p-3 border border-neutral-200 font-mono text-xs">{row.accountCode || '—'}</td>
                     <td className="p-3 border border-neutral-200">{row.accountName}</td>
-                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.amount)}</td>
+                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.amount)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="bg-blue-50 font-bold">
                   <td colSpan={2} className="p-3 border border-neutral-300">Subtotal {section.label}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.total || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.total || 0)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -213,19 +213,19 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Assets</span>
-            <span className="font-semibold">{formatIDR(bsData.summary.totalAssets || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(bsData.summary.totalAssets || 0)}</span>
           </div>
           <div className="mt-2 flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Liabilities</span>
-            <span className="font-semibold">{formatIDR(bsData.summary.totalLiabilities || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(bsData.summary.totalLiabilities || 0)}</span>
           </div>
           <div className="mt-2 flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Equity</span>
-            <span className="font-semibold">{formatIDR(bsData.summary.totalEquity || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(bsData.summary.totalEquity || 0)}</span>
           </div>
           <div className="mt-3 border-t border-neutral-200 pt-3 flex items-center justify-between">
             <span className="font-semibold text-neutral-900">Total Liabilities + Equity</span>
-            <span className="font-bold text-primary-700">{formatIDR(bsData.summary.totalLiabilitiesAndEquity || 0)}</span>
+            <span className="font-bold text-primary-700">{formatIDRFixed(bsData.summary.totalLiabilitiesAndEquity || 0)}</span>
           </div>
         </div>
       </div>
@@ -270,18 +270,18 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                   <tr key={row.accountId} className="hover:bg-neutral-50">
                     <td className="p-3 border border-neutral-200 font-mono text-xs">{row.accountCode || '—'}</td>
                     <td className="p-3 border border-neutral-200">{row.accountName}</td>
-                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.currentAmount)}</td>
-                    <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.compareAmount)}</td>
-                    <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.variance)}</td>
+                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.currentAmount)}</td>
+                    <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.compareAmount)}</td>
+                    <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.variance)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="bg-blue-50 font-bold">
                   <td colSpan={2} className="p-3 border border-neutral-300">Subtotal {section.label}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.totalCurrent || 0)}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.totalCompare || 0)}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.totalVariance || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.totalCurrent || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.totalCompare || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.totalVariance || 0)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -291,19 +291,19 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 space-y-2">
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Assets</span>
-            <span className="font-semibold">{formatIDR(bsmData.summary.current.totalAssets || 0)} vs {formatIDR(bsmData.summary.compare.totalAssets || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(bsmData.summary.current.totalAssets || 0)} vs {formatIDRFixed(bsmData.summary.compare.totalAssets || 0)}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Liabilities</span>
-            <span className="font-semibold">{formatIDR(bsmData.summary.current.totalLiabilities || 0)} vs {formatIDR(bsmData.summary.compare.totalLiabilities || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(bsmData.summary.current.totalLiabilities || 0)} vs {formatIDRFixed(bsmData.summary.compare.totalLiabilities || 0)}</span>
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Equity</span>
-            <span className="font-semibold">{formatIDR(bsmData.summary.current.totalEquity || 0)} vs {formatIDR(bsmData.summary.compare.totalEquity || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(bsmData.summary.current.totalEquity || 0)} vs {formatIDRFixed(bsmData.summary.compare.totalEquity || 0)}</span>
           </div>
           <div className="border-t border-neutral-200 pt-3 flex items-center justify-between">
             <span className="font-semibold text-neutral-900">Assets Variance</span>
-            <span className="font-bold text-primary-700">{formatIDR(bsmData.summary.variance.totalAssets || 0)}</span>
+            <span className="font-bold text-primary-700">{formatIDRFixed(bsmData.summary.variance.totalAssets || 0)}</span>
           </div>
         </div>
       </div>
@@ -339,9 +339,9 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                   <tr key={i} className="hover:bg-neutral-50">
                     <td className="p-3 border border-neutral-200 font-mono text-xs">{row.code}</td>
                     <td className="p-3 border border-neutral-200">{row.name}</td>
-                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.currentAmount)}</td>
-                    <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.compareAmount)}</td>
-                    <td className={`p-3 border border-neutral-200 text-right font-medium ${varianceColor(row.variance)}`}>{formatIDR(row.variance)}</td>
+                    <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.currentAmount)}</td>
+                    <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.compareAmount)}</td>
+                    <td className={`p-3 border border-neutral-200 text-right font-medium ${varianceColor(row.variance)}`}>{formatIDRFixed(row.variance)}</td>
                     <td className={`p-3 border border-neutral-200 text-right ${varianceColor(row.variancePct)}`}>{row.variancePct.toFixed(1)}%</td>
                   </tr>
                 ))}
@@ -349,9 +349,9 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
               <tfoot>
                 <tr className="bg-blue-50 font-bold">
                   <td colSpan={2} className="p-3 border border-neutral-300">Subtotal {section.label}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.subtotal.current || 0)}</td>
-                  <td className="p-3 border border-neutral-300 text-right">{formatIDR(section.subtotal.compare || 0)}</td>
-                  <td className={`p-3 border border-neutral-300 text-right ${varianceColor(section.subtotal.variance)}`}>{formatIDR(section.subtotal.variance || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.subtotal.current || 0)}</td>
+                  <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(section.subtotal.compare || 0)}</td>
+                  <td className={`p-3 border border-neutral-300 text-right ${varianceColor(section.subtotal.variance)}`}>{formatIDRFixed(section.subtotal.variance || 0)}</td>
                   <td className={`p-3 border border-neutral-300 text-right ${varianceColor(section.subtotal.variancePct)}`}>{(section.subtotal.variancePct || 0).toFixed(1)}%</td>
                 </tr>
               </tfoot>
@@ -362,22 +362,22 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 space-y-2">
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Pendapatan</span>
-            <span className="font-semibold">{formatIDR(plcData.summary.currentRevenue || 0)} vs {formatIDR(plcData.summary.compareRevenue || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(plcData.summary.currentRevenue || 0)} vs {formatIDRFixed(plcData.summary.compareRevenue || 0)}</span>
           </div>
           {plcData.summary.currentGrossProfit !== undefined && (
             <div className="flex items-center justify-between text-sm">
               <span className="text-neutral-600">Laba Kotor</span>
-              <span className="font-semibold">{formatIDR(plcData.summary.currentGrossProfit || 0)} vs {formatIDR(plcData.summary.compareGrossProfit || 0)}</span>
+              <span className="font-semibold">{formatIDRFixed(plcData.summary.currentGrossProfit || 0)} vs {formatIDRFixed(plcData.summary.compareGrossProfit || 0)}</span>
             </div>
           )}
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Total Biaya</span>
-            <span className="font-semibold">{formatIDR(plcData.summary.currentExpenses || 0)} vs {formatIDR(plcData.summary.compareExpenses || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(plcData.summary.currentExpenses || 0)} vs {formatIDRFixed(plcData.summary.compareExpenses || 0)}</span>
           </div>
           <div className="border-t border-neutral-200 pt-3 flex items-center justify-between">
             <span className="font-semibold text-neutral-900">Laba Bersih</span>
             <span className={`font-bold ${varianceColor(plcData.summary.netIncomeVariance)}`}>
-              {formatIDR(plcData.summary.currentNetIncome || 0)} vs {formatIDR(plcData.summary.compareNetIncome || 0)}
+              {formatIDRFixed(plcData.summary.currentNetIncome || 0)} vs {formatIDRFixed(plcData.summary.compareNetIncome || 0)}
               {' '}({(plcData.summary.netIncomeVariancePct || 0).toFixed(1)}%)
             </span>
           </div>
@@ -413,23 +413,23 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
           <tbody>
             <tr className="bg-neutral-50 font-medium">
               <td colSpan={5} className="p-3 border border-neutral-200 text-neutral-600">Saldo Awal</td>
-              <td className="p-3 border border-neutral-200 text-right font-semibold">{formatIDR(alData.openingBalance || 0)}</td>
+              <td className="p-3 border border-neutral-200 text-right font-semibold">{formatIDRFixed(alData.openingBalance || 0)}</td>
             </tr>
             {alRows.map((row, i) => (
               <tr key={i} className="hover:bg-neutral-50">
                 <td className="p-3 border border-neutral-200">{formatDateID(row.date)}</td>
                 <td className="p-3 border border-neutral-200 font-mono text-xs">{row.entryNo}</td>
                 <td className="p-3 border border-neutral-200">{row.description}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.debit ? formatIDR(row.debit) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.credit ? formatIDR(row.credit) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.runningBalance)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.debit ? formatIDRFixed(row.debit) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.credit ? formatIDRFixed(row.credit) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.runningBalance)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-blue-50 font-bold">
               <td colSpan={5} className="p-3 border border-neutral-300">Saldo Akhir</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(alData.closingBalance || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(alData.closingBalance || 0)}</td>
             </tr>
           </tfoot>
         </table>
@@ -449,7 +449,7 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
         {cfsData.cashClassificationWarning && <div role="alert" className="rounded-md bg-danger-50 p-3 text-danger-700">Tidak ada akun kas atau bank yang teridentifikasi. Periksa pengaturan akun dan klasifikasi sebelum menggunakan laporan ini.</div>}
         {!!cfsData.unreviewedAccounts?.length && <div role="alert" className="rounded-md bg-warning-50 p-3 text-warning-700">Klasifikasi arus kas belum ditinjau untuk akun berikut: {cfsData.unreviewedAccounts.map(account => `${account.code} ${account.name}`).join(', ')}. Tinjau di Daftar Akun; angka dapat berubah.</div>}
         {cfsData.accumulatedDepreciationActivity && <div className="rounded-md bg-warning-50 p-3 text-warning-700">Tinjau mutasi akumulasi penyusutan, termasuk pelepasan aset dan transaksi nonkas. Laporan ini tidak dapat memisahkan semua transaksi tersebut secara otomatis.</div>}
-        {Math.abs(cfsData.balanceSheetDifference || 0) > 0.005 && <div role="alert" className="rounded-md bg-danger-50 p-3 text-danger-700">Kas akhir berbeda dari Neraca sebesar {formatIDR(cfsData.balanceSheetDifference || 0)}. Tinjau jurnal dan klasifikasi akun.</div>}
+        {Math.abs(cfsData.balanceSheetDifference || 0) > 0.005 && <div role="alert" className="rounded-md bg-danger-50 p-3 text-danger-700">Kas akhir berbeda dari Neraca sebesar {formatIDRFixed(cfsData.balanceSheetDifference || 0)}. Tinjau jurnal dan klasifikasi akun.</div>}
         {sections.map((section) => (
           <div key={section.id}>
             <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-500">{section.label}</div>
@@ -467,7 +467,7 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                     <td className="p-3 border border-neutral-200 font-mono text-xs">{row.accountCode}</td>
                     <td className="p-3 border border-neutral-200">{row.accountName}</td>
                     <td className={`p-3 border border-neutral-200 text-right font-medium ${row.amount >= 0 ? 'text-success-700' : 'text-danger-600'}`}>
-                      {formatIDR(row.amount)}
+                      {formatIDRFixed(row.amount)}
                     </td>
                   </tr>
                 ))}
@@ -476,7 +476,7 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
                 <tr className="bg-blue-50 font-bold">
                   <td colSpan={2} className="p-3 border border-neutral-300">Subtotal {section.label}</td>
                   <td className={`p-3 border border-neutral-300 text-right ${section.subtotal >= 0 ? 'text-success-700' : 'text-danger-600'}`}>
-                    {formatIDR(section.subtotal || 0)}
+                    {formatIDRFixed(section.subtotal || 0)}
                   </td>
                 </tr>
               </tfoot>
@@ -488,22 +488,22 @@ export default function GlReportResult({ activeReport }: ReportResultProps): Rea
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Perubahan Kas Bersih</span>
             <span className={`font-semibold ${(cfsData.summary.netCashChange || 0) >= 0 ? 'text-success-700' : 'text-danger-600'}`}>
-              {formatIDR(cfsData.summary.netCashChange || 0)}
+              {formatIDRFixed(cfsData.summary.netCashChange || 0)}
             </span>
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-neutral-600">Kas Awal Periode</span>
-            <span className="font-semibold">{formatIDR(cfsData.summary.beginningCash || 0)}</span>
+            <span className="font-semibold">{formatIDRFixed(cfsData.summary.beginningCash || 0)}</span>
           </div>
           {Math.abs(cfsData.summary.reconciliationDifference || 0) > 0.005 && (
             <div className="flex items-center justify-between text-sm rounded-md bg-danger-50 px-2 py-1.5">
               <span className="font-medium text-danger-700">Selisih Belum Terjelaskan</span>
-              <span className="font-semibold text-danger-700">{formatIDR(cfsData.summary.reconciliationDifference || 0)}</span>
+              <span className="font-semibold text-danger-700">{formatIDRFixed(cfsData.summary.reconciliationDifference || 0)}</span>
             </div>
           )}
           <div className="border-t border-neutral-200 pt-3 flex items-center justify-between">
             <span className="font-semibold text-neutral-900">Kas Akhir Periode</span>
-            <span className="font-bold text-primary-700">{formatIDR(cfsData.summary.endingCash || 0)}</span>
+            <span className="font-bold text-primary-700">{formatIDRFixed(cfsData.summary.endingCash || 0)}</span>
           </div>
         </div>
       </div>

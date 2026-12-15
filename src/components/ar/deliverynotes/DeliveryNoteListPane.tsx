@@ -8,12 +8,10 @@ import Table, { TableColumn } from '../../UI/Table';
 import Button from '../../UI/Button';
 import StatusTag from '../../UI/StatusTag';
 import ListPage from '../../Layout/ListPage';
-import { Plus, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { exportToCsv } from '../../../utils/exportCsv';
 import { formatDateID } from '../../../utils/formatters';
 import { useDeliveryNotes, type DeliveryNote } from '../../../hooks/useAR';
-import { useModulePermissions } from '../../../hooks/useModulePermissions';
-import { useWorkspaceNav } from '../../../hooks/useWorkspaceNav';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import PrintPreviewModal from '../../UI/PrintPreviewModal';
 import DeliveryNotePrintTemplate from '../../print/DeliveryNotePrintTemplate';
@@ -21,8 +19,6 @@ import DeliveryNotePrintTemplate from '../../print/DeliveryNotePrintTemplate';
 const dnStatusVariant = (status: string): string => (status === 'Delivered' ? 'Success' : status === 'Cancelled' ? 'Danger' : 'neutral');
 
 const DeliveryNoteListPane = (): React.ReactElement => {
-    const { canCreate } = useModulePermissions('ar_sales_orders');
-    const { open } = useWorkspaceNav();
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const paging = useCatalogPagination({ search: searchTerm.trim(), status: catalogStatus(statusFilter) });
@@ -33,8 +29,6 @@ const DeliveryNoteListPane = (): React.ReactElement => {
     const [printNoteId, setPrintNoteId] = useState('');
     const [isPrintOpen, setIsPrintOpen] = useState(false);
     const activePrintNote = notes.find((n) => n.id === printNoteId) || null;
-
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'ar', entity: 'delivery-note', recordId: null, mode: 'create' }, title: 'New delivery note', path: '/ar/delivery-notes/new', unique: true });
 
     const filtered = notes;
 
@@ -64,7 +58,6 @@ const DeliveryNoteListPane = (): React.ReactElement => {
             actions={
                 <div className="flex items-center gap-2">
                     <button className="btn btn-secondary flex items-center gap-1" title="Export current page as CSV" onClick={handleExportCsv}><Download size={16} /><span className="hidden sm:inline">Export</span></button>
-                    <Button text="New Delivery Note" variant="primary" icon={<Plus size={16} />} disabled={!canCreate} onClick={openNew} />
                 </div>
             }
         >

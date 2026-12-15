@@ -19,7 +19,7 @@ import { useWorkspaceNav } from '../../../hooks/useWorkspaceNav';
 
 const VendorListPane = (): React.ReactElement => {
     const navigate = useNavigate();
-    const { canCreate, canEdit } = useModulePermissions('ap_vendors');
+    const { canEdit } = useModulePermissions('ap_vendors');
     const { open } = useWorkspaceNav();
     const { data: vendorCategories = [] } = useVendorCategories();
     const [searchTerm, setSearchTerm] = useState('');
@@ -31,7 +31,6 @@ const VendorListPane = (): React.ReactElement => {
     const labelFor = (id: string) => vendorList.find((v) => v.id === id)?.name || id;
     const openView = (id: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'vendor', recordId: id, mode: 'view' }, title: labelFor(id), path: `/ap/vendors/new?vendorId=${id}&mode=view` });
     const openEdit = (id: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'vendor', recordId: id, mode: 'edit' }, title: `Edit ${labelFor(id)}`, path: `/ap/vendors/edit?vendorId=${id}&mode=edit` });
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'ap', entity: 'vendor', recordId: null, mode: 'create' }, title: 'Add vendor', path: '/ap/vendors/new?mode=create', unique: true });
 
     const categoryOptions = useMemo(() => {
         const names = new Set((vendorCategories as Array<{ name: string }>).map((c) => c.name));
@@ -73,7 +72,6 @@ const VendorListPane = (): React.ReactElement => {
                     <div className="flex gap-2">
                         <Button text="Vendor Categories" size="small" variant="tertiary" icon={<Tags size={16} />} onClick={() => navigate('/ap/vendor-categories')} />
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="Add Vendor" size="small" onClick={openNew} />}
                     </div>
                 }
             />

@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatIDR } from '../../utils/formatters';
+import { formatIDRFixed } from '../../utils/formatters';
 import {
     CompanyBlock, Letterhead, DocumentFooter, SignatureBlock, BankBlock, TerbilangLine,
     pageStyle, cellStyle, cellRightStyle, titleStyle, tableHeadCellStyle, totalAccent,
@@ -192,9 +192,9 @@ const InvoicePrintTemplate: React.FC<InvoicePrintTemplateProps> = ({ invoice, li
                             <td style={cellStyle(options)}>{row.description}</td>
                             <td data-print-number={row.qty} style={cellRightStyle(options)}>{row.qty}</td>
                             {showUnit ? <td style={cellStyle(options)}>{row.unit}</td> : null}
-                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
+                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDRFixed(row.price)}</td>
                             {showDiscount ? <td data-print-number={row.discount || undefined} style={cellRightStyle(options)}>{row.discount ? `${row.discount}%` : '-'}</td> : null}
-                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
+                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDRFixed(row.total)}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -203,39 +203,39 @@ const InvoicePrintTemplate: React.FC<InvoicePrintTemplateProps> = ({ invoice, li
             <div style={{ marginLeft: 'auto', width: '320px', marginBottom: '14px' }}>
                 <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                     <span>Subtotal</span>
-                    <strong data-print-number={subtotal}>{formatIDR(subtotal)}</strong>
+                    <strong data-print-number={subtotal}>{formatIDRFixed(subtotal)}</strong>
                 </div>
                 {discountAmount > 0 ? (
                     <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                         <span>Invoice discount</span>
-                        <strong data-print-number={-discountAmount}>- {formatIDR(discountAmount)}</strong>
+                        <strong data-print-number={-discountAmount}>- {formatIDRFixed(discountAmount)}</strong>
                     </div>
                 ) : null}
                 {chargesTotal !== 0 ? (
                     <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                         <span>Other charges</span>
-                        <strong data-print-number={chargesTotal}>{formatIDR(chargesTotal)}</strong>
+                        <strong data-print-number={chargesTotal}>{formatIDRFixed(chargesTotal)}</strong>
                     </div>
                 ) : null}
                 {safeTaxRate > 0 ? (
                     <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                         <span>PPN {safeTaxRate}%{saved && invoice.taxInclusive ? ' (included)' : ''}</span>
-                        <strong data-print-number={taxAmount}>{formatIDR(taxAmount)}</strong>
+                        <strong data-print-number={taxAmount}>{formatIDRFixed(taxAmount)}</strong>
                     </div>
                 ) : null}
                 <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
                     <span>TOTAL</span>
-                    <strong data-print-number={totalAmount}>{formatIDR(totalAmount)}</strong>
+                    <strong data-print-number={totalAmount}>{formatIDRFixed(totalAmount)}</strong>
                 </div>
                 {showDp ? (
                     <>
                         <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                             <span>DP / Uang Muka</span>
-                            <strong data-print-number={-paid}>- {formatIDR(paid)}</strong>
+                            <strong data-print-number={-paid}>- {formatIDRFixed(paid)}</strong>
                         </div>
                         <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontWeight: 700, color: totalAccent(options) }}>
                             <span>Sisa Tagihan</span>
-                            <strong data-print-number={remaining}>{formatIDR(remaining)}</strong>
+                            <strong data-print-number={remaining}>{formatIDRFixed(remaining)}</strong>
                         </div>
                     </>
                 ) : null}
