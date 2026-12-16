@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, Check, Plus } from 'lucide-react';
 import { rankOptions } from './searchableSelectMatch';
@@ -45,6 +45,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
     const triggerRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+    const menuId = useId();
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -111,6 +112,28 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
         }
     };
 
+    // Keyboard inside the open list's search box (focusable mode only).
+    // Enter picks the top match. Escape closes the list and returns to the
+    // control without closing a surrounding dialog. Tab closes the list and
+    // moves on from the control; Shift+Tab closes it and stays on the control.
+    const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+        if (e.key === 'Enter' && filteredOptions[0]) {
+            e.preventDefault();
+            handleSelect(filteredOptions[0].value);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsOpen(false);
+            triggerRef.current?.focus();
+        } else if (e.key === 'Tab') {
+            setIsOpen(false);
+            // A surrounding dialog already wrapped focus to its other end.
+            if (e.nativeEvent.defaultPrevented) return;
+            triggerRef.current?.focus();
+            if (e.shiftKey) e.preventDefault();
+        }
+    };
+
     const handleAddNew = (): void => {
         if (onAddNew && searchTerm) {
             onAddNew(searchTerm);
@@ -131,6 +154,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
                     role: 'combobox',
                     'aria-haspopup': 'listbox' as const,
                     'aria-expanded': isOpen,
+                    'aria-controls': isOpen ? menuId : undefined,
                     'aria-disabled': disabled || undefined,
                     'aria-label': ariaLabel ?? placeholder,
                     onKeyDown: handleTriggerKeyDown,
@@ -146,6 +170,10 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
             {isOpen && !disabled && (() => { const menu = (
                 <div
                     ref={menuRef}
+                    id={focusable ? menuId : undefined}
+                    // Tells an enclosing focus-trapping dialog that this open list
+                    // handles its own Tab and Escape (it may be portaled outside).
+                    data-modal-popup={focusable ? '' : undefined}
                     style={portal ? menuStyle : undefined}
                     className={`${portal ? 'z-[1100]' : 'absolute top-full left-0 right-0 mt-1 z-[100]'} bg-neutral-0 border border-neutral-300 rounded-md shadow-lg`}
                 >
@@ -157,12 +185,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
                                 placeholder="Search..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                onKeyDown={focusable ? (e) => {
-                                    if (e.key === 'Enter' && filteredOptions[0]) {
-                                        e.preventDefault();
-                                        handleSelect(filteredOptions[0].value);
-                                    }
-                                } : undefined}
+                                onKeyDown={focusable ? handleSearchKeyDown : undefined}
                                 autoFocus
                                 className="w-full py-1.5 px-2 pl-7 border border-neutral-300 rounded text-[0.9rem] outline-none focus:border-primary-500"
                             />

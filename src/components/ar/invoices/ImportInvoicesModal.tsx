@@ -449,9 +449,31 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         return parseResult.uniqueProducts.filter((p) => relevantProductKeys.has(p.key) && Boolean(resolvedMappings[p.key])).length;
     }, [parseResult, resolvedMappings, relevantProductKeys]);
 
-    const handleMappingChange = (productKey: string, inventoryItemId: string): void => {
+    // A mapped product leaves the "needs mapping" table, taking the picker that
+    // had focus with it. Send focus to the picker now in that row (the next
+    // product), or to the footer action when none are left, so keyboard users
+    // aren't dropped back at the top of the dialog.
+    const mappingSectionRef = useRef<HTMLDivElement>(null);
+    const refocusMappingRow = useRef<number | null>(null);
+    const focusPrimaryWhenReady = useRef(false);
+    const handleMappingChange = (productKey: string, inventoryItemId: string, rowIndex?: number): void => {
+        refocusMappingRow.current = rowIndex ?? null;
         setLocalMappings((prev) => ({ ...prev, [productKey]: inventoryItemId }));
     };
+    useEffect(() => {
+        const row = refocusMappingRow.current;
+        refocusMappingRow.current = null;
+        const section = mappingSectionRef.current;
+        if (row === null || !section) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) return;
+        const pickers = section.querySelectorAll<HTMLElement>('[data-mapping-picker] [role="combobox"]');
+        const primary = section.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>('[data-import-primary]:not(:disabled)');
+        const target = pickers[Math.min(row, pickers.length - 1)] ?? primary ?? section;
+        // Next is usually still disabled while the orders are re-checked; wait on the section.
+        focusPrimaryWhenReady.current = target === section;
+        target.focus();
+    }, [localMappings]);
 
     const ordersWithReturns = useMemo(
         () => parseResult?.parsedOrders.filter((order) => (order.returns?.length ?? 0) > 0) ?? [],
@@ -847,7 +869,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     );
 
     const renderMapping = (): React.ReactElement => (
-        <div className="flex flex-col gap-4">
+        <div ref={mappingSectionRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
             <div className="flex items-center justify-between">
                 <div className="text-sm text-neutral-600">
                     <strong>{mappedCount}</strong> of <strong>{relevantProductKeys.size}</strong> products in new orders matched by SKU
@@ -910,7 +932,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                                 </tr>
                             </thead>
                             <tbody>
-                                {visibleUnmatched.map((p) => (
+                                {visibleUnmatched.map((p, rowIndex) => (
                                     <tr key={p.key} className="border-t border-amber-100 align-middle hover:bg-amber-50/60">
                                         <td className="py-1.5 px-3 font-mono text-xs text-amber-700 whitespace-nowrap">{productSku(p) || '—'}</td>
                                         <td className="py-1.5 px-3 text-neutral-800" title={p.key}>
@@ -918,14 +940,16 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                                             {p.variationName && <span className="text-neutral-500"> · {p.variationName}</span>}
                                         </td>
                                         <td className="py-1.5 px-3 text-right tabular-nums text-neutral-600">{orderCountByKey.get(p.key) ?? 0}</td>
-                                        <td className="py-1.5 px-3">
+                                        <td className="py-1.5 px-3" data-mapping-picker>
                                             {/* Manual fallback: map to an existing item instead of creating. */}
                                             <SearchableSelect
                                                 portal
+                                                focusable
+                                                ariaLabel={`Map ${productSku(p) || p.productName} to an existing item`}
                                                 className="!mb-0"
                                                 options={itemOptions}
                                                 value={localMappings[p.key] || ''}
-                                                onChange={(val: string) => handleMappingChange(p.key, val)}
+                                                onChange={(val: string) => handleMappingChange(p.key, val, rowIndex)}
                                                 placeholder="Create as new item"
                                             />
                                         </td>
@@ -1219,6 +1243,13 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     // Confirm is blocked while any product is unmatched (must be created/mapped).
     // Inactive-blocked products do NOT block — their orders are excluded server-side.
     const confirmBlocked = unmatched.length > 0 || reviewLoading || !currentReview;
+    useEffect(() => {
+        if (confirmBlocked || !focusPrimaryWhenReady.current) return;
+        focusPrimaryWhenReady.current = false;
+        const section = mappingSectionRef.current;
+        if (!section || document.activeElement !== section) return; // the user has moved on
+        section.closest('[role="dialog"]')?.querySelector<HTMLButtonElement>('[data-import-primary]:not(:disabled)')?.focus();
+    }, [confirmBlocked]);
 
     const canGoNext = (): boolean => {
         if (step === 'upload') return false; // handled by file select
@@ -1243,20 +1274,22 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     };
 
     const footer = step === 'importing' ? undefined : (
-        <div className="flex items-center justify-between gap-4">
+        // Wraps on narrow screens: the totals take their own line and the
+        // primary action stays inside the dialog instead of being pushed off.
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div>
                 {stepIndex > 0 && stepIndex < 4 && (
                     <Button text="Back" variant="tertiary" icon={<ArrowLeft size={14} />} onClick={handleBack} />
                 )}
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 min-w-0 ml-auto">
                 {step === 'configure' && currentReview && !reviewLoading && (
-                    <p className="m-0 text-sm text-neutral-600 text-right" data-testid="import-footer-summary">
+                    <p className="m-0 min-w-0 text-sm text-neutral-600 text-right" data-testid="import-footer-summary">
                         {currentReview.create.toLocaleString()} new · {currentReview.blocked.toLocaleString()} blocked
                         {' · '}Expected total <strong className="text-neutral-900">{formatIDR(currentReview.invoiceTotal)}</strong>
                     </p>
                 )}
-                <div className="flex gap-2">
+                <div className="flex min-w-0 max-w-full justify-end gap-2">
                     {step === 'done' ? (
                         <Button text="Close" variant="primary" onClick={handleClose} />
                     ) : step === 'configure' ? (
@@ -1264,6 +1297,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                             text={reviewLoading ? 'Checking orders...' :
                                 `Import ${currentReview?.create.toLocaleString() ?? 0} New / Update ${currentReview?.logisticsUpdates.toLocaleString() ?? 0} Logistics`}
                             variant="primary"
+                            className="max-w-full !whitespace-normal text-center"
                             onClick={() => void handleImport()}
                             disabled={reviewLoading || !currentReview || currentReview.create + currentReview.logisticsUpdates === 0 ||
                                 currentReview.setupErrors.length > 0 ||
@@ -1277,6 +1311,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                             icon={confirmBlocked ? undefined : <ArrowRight size={14} />}
                             onClick={handleNext}
                             disabled={confirmBlocked}
+                            data-import-primary
                         />
                     ) : canGoNext() ? (
                         <Button text="Next" variant="primary" icon={<ArrowRight size={14} />} onClick={handleNext} />

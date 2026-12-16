@@ -31,6 +31,9 @@ const isTopmostModal = (el: HTMLElement | null): boolean => {
     return modals[modals.length - 1] === el;
 };
 
+/** Focus is inside an open dropdown list that handles its own Tab/Escape. */
+const inOpenPopup = (el: Element | null): boolean => Boolean(el?.closest('[data-modal-popup]'));
+
 const Modal = ({ isOpen, onClose, title, children, size = 'md', footer, trapFocus = false, initialFocusRef }: ModalProps): React.ReactElement | null => {
     const root = useRef<HTMLDivElement>(null);
     const panel = useRef<HTMLDivElement>(null);
@@ -41,6 +44,7 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md', footer, trapFocu
         if (!isOpen) return;
         const handleEsc = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+            if (inOpenPopup(document.activeElement)) return; // the open list closes itself first
             if (!isTopmostModal(root.current)) return;
             e.preventDefault();
             close.current();
@@ -62,6 +66,19 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md', footer, trapFocu
         const handleTab = (e: KeyboardEvent) => {
             const box = panel.current;
             if (e.key !== 'Tab' || !box || !isTopmostModal(root.current)) return;
+            // An open dropdown list (possibly portaled outside the panel) closes
+            // itself on Tab and moves on from its control. Only step in when
+            // that control is the dialog's last stop and focus must wrap.
+            const popup = document.activeElement?.closest('[data-modal-popup]');
+            if (popup) {
+                const owner = popup.id ? box.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(popup.id)}"]`) : null;
+                if (e.shiftKey || !owner) return;
+                const wrap = trapTarget(focusableWithin(box), owner, false);
+                if (!wrap) return;
+                e.preventDefault();
+                wrap.focus();
+                return;
+            }
             const active = document.activeElement instanceof HTMLElement && box.contains(document.activeElement) ? document.activeElement : null;
             const items = focusableWithin(box);
             const target = items.length === 0 ? box : trapTarget(items, active, e.shiftKey);
