@@ -37,6 +37,7 @@ import { GET as arReport } from '@/src/app/api/v1/reports/ar/route';
 import { GET as apReport } from '@/src/app/api/v1/reports/ap/route';
 import { GET as invoiceSettlement } from '@/src/app/api/v1/invoices/[id]/settlement/route';
 import { GET as billSettlement } from '@/src/app/api/v1/bills/[id]/settlement/route';
+import { GET as listBills } from '@/src/app/api/v1/bills/route';
 
 afterAll(disconnect);
 afterEach(() => { vi.useRealTimers(); });
@@ -204,6 +205,49 @@ async function ledger(f: Fixture, asOf: string) {
     cash: await gl(f, f.bank, asOf, ar),
   };
 }
+
+it('filters bills by their Jakarta overdue status before paging in PostgreSQL', async () => {
+  const f = await setup('ap');
+  const otherOrg = await createTestOrg();
+  try {
+    const organizationId = f.org.orgId;
+    const issueDate = day('2026-12-01');
+    const dueDate = day('2026-12-15');
+    const base = { organizationId, vendorId: f.partyId, issueDate, dueDate, totalAmount: 100 };
+    await prisma.bill.createMany({ data: [
+      { ...base, number: 'MATCH-01', status: 'OPEN' },
+      { ...base, number: 'MATCH-02', status: 'OVERDUE' },
+      { ...base, number: 'MATCH-03', status: 'OPEN', dueDate: day('2026-12-16') },
+      { ...base, number: 'MATCH-04', status: 'OVERDUE', dueDate: null },
+      { ...base, number: 'MATCH-05', status: 'OPEN', totalAmount: 0 },
+      { ...base, number: 'MATCH-06', status: 'PAID' },
+      { ...base, number: 'MATCH-07', status: 'OPEN', deletedAt: issueDate },
+      { ...base, number: 'OTHER-01', status: 'OPEN' },
+      { ...base, organizationId: otherOrg.orgId, vendorId: await createVendor(otherOrg.orgId), number: 'MATCH-08', status: 'OPEN' },
+    ] });
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T17:00:00Z'));
+    async function list(query: string) {
+      const res = await listBills(request(f, f.submitter, `/api/v1/bills?search=MATCH&sortBy=id&sortDir=asc&${query}`), undefined);
+      expect(res.status).toBe(200);
+      const { data, total } = await res.json() as { data: { number: string; status: string }[]; total: number };
+      return { rows: data.map(({ number, status }) => [number, status]), total };
+    }
+
+    expect(await list('status=OVERDUE&page=1&limit=1')).toEqual({ rows: [['MATCH-01', 'OVERDUE']], total: 2 });
+    expect(await list('status=OVERDUE&page=2&limit=1')).toEqual({ rows: [['MATCH-02', 'OVERDUE']], total: 2 });
+    expect(await list('status=OPEN')).toEqual({
+      rows: [['MATCH-03', 'OPEN'], ['MATCH-04', 'OPEN'], ['MATCH-05', 'OPEN']],
+      total: 3,
+    });
+    expect((await prisma.bill.findUniqueOrThrow({ where: { organizationId_number: { organizationId, number: 'MATCH-01' } } })).status).toBe('OPEN');
+  } finally {
+    vi.useRealTimers();
+    await cleanupOrg(otherOrg.orgId);
+    await cleanupOrg(f.org.orgId);
+  }
+});
 
 for (const kind of ['ar', 'ap'] as const) {
   const label = kind === 'ar' ? 'AR receipt' : 'AP payment';
