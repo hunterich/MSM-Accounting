@@ -57,7 +57,7 @@ test('rechecks after a batch response is lost before allowing another import', a
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByText('All products are matched to inventory items.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByLabel('Unpaid', { exact: true }).check();
+  await dialog.getByRole('radio', { name: /^Leave unpaid until settlement/ }).check();
   const fallbackDate = dialog.locator('#marketplace-import-fallback-date');
   if (await fallbackDate.isVisible()) await fallbackDate.fill('2026-09-15');
   await dialog.getByRole('button', { name: 'Import 51 New / Update 0 Logistics' }).click();

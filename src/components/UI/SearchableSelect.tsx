@@ -24,11 +24,21 @@ interface SearchableSelectProps {
      *  overflow-hidden parent (e.g. a list inside a modal) can't clip it.
      *  Opens upward when there isn't room below. */
     portal?: boolean;
+    /**
+     * Make the closed control reachable by keyboard: Tab focuses it, Enter,
+     * Space or ArrowDown opens the list, Enter in the search box picks the
+     * top match. Off by default so existing forms keep their tab order.
+     */
+    focusable?: boolean;
+    /** Accessible name for the focusable control (defaults to the placeholder). */
+    ariaLabel?: string;
+    /** Receives the control element, e.g. for a dialog's initial focus. */
+    triggerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 const MENU_MAX = 320; // px — search box + list
 
-const SearchableSelect = ({ options, value, onChange, placeholder = "Select...", label, onAddNew, footerAction, disabled = false, className = '', portal = false }: SearchableSelectProps): React.ReactElement => {
+const SearchableSelect = ({ options, value, onChange, placeholder = "Select...", label, onAddNew, footerAction, disabled = false, className = '', portal = false, focusable = false, ariaLabel, triggerRef: externalTriggerRef }: SearchableSelectProps): React.ReactElement => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const wrapperRef = useRef<HTMLDivElement>(null);
@@ -81,10 +91,24 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
 
     const selectedOption = options.find(opt => opt.value === value);
 
+    const setTriggerRef = (el: HTMLDivElement | null): void => {
+        triggerRef.current = el;
+        if (externalTriggerRef) externalTriggerRef.current = el;
+    };
+
     const handleSelect = (val: string): void => {
         onChange(val);
         setIsOpen(false);
         setSearchTerm('');
+        if (focusable) triggerRef.current?.focus();
+    };
+
+    const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+        if (disabled || isOpen) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            setIsOpen(true);
+        }
     };
 
     const handleAddNew = (): void => {
@@ -100,9 +124,18 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
             {label && <label className="block mb-2 text-sm font-semibold text-neutral-700">{label}</label>}
 
             <div
-                ref={triggerRef}
+                ref={setTriggerRef}
                 onClick={() => !disabled && setIsOpen(!isOpen)}
-                className={`border rounded-md px-3 bg-neutral-0 flex justify-between items-center cursor-pointer min-h-10 transition-all duration-200 ${isOpen ? 'shadow-[0_0_0_2px_var(--color-primary-100)] border-primary-500' : 'border-neutral-300'} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
+                {...(focusable && {
+                    tabIndex: disabled ? -1 : 0,
+                    role: 'combobox',
+                    'aria-haspopup': 'listbox' as const,
+                    'aria-expanded': isOpen,
+                    'aria-disabled': disabled || undefined,
+                    'aria-label': ariaLabel ?? placeholder,
+                    onKeyDown: handleTriggerKeyDown,
+                })}
+                className={`border rounded-md px-3 bg-neutral-0 flex justify-between items-center cursor-pointer min-h-10 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1 ${isOpen ? 'shadow-[0_0_0_2px_var(--color-primary-100)] border-primary-500' : 'border-neutral-300'} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
             >
                 <span className={`text-[0.95rem] ${selectedOption ? 'text-neutral-800' : 'text-neutral-400'}`}>
                     {selectedOption ? selectedOption.label : placeholder}
@@ -124,6 +157,12 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
                                 placeholder="Search..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
+                                onKeyDown={focusable ? (e) => {
+                                    if (e.key === 'Enter' && filteredOptions[0]) {
+                                        e.preventDefault();
+                                        handleSelect(filteredOptions[0].value);
+                                    }
+                                } : undefined}
                                 autoFocus
                                 className="w-full py-1.5 px-2 pl-7 border border-neutral-300 rounded text-[0.9rem] outline-none focus:border-primary-500"
                             />

@@ -1,10 +1,10 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import Modal from '../../UI/Modal';
 import Button from '../../UI/Button';
 import Table from '../../UI/Table';
 import SearchableSelect from '../../UI/SearchableSelect';
-import StatusTag from '../../UI/StatusTag';
+import { PAYMENT_CHOICES } from './importPaymentChoices';
 import { Upload, CheckCircle, AlertTriangle, ArrowLeft, ArrowRight, Loader, PackageX, XCircle, Search } from 'lucide-react';
 import {
     useEcommerceConnections,
@@ -162,6 +162,7 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
     );
 
     const platformName = selectedShop?.platform || 'Marketplace';
+    const shopSelectRef = useRef<HTMLDivElement>(null);
     const configuredPaymentMode = shopeePaymentMode(platformName, selectedShop?.mappings);
     const recordReceipt = configuredPaymentMode ? configuredPaymentMode === 'DIRECT' : recordPayment;
 
@@ -700,6 +701,9 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                     value={shopId}
                     onChange={setShopId}
                     placeholder="Select shop..."
+                    focusable
+                    ariaLabel="Shop connection"
+                    triggerRef={shopSelectRef}
                 />
                 {selectedShop && (
                     <div className="mt-2 text-xs text-neutral-500">
@@ -975,34 +979,38 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
 
     const renderConfigure = (): React.ReactElement => (
         <div className="flex flex-col gap-4">
-            <div>
-                <label className="form-label">Record Payment</label>
+            <fieldset className="m-0 p-0 border-0">
+                <legend className="form-label">Payment on import</legend>
                 {configuredPaymentMode ? (
                     <p className="m-0 text-sm text-neutral-600">
                         {configuredPaymentMode === 'DIRECT'
-                            ? 'Paid. Record the clearing receipt now and enter fees later in a payment journal.'
-                            : 'Unpaid. The invoice stays open until you import the Shopee settlement.'}
+                            ? `${PAYMENT_CHOICES.receipt.label}: ${PAYMENT_CHOICES.receipt.detail(platformName)} Enter marketplace fees later in a payment journal. (Set by this shop's payment mode.)`
+                            : `${PAYMENT_CHOICES.open.label}: ${PAYMENT_CHOICES.open.detail(platformName)} (Set by this shop's payment mode.)`}
                     </p>
-                ) : <div className="flex gap-4">
+                ) : <div className="flex flex-col gap-2">
                     {[
-                        { v: true, label: 'Paid' },
-                        { v: false, label: 'Unpaid' },
-                    ].map((o) => (
-                        <label key={String(o.v)} className="flex items-center gap-2 cursor-pointer">
+                        { v: true, choice: PAYMENT_CHOICES.receipt },
+                        { v: false, choice: PAYMENT_CHOICES.open },
+                    ].map(({ v, choice }) => (
+                        <label key={String(v)} className="flex items-start gap-2 cursor-pointer">
                             <input
                                 type="radio"
                                 name="recordPayment"
-                                checked={recordPayment === o.v}
-                                onChange={() => setRecordPayment(o.v)}
+                                className="mt-1"
+                                checked={recordPayment === v}
+                                onChange={() => setRecordPayment(v)}
                             />
-                            <StatusTag status={o.label} />
+                            <span className="text-sm">
+                                <span className="font-semibold text-neutral-800">{choice.label}</span>
+                                <span className="block text-neutral-600">{choice.detail(platformName)}</span>
+                            </span>
                         </label>
                     ))}
                 </div>}
-                {!configuredPaymentMode && <div className="mt-1 text-xs text-neutral-500">
-                    When &ldquo;Paid&rdquo;, a receipt is recorded into the marketplace clearing account. This does not mean a bank payout has arrived.
-                </div>}
-            </div>
+                <div className="mt-1 text-xs text-neutral-500">
+                    A receipt here is not a bank payout: the payout is matched to the clearing account separately.
+                </div>
+            </fieldset>
 
             <div>
                 <label className="form-label">Invoice and stock date: shipment date</label>
@@ -1234,12 +1242,59 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
         if (idx > 0) setStep(STEPS[idx - 1]);
     };
 
+    const footer = step === 'importing' ? undefined : (
+        <div className="flex items-center justify-between gap-4">
+            <div>
+                {stepIndex > 0 && stepIndex < 4 && (
+                    <Button text="Back" variant="tertiary" icon={<ArrowLeft size={14} />} onClick={handleBack} />
+                )}
+            </div>
+            <div className="flex items-center gap-4">
+                {step === 'configure' && currentReview && !reviewLoading && (
+                    <p className="m-0 text-sm text-neutral-600 text-right" data-testid="import-footer-summary">
+                        {currentReview.create.toLocaleString()} new · {currentReview.blocked.toLocaleString()} blocked
+                        {' · '}Expected total <strong className="text-neutral-900">{formatIDR(currentReview.invoiceTotal)}</strong>
+                    </p>
+                )}
+                <div className="flex gap-2">
+                    {step === 'done' ? (
+                        <Button text="Close" variant="primary" onClick={handleClose} />
+                    ) : step === 'configure' ? (
+                        <Button
+                            text={reviewLoading ? 'Checking orders...' :
+                                `Import ${currentReview?.create.toLocaleString() ?? 0} New / Update ${currentReview?.logisticsUpdates.toLocaleString() ?? 0} Logistics`}
+                            variant="primary"
+                            onClick={() => void handleImport()}
+                            disabled={reviewLoading || !currentReview || currentReview.create + currentReview.logisticsUpdates === 0 ||
+                                currentReview.setupErrors.length > 0 ||
+                                (currentReview.amountDifferences > 0 && !amountsReviewed)}
+                        />
+                    ) : step === 'mapping' ? (
+                        <Button
+                            text={reviewLoading || !currentReview ? 'Checking orders...' :
+                                unmatched.length > 0 ? `${unmatched.length} product(s) need mapping` : 'Next'}
+                            variant="primary"
+                            icon={confirmBlocked ? undefined : <ArrowRight size={14} />}
+                            onClick={handleNext}
+                            disabled={confirmBlocked}
+                        />
+                    ) : canGoNext() ? (
+                        <Button text="Next" variant="primary" icon={<ArrowRight size={14} />} onClick={handleNext} />
+                    ) : null}
+                </div>
+            </div>
+        </div>
+    );
+
     return (
         <Modal
             title={`Import ${platformName} Invoices — ${stepTitles[step] || ''}`}
             isOpen={isOpen}
             onClose={step === 'importing' ? () => { /* blocked during import */ } : handleClose}
             size="xl"
+            footer={footer}
+            trapFocus
+            initialFocusRef={shopSelectRef}
         >
               {needsReupload && !parseResult && <p role="status" className="mb-3 text-sm text-amber-800">Upload the original workbook again so the updated importer can check for returns.</p>}
               {recovered?.parseResult && !needsReupload && <p role="status" className="mb-3 text-sm text-amber-800">Recovered an import from this browser. Review fresh counts before importing; completed orders are checked for duplicates.</p>}
@@ -1262,43 +1317,6 @@ const ImportInvoicesModal: React.FC<ImportInvoicesModalProps> = ({ isOpen, onClo
                 {step === 'importing' && renderImporting()}
                 {step === 'done' && renderDone()}
             </div>
-
-            {/* Footer */}
-            {step !== 'importing' && (
-                <div className="flex justify-between mt-4 pt-4 border-t border-neutral-200">
-                    <div>
-                        {stepIndex > 0 && stepIndex < 4 && (
-                            <Button text="Back" variant="tertiary" icon={<ArrowLeft size={14} />} onClick={handleBack} />
-                        )}
-                    </div>
-                    <div className="flex gap-2">
-                        {step === 'done' ? (
-                            <Button text="Close" variant="primary" onClick={handleClose} />
-                        ) : step === 'configure' ? (
-                            <Button
-                                text={reviewLoading ? 'Checking orders...' :
-                                    `Import ${currentReview?.create.toLocaleString() ?? 0} New / Update ${currentReview?.logisticsUpdates.toLocaleString() ?? 0} Logistics`}
-                                variant="primary"
-                                onClick={() => void handleImport()}
-                                disabled={reviewLoading || !currentReview || currentReview.create + currentReview.logisticsUpdates === 0 ||
-                                    currentReview.setupErrors.length > 0 ||
-                                    (currentReview.amountDifferences > 0 && !amountsReviewed)}
-                            />
-                        ) : step === 'mapping' ? (
-                            <Button
-                                text={reviewLoading || !currentReview ? 'Checking orders...' :
-                                    unmatched.length > 0 ? `${unmatched.length} product(s) need mapping` : 'Next'}
-                                variant="primary"
-                                icon={confirmBlocked ? undefined : <ArrowRight size={14} />}
-                                onClick={handleNext}
-                                disabled={confirmBlocked}
-                            />
-                        ) : canGoNext() ? (
-                            <Button text="Next" variant="primary" icon={<ArrowRight size={14} />} onClick={handleNext} />
-                        ) : null}
-                    </div>
-                </div>
-            )}
         </Modal>
     );
 };
