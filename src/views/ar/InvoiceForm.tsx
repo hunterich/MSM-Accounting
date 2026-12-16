@@ -94,6 +94,7 @@ import { formatIDR } from '../../utils/formatters';
 import { useCreateCustomer, useCreateInvoice, useCustomers, useDeleteInvoice, useInvoice, useInvoices, useNextInvoiceNumber, useUpdateInvoice } from '../../hooks/useAR';
 import { useDraftAutosave } from '../../hooks/useDraftAutosave';
 import { useAllItems } from '../../hooks/useInventory';
+import { matchesItemSearch } from '../../utils/itemSearch';
 import { useExtraAction } from '../../hooks/useModulePermissions';
 import { useOrganizationSettings } from '../../hooks/useOrganizationSettings';
 import { useSalesTypes } from '../../hooks/useSalesTypes';
@@ -374,10 +375,9 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
     };
 
     // --- QUICK ADD ITEM LOGIC ---
-    const filteredProducts = products.filter(p =>
-        p.name.toLowerCase().includes(itemSearchTerm.toLowerCase()) ||
-        p.id.toLowerCase().includes(itemSearchTerm.toLowerCase())
-    );
+    // Matches the name and the SKU shown in the picker (inactive and other
+    // companies' items never reach `products`: the items API scopes both).
+    const filteredProducts = products.filter(p => matchesItemSearch(p, itemSearchTerm));
 
     const selectProduct = (product: InventoryItem) => {
         const newItem: InvoiceLineItem = {
