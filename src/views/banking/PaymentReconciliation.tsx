@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { CheckCircle, AlertCircle, ArrowLeftRight, Upload, Zap } from 'lucide-react';
+import DataLoadError from '../../components/UI/DataLoadError';
 import Card from '../../components/UI/Card';
 import Button from '../../components/UI/Button';
 import Modal from '../../components/UI/Modal';
 import Table, { TableColumn } from '../../components/UI/Table';
 import StatusTag from '../../components/UI/StatusTag';
-import SearchableSelect from '../../components/UI/SearchableSelect';
+import StatementMatchPicker from './StatementMatchPicker';
 import PageHeader from '../../components/Layout/PageHeader';
 import { formatIDR, formatDateID } from '../../utils/formatters';
 import { useModulePermissions } from '../../hooks/useModulePermissions';
@@ -13,7 +14,6 @@ import {
   usePaymentReconciliation,
   useMatchPayment,
   useBankAccounts,
-  useBankTransactions,
   useBankStatements,
   useBankStatementLines,
   useImportBankStatement,
@@ -26,22 +26,22 @@ import {
   type BankStatement,
   type BankStatementLine,
 } from '../../hooks/useBanking';
-import type { BankAccount, BankTransaction } from '../../types';
+import type { BankAccount } from '../../types';
 
 const PaymentReconciliation: React.FC = () => {
   const { canCreate } = useModulePermissions('banking');
-  const { data: reconciliation, isLoading, refetch } = usePaymentReconciliation();
+  const { data: reconciliation, isError, isFetching, isLoading, refetch } = usePaymentReconciliation();
   const matchPayment = useMatchPayment();
 
   const [selectedPayment, setSelectedPayment] = useState<UnmatchedPayment | null>(null);
   const [selectedBankTx, setSelectedBankTx] = useState<UnmatchedBankTx | null>(null);
 
   // ── Bank statement import & matching state ────────────────────────────────
-  const { data: bankAccounts = [] } = useBankAccounts();
-  const { data: statements = [] } = useBankStatements();
+  const { data: bankAccounts = [], isError: accountsError, isFetching: accountsFetching, refetch: refetchAccounts } = useBankAccounts();
+  const { data: statements = [], isError: statementsError, isFetching: statementsFetching, isPending: statementsPending, refetch: refetchStatements } = useBankStatements();
   const [activeStatementId, setActiveStatementId] = useState('');
   const activeStatement = (statements as BankStatement[]).find((s) => s.id === activeStatementId) || null;
-  const { data: statementLines = [], isLoading: linesLoading } = useBankStatementLines(activeStatementId || undefined);
+  const { data: statementLines = [], isError: linesError, isFetching: linesFetching, isLoading: linesLoading, refetch: refetchLines } = useBankStatementLines(activeStatementId || undefined);
 
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importAccountId, setImportAccountId] = useState('');
@@ -52,32 +52,6 @@ const PaymentReconciliation: React.FC = () => {
   const autoMatch = useAutoMatch(activeStatementId);
   const manualMatch = useManualMatch();
   const unmatch = useUnmatchStatementLine();
-
-  // Unmatched bank transactions for the active statement's account — manual match candidates
-  const txnFilters = useMemo(() => (
-    activeStatement ? { bankAccountId: activeStatement.bankAccountId, includeTransfersToAccount: true } : {}
-  ), [activeStatement]);
-  const { data: txnResult } = useBankTransactions(txnFilters);
-  const unmatchedTxns = useMemo(
-    () => ((txnResult?.data ?? []) as BankTransaction[]).filter((t) => t.status === 'Unmatched' || t.type === 'transfer'),
-    [txnResult]
-  );
-
-  const matchOptionsForLine = (line: BankStatementLine) => {
-    const amountFor = (t: BankTransaction) => t.type === 'transfer' && t.accountId === activeStatement?.bankAccountId ? -Math.abs(t.amount) : t.amount;
-    // Same-amount transactions first — they're the likely matches
-    const sorted = [...unmatchedTxns].filter(t => t.type !== 'transfer' || Math.abs(amountFor(t) - line.amount) < 0.01).sort((a, b) => {
-      const aExact = Math.abs(amountFor(a) - line.amount) < 0.01 ? 0 : 1;
-      const bExact = Math.abs(amountFor(b) - line.amount) < 0.01 ? 0 : 1;
-      if (aExact !== bExact) return aExact - bExact;
-      return a.date < b.date ? 1 : -1;
-    });
-    return sorted.map((t) => ({
-      value: t.id,
-      label: t.description || t.id,
-      subLabel: `${formatDateID(t.date)} • ${formatIDR(amountFor(t))}`,
-    }));
-  };
 
   const summary = reconciliation?.summary ?? { totalMatched: 0, totalUnmatched: 0, totalUnmatchedBankTx: 0, matchRate: 0 };
   const matched = useMemo(() => reconciliation?.matched ?? [], [reconciliation]);
@@ -133,15 +107,11 @@ const PaymentReconciliation: React.FC = () => {
             <Button text="Unmatch" size="small" variant="secondary" disabled={!canCreate || unmatch.isPending} onClick={() => unmatch.mutate(line.id, { onError: error => window.alert(error.message) })} /></div>;
         }
         return (
-          <SearchableSelect
-            className="!mb-0 w-[260px]"
-            options={matchOptionsForLine(line)}
-            value=""
-            placeholder="Match to transaction..."
+          <StatementMatchPicker
+            key={line.id}
+            lineId={line.id}
             disabled={!canCreate || manualMatch.isPending}
-            onChange={(txnId) => {
-              if (txnId) manualMatch.mutate({ statementLineId: line.id, txnId }, { onError: error => window.alert(error.message) });
-            }}
+            onSelect={(txnId) => manualMatch.mutate({ statementLineId: line.id, txnId }, { onError: error => window.alert(error.message) })}
           />
         );
       },
@@ -170,65 +140,67 @@ const PaymentReconciliation: React.FC = () => {
             variant="secondary"
             size="small"
             onClick={() => refetch()}
-            disabled={isLoading}
+            disabled={isFetching}
           />
         }
       />
 
       {/* Summary cards */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        <Card>
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-success-100 rounded-lg">
-              <CheckCircle size={20} className="text-success-600" />
+      {!isError && !isLoading && (
+        <div className="grid grid-cols-4 gap-4 mb-6">
+          <Card>
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-success-100 rounded-lg">
+                <CheckCircle size={20} className="text-success-600" />
+              </div>
+              <div>
+                <div className="text-xs text-neutral-500">Matched</div>
+                <div className="text-lg font-bold text-neutral-900">{summary.totalMatched}</div>
+              </div>
             </div>
-            <div>
-              <div className="text-xs text-neutral-500">Matched</div>
-              <div className="text-lg font-bold text-neutral-900">{summary.totalMatched}</div>
+          </Card>
+          <Card>
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-warning-100 rounded-lg">
+                <AlertCircle size={20} className="text-warning-600" />
+              </div>
+              <div>
+                <div className="text-xs text-neutral-500">Unmatched Payments</div>
+                <div className="text-lg font-bold text-neutral-900">{summary.totalUnmatched}</div>
+              </div>
             </div>
-          </div>
-        </Card>
-        <Card>
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-warning-100 rounded-lg">
-              <AlertCircle size={20} className="text-warning-600" />
+          </Card>
+          <Card>
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-danger-100 rounded-lg">
+                <AlertCircle size={20} className="text-danger-600" />
+              </div>
+              <div>
+                <div className="text-xs text-neutral-500">Unmatched Bank Tx</div>
+                <div className="text-lg font-bold text-neutral-900">{summary.totalUnmatchedBankTx}</div>
+              </div>
             </div>
-            <div>
-              <div className="text-xs text-neutral-500">Unmatched Payments</div>
-              <div className="text-lg font-bold text-neutral-900">{summary.totalUnmatched}</div>
+          </Card>
+          <Card>
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-primary-100 rounded-lg">
+                <ArrowLeftRight size={20} className="text-primary-600" />
+              </div>
+              <div>
+                <div className="text-xs text-neutral-500">Match Rate</div>
+                <div className="text-lg font-bold text-neutral-900">{summary.matchRate}%</div>
+              </div>
             </div>
-          </div>
-        </Card>
-        <Card>
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-danger-100 rounded-lg">
-              <AlertCircle size={20} className="text-danger-600" />
-            </div>
-            <div>
-              <div className="text-xs text-neutral-500">Unmatched Bank Tx</div>
-              <div className="text-lg font-bold text-neutral-900">{summary.totalUnmatchedBankTx}</div>
-            </div>
-          </div>
-        </Card>
-        <Card>
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-primary-100 rounded-lg">
-              <ArrowLeftRight size={20} className="text-primary-600" />
-            </div>
-            <div>
-              <div className="text-xs text-neutral-500">Match Rate</div>
-              <div className="text-lg font-bold text-neutral-900">{summary.matchRate}%</div>
-            </div>
-          </div>
-        </Card>
-      </div>
+          </Card>
+        </div>
+      )}
 
       {/* ── Bank Statement Import & Matching ──────────────────────────────── */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-base font-semibold text-neutral-800">Bank Statements</h2>
           <div className="flex items-center gap-2">
-            {(statements as BankStatement[]).length > 0 && (
+            {!statementsError && (statements as BankStatement[]).length > 0 && (
               <select
                 className="h-9 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                 value={activeStatementId}
@@ -242,7 +214,7 @@ const PaymentReconciliation: React.FC = () => {
                 ))}
               </select>
             )}
-            {activeStatementId && (
+            {activeStatementId && !statementsError && !linesError && !linesLoading && (
               <Button
                 text="Auto-match"
                 variant="primary"
@@ -263,7 +235,13 @@ const PaymentReconciliation: React.FC = () => {
           </div>
         </div>
 
-        {activeStatement ? (
+        {statementsError ? (
+          <DataLoadError resource="bank statements" retry={() => { void refetchStatements(); }} retrying={statementsFetching} />
+        ) : statementsPending ? (
+          <p role="status" className="p-4 text-sm text-neutral-500">Loading bank statements…</p>
+        ) : activeStatement && linesError ? (
+          <DataLoadError resource="statement lines" retry={() => { void refetchLines(); }} retrying={linesFetching} />
+        ) : activeStatement ? (
           <Card padding={false}>
             <Table
               columns={statementLineColumns}
@@ -285,7 +263,9 @@ const PaymentReconciliation: React.FC = () => {
         )}
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <DataLoadError resource="payment reconciliation" retry={() => { void refetch(); }} retrying={isFetching} />
+      ) : isLoading ? (
         <div className="p-8 text-center text-neutral-500">Loading reconciliation data...</div>
       ) : (
         <>
@@ -397,10 +377,14 @@ const PaymentReconciliation: React.FC = () => {
               {importError}
             </div>
           )}
+          {accountsError && (
+            <DataLoadError resource="bank accounts" retry={() => { void refetchAccounts(); }} retrying={accountsFetching} />
+          )}
           <div>
             <label className="form-label">Bank Account</label>
             <select
               className="block w-full px-3 text-sm text-neutral-900 bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
+              disabled={accountsError || accountsFetching}
               value={importAccountId}
               onChange={(e) => setImportAccountId(e.target.value)}
             >
@@ -425,7 +409,7 @@ const PaymentReconciliation: React.FC = () => {
             <Button
               text={importStatement.isPending ? 'Importing...' : 'Import'}
               variant="primary"
-              disabled={importStatement.isPending}
+              disabled={importStatement.isPending || accountsError || accountsFetching}
               onClick={async () => {
                 if (!importFile) { setImportError('Please select a file.'); return; }
                 if (!importAccountId) { setImportError('Please select a bank account.'); return; }

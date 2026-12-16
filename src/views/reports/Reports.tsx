@@ -133,6 +133,7 @@ const Reports: React.FC<ReportsProps> = ({
   const [activeReportId, setActiveReportId] = useState<ReportType | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [failedLegacyRun, setFailedLegacyRun] = useState<{ report: ReportDefinition; params: ReportParams } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [printPreview, setPrintPreview] = useState<{ source: OpenReportEntry; entry: OpenReportEntry; period: string; csv: string } | null>(null);
@@ -162,8 +163,11 @@ const Reports: React.FC<ReportsProps> = ({
     total: Number(activeReport.data.total),
   } : null;
   const needsFullAging = agingPage && (agingPage.page > 1 || agingPage.total > agingPage.limit);
-  const reportOutputDisabled = !activeReport?.data || exporting || ((isAging || !!controlReconciliationKind(activeReport?.report.id ?? ''))
-    && (isLoading || !!error));
+  // A failed request retains the last successful entry for its filters and
+  // retry controls, but that entry must not be used for any report output.
+  const reportDataUnavailable = !activeReport?.data || isLoading || !!error
+    || (variant === 'single' && JSON.stringify(activeReport?.params) !== JSON.stringify(singleParams));
+  const reportOutputDisabled = reportDataUnavailable || exporting;
 
   // Reference data is needed only for the corresponding filter or result labels.
   const valuationVisible = paramModal?.id === 'stock-valuation' || activeReport?.report.id === 'stock-valuation';
@@ -194,6 +198,7 @@ const Reports: React.FC<ReportsProps> = ({
     setOpenReports([]);
     setActiveReportId(null);
     setError(null);
+    setFailedLegacyRun(null);
     setParamModal(null);
     setSearchTerm('');
     setFilterCustomer('');
@@ -383,6 +388,31 @@ const Reports: React.FC<ReportsProps> = ({
     return { type: report.id };
   };
 
+  const loadLegacyReport = async (report: ReportDefinition, params: ReportParams) => {
+    setFailedLegacyRun({ report, params });
+    const data = await loadInitialReport(report, params);
+    const reportEntry: OpenReportEntry = {
+      report: report,
+      data,
+      params,
+      dateFrom: (report.filterMode === 'date-range' || report.filterMode === 'statement' || report.filterMode === 'bank-period') ? params.dateFrom ?? null : null,
+      dateTo: (report.filterMode === 'date-range' || report.filterMode === 'statement' || report.filterMode === 'bank-period') ? params.dateTo ?? null : null,
+      asOfDate: params.asOfDate ?? null,
+    };
+
+    setOpenReports((prev) => {
+      const existingIndex = prev.findIndex((entry) => entry.report.id === report.id);
+      if (existingIndex >= 0) {
+        const next = [...prev];
+        next[existingIndex] = reportEntry;
+        return next;
+      }
+      return [...prev, reportEntry];
+    });
+    setActiveReportId(report.id);
+    setFailedLegacyRun(null);
+  };
+
   const handleRunReport = async () => {
     if (!paramModal) return;
     const reportToRun = paramModal;
@@ -426,26 +456,7 @@ const Reports: React.FC<ReportsProps> = ({
         else onParamsChange?.(params);
         return;
       }
-      const data = await loadInitialReport(reportToRun, params);
-      const reportEntry: OpenReportEntry = {
-        report: reportToRun,
-        data,
-        params,
-        dateFrom: (reportToRun.filterMode === 'date-range' || reportToRun.filterMode === 'statement' || reportToRun.filterMode === 'bank-period') ? dateFrom : null,
-        dateTo: (reportToRun.filterMode === 'date-range' || reportToRun.filterMode === 'statement' || reportToRun.filterMode === 'bank-period') ? dateTo : null,
-        asOfDate: params.asOfDate ?? null,
-      };
-
-      setOpenReports((prev) => {
-        const existingIndex = prev.findIndex((entry) => entry.report.id === reportToRun.id);
-        if (existingIndex >= 0) {
-          const next = [...prev];
-          next[existingIndex] = reportEntry;
-          return next;
-        }
-        return [...prev, reportEntry];
-      });
-      setActiveReportId(reportToRun.id);
+      await loadLegacyReport(reportToRun, params);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -492,7 +503,7 @@ const Reports: React.FC<ReportsProps> = ({
 
   /** Re-fetch the shown report with its current params (no filter changes). */
   const refreshActiveReport = async () => {
-    if (!activeReport?.params || isLoading) return;
+    if (!activeReport?.params || isLoading || exporting) return;
     if (variant === 'single') {
       setRefreshNonce((n) => n + 1);
       return;
@@ -501,8 +512,12 @@ const Reports: React.FC<ReportsProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      const data = await loadInitialReport(report, params);
-      setOpenReports((prev) => prev.map((entry) => (entry.report.id === report.id ? { ...entry, data } : entry)));
+      if (failedLegacyRun) {
+        await loadLegacyReport(failedLegacyRun.report, failedLegacyRun.params);
+      } else {
+        const data = await loadInitialReport(report, params);
+        setOpenReports((prev) => prev.map((entry) => (entry.report.id === report.id ? { ...entry, data } : entry)));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -563,10 +578,7 @@ const Reports: React.FC<ReportsProps> = ({
   };
 
   const handleExportCsv = async () => {
-    if (!activeReport) return;
-
-    const { report } = activeReport;
-    if (controlReconciliationKind(report.id) && (isLoading || error)) return;
+    if (!activeReport || reportOutputDisabled) return;
     setExportError(null);
     setExporting(true);
     try {
@@ -586,10 +598,9 @@ const Reports: React.FC<ReportsProps> = ({
   };
 
   const handleExportPdf = async () => {
-    if (!activeReport) return;
+    if (!activeReport || reportOutputDisabled) return;
 
     const { report } = activeReport;
-    if (controlReconciliationKind(report.id) && (isLoading || error)) return;
     setExportError(null);
     setExporting(true);
     try {
@@ -689,7 +700,7 @@ const Reports: React.FC<ReportsProps> = ({
       </div>
     );
   };
-  const visiblePrintPreview = printPreview?.source === activeReport ? printPreview : null;
+  const visiblePrintPreview = !reportDataUnavailable && printPreview?.source === activeReport ? printPreview : null;
   const reportPreviewPdf = (paperSize: PaperSize) => {
     if (!visiblePrintPreview) return;
     const { entry, csv, period } = visiblePrintPreview;
@@ -807,6 +818,7 @@ const Reports: React.FC<ReportsProps> = ({
                             onClick={() => {
                               closeReportTab(activeReport.report.id);
                               setError(null);
+                              setFailedLegacyRun(null);
                             }}
                             className="flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900"
                           >
@@ -822,8 +834,8 @@ const Reports: React.FC<ReportsProps> = ({
                       {activeReport.params && (
                         <button
                           onClick={() => { void refreshActiveReport(); }}
-                          disabled={isLoading}
-                          title="Reload this report with the same filters"
+                          disabled={isLoading || exporting}
+                          title="Reload this report with the requested filters"
                           className="flex items-center gap-1.5 h-8 px-3 text-sm border border-neutral-300 rounded-md bg-neutral-0 hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-default"
                         >
                           <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} /> Refresh

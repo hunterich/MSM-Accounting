@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import DataLoadError from '../../components/UI/DataLoadError';
 import Card from '../../components/UI/Card';
 import Table, { TableColumn } from '../../components/UI/Table';
 import Button from '../../components/UI/Button';
@@ -21,7 +22,7 @@ const StockValuation: React.FC = () => {
         ...(warehouseId ? { warehouseId } : {}),
     }), [categoryId, warehouseId]);
 
-    const { data, isLoading } = useStockValuation(filters);
+    const { data, isError, isFetching, isLoading, refetch } = useStockValuation(filters);
     const categories = useItemCategories().data ?? [];
     const warehouses = useWarehouses().data ?? [];
 
@@ -91,7 +92,7 @@ const StockValuation: React.FC = () => {
                     variant="secondary"
                     icon={<Download size={16} />}
                     onClick={handleExportExcel}
-                    disabled={rows.length === 0}
+                    disabled={isError || isLoading || rows.length === 0}
                 />
             }
         >
@@ -134,17 +135,21 @@ const StockValuation: React.FC = () => {
             </div>
 
             <Card padding={false}>
-                <Table<StockValuationRow & Record<string, unknown>>
-                    columns={columns}
-                    data={rows as unknown as (StockValuationRow & Record<string, unknown>)[]}
-                    isLoading={isLoading}
-                    loadingLabel="Loading stock valuation..."
-                    showCount
-                    countLabel="items"
-                />
+                {isError ? (
+                    <DataLoadError resource="stock valuation" retry={() => { void refetch(); }} retrying={isFetching} />
+                ) : (
+                    <Table<StockValuationRow & Record<string, unknown>>
+                        columns={columns}
+                        data={rows as unknown as (StockValuationRow & Record<string, unknown>)[]}
+                        isLoading={isLoading}
+                        loadingLabel="Loading stock valuation..."
+                        showCount
+                        countLabel="items"
+                    />
+                )}
 
                 {/* Footer total */}
-                {!isLoading && rows.length > 0 && (
+                {!isError && !isLoading && rows.length > 0 && (
                     <div className="flex justify-end items-center gap-3 px-4 py-3 border-t border-neutral-200 bg-neutral-50">
                         <span className="text-sm font-semibold text-neutral-700">Total Inventory Value:</span>
                         <span className="text-base font-bold text-primary-700">{formatIDR(totalValue)}</span>
