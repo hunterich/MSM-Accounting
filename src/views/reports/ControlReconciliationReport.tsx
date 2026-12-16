@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ControlReconciliation } from '../../../lib/control-reconciliation';
 import { formatIDR, formatDateID } from '../../utils/formatters';
+import { formatDateLong } from '../../utils/dateText';
 import {
   controlNeedsReview,
   controlReviewSummary,
@@ -26,7 +27,7 @@ export default function ControlReconciliationReport({
         {controlReviewSummary(data)}
       </div>
       <p className="text-sm text-neutral-600">
-        As of {formatDateID(data.asOf)}.{' '}
+        As of {formatDateLong(data.asOf)}.{' '}
         {data.kind === 'ar'
           ? 'Receivables use debit minus credit.'
           : 'Payables use credit minus debit.'}{' '}

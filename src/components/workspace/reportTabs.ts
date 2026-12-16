@@ -1,5 +1,6 @@
 import type { ReportDefinition, ReportParams } from '../../views/reports/reportTypes';
 import { makeTabId, type TabTarget } from '../../stores/workspace/types';
+import { formatDateLong } from '../../utils/dateText';
 
 /** Key-order-independent serialization, so equal filters always map to one tab. */
 function stableStringify(value: unknown): string {
@@ -32,15 +33,10 @@ export function reportTabId(report: ReportDefinition, params: ReportParams): str
     return makeTabId(reportTabTarget(report, params));
 }
 
-/** `2026-10-08` → `08/10/2026`, independent of the browser's timezone. */
-function dayLabel(day: string): string {
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
-    return match ? `${match[3]}/${match[2]}/${match[1]}` : day;
-}
 
 /** Tab title that tells same-report tabs apart by their period. */
 export function reportTabTitle(report: ReportDefinition, params: ReportParams | undefined): string {
-    if (params?.dateFrom && params?.dateTo) return `${report.name} · ${dayLabel(params.dateFrom)}–${dayLabel(params.dateTo)}`;
-    if (params?.asOfDate) return `${report.name} · ${dayLabel(params.asOfDate)}`;
+    if (params?.dateFrom && params?.dateTo) return `${report.name} · ${formatDateLong(params.dateFrom)} – ${formatDateLong(params.dateTo)}`;
+    if (params?.asOfDate) return `${report.name} · ${formatDateLong(params.asOfDate)}`;
     return report.name;
 }
