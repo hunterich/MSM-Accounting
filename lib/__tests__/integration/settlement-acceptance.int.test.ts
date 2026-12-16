@@ -270,6 +270,8 @@ for (const kind of ['ar', 'ap'] as const) {
       const f = await setup(kind, { approval: true });
       try {
         const doc = await postDocument(f, 'DOC-1', 500_000);
+        const originalSettlement = await settlement(f, doc);
+        expect(originalSettlement).toMatchObject({ paid: 0, owing: 500_000 });
         const held = await submitPayment(f, '2026-09-12', 101_000, [{ documentId: doc, amountApplied: 100_000, discountAmount: 5_000, penaltyAmount: 1_000 }]);
         expect(held.body.status).toBe('PENDING_APPROVAL');
         const entriesBefore = await prisma.journalEntry.count({ where: { organizationId: f.org.orgId } });
@@ -281,7 +283,7 @@ for (const kind of ['ar', 'ap'] as const) {
           .toEqual({ status: 'REJECTED', note: 'Wrong discount' });
         expect(await prisma.journalEntry.count({ where: { organizationId: f.org.orgId } })).toBe(entriesBefore);
         expect(await documentStatus(f, doc)).toBe(openStatus);
-        expect(await settlement(f, doc)).toEqual({ paid: 0, owing: 500_000, state: 'OUTSTANDING' });
+        expect(await settlement(f, doc)).toEqual(originalSettlement);
         expect((await aging(f, '2026-09-30')).total).toBe(500_000);
         expect(await ledger(f, '2026-09-30')).toEqual({ control: 500_000, discount: 0, penalty: 0, cash: 0 });
 
