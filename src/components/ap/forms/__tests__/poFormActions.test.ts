@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { PO_APPROVE_HINT, PO_APPROVE_LABEL, poApprovedMessage } from '../poFormActions';
+import { PO_APPROVE_HINT, PO_APPROVE_LABEL, poSavedMessage } from '../poFormActions';
 
 describe('purchase order approve action wording', () => {
-    it('says the PO is approved, never sent', () => {
+    it('never says the PO was sent', () => {
         expect(PO_APPROVE_LABEL).toBe('Approve PO');
-        for (const text of [PO_APPROVE_LABEL, poApprovedMessage('PO-0007'), poApprovedMessage()]) {
+        for (const text of [PO_APPROVE_LABEL, poSavedMessage('PO-0007', 'APPROVED'), poSavedMessage('PO-0007', 'PENDING_APPROVAL'), poSavedMessage()]) {
             expect(text.toLowerCase()).not.toMatch(/\bsen[dt]\b/);
         }
         expect(PO_APPROVE_HINT).toMatch(/nothing is sent/i);
     });
 
-    it('names the PO number when the save returned one', () => {
-        expect(poApprovedMessage('PO-0007')).toBe('Purchase order PO-0007 approved');
-        expect(poApprovedMessage('  ')).toBe('Purchase order approved');
-        expect(poApprovedMessage(null)).toBe('Purchase order approved');
+    it('confirms the status the server actually saved', () => {
+        expect(poSavedMessage('PO-0007', 'APPROVED')).toBe('Purchase order PO-0007 approved');
+        expect(poSavedMessage('PO-0007', 'PENDING_APPROVAL')).toBe('Purchase order PO-0007 is waiting for approval');
+        expect(poSavedMessage('PO-0007', 'Pending Approval')).toBe('Purchase order PO-0007 is waiting for approval');
+        expect(poSavedMessage('PO-0007', 'DRAFT')).toBe('Purchase order PO-0007 saved as a draft');
+    });
+
+    it('does not claim approval when the status is unknown', () => {
+        expect(poSavedMessage('PO-0007', '')).toBe('Purchase order PO-0007 saved');
+        expect(poSavedMessage('PO-0007', undefined)).toBe('Purchase order PO-0007 saved');
+        expect(poSavedMessage('  ', 'APPROVED')).toBe('Purchase order approved');
+        expect(poSavedMessage(null, null)).toBe('Purchase order saved');
     });
 });

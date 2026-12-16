@@ -32,7 +32,7 @@ import { useSettingsStore } from '../../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useOrganizationSettings } from '../../../hooks/useOrganizationSettings';
 import { useToastStore } from '../../../stores/useToastStore';
-import { PO_APPROVE_HINT, PO_APPROVE_LABEL, poApprovedMessage } from './poFormActions';
+import { PO_APPROVE_HINT, PO_APPROVE_LABEL, poSavedMessage } from './poFormActions';
 import type { InventoryItem } from '../../../types';
 import { DEFAULT_PURCHASE_POLICY } from '../../../../lib/organization/settings-config';
 import { autoCloseDeadline, dateInTimezone } from '../../../../lib/purchase-order-auto-close-config';
@@ -377,8 +377,10 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             })),
     });
 
-    // Resolves to the saved PO's number ('' when unknown), or null when the save failed.
-    const persist = async (status: 'Draft' | 'Approved'): Promise<string | null> => {
+    // Resolves to the saved PO's number and status as the server stored them
+    // (approval routing can hold an "Approved" save at PENDING_APPROVAL), or
+    // null when the save failed.
+    const persist = async (status: 'Draft' | 'Approved'): Promise<{ number: string; status: string } | null> => {
         if (!validate()) return null;
         setSaving(true);
         try {
@@ -388,10 +390,11 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
                     expectedDate: expectedDate || null,
                     ...(purchasePolicy.allowAutoCloseOverride && { autoCloseEnabled, autoCloseDays }),
                 } : payload) });
-                return firstStr((saved as { number?: unknown } | undefined)?.number, editingPO.number);
+                const row = saved as { number?: unknown; status?: unknown } | undefined;
+                return { number: firstStr(row?.number, editingPO.number), status: firstStr(row?.status) };
             }
-            const created = await createPO.mutateAsync(payload);
-            return firstStr((created as { number?: unknown } | undefined)?.number);
+            const created = await createPO.mutateAsync(payload) as { number?: unknown; status?: unknown } | undefined;
+            return { number: firstStr(created?.number), status: firstStr(created?.status) };
         } catch (err) {
             window.alert(`Failed to save purchase order: ${err instanceof Error ? err.message : 'Unknown error'}`);
             return null;
@@ -407,10 +410,11 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     };
     const handleSaveDraft = async () => { if (await persist('Draft') !== null) finishSave(); };
     const handleConfirm = async () => {
-        const savedNumber = await persist('Approved');
-        if (savedNumber === null) return;
-        // Received-order settings keep their own label; only the approve action confirms approval.
-        if (!isReceivedOrder) pushToast(poApprovedMessage(savedNumber), 'success');
+        const saved = await persist('Approved');
+        if (saved === null) return;
+        // Received-order settings keep their own label; the approve action
+        // confirms whatever status the server saved (approved or pending).
+        if (!isReceivedOrder) pushToast(poSavedMessage(saved.number, saved.status), 'success');
         finishSave();
     };
 

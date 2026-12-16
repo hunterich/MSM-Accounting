@@ -9,6 +9,7 @@ import { corsPreflightResponse } from '@/lib/cors';
 import { ApiError, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { purchaseOrderInputSchema } from '@/types/api';
 import { withPermission } from '@/lib/authz';
+import { routeForApproval } from '@/lib/approval/engine';
 import { assertItemsActive } from '@/lib/item-availability';
 import { normalizePurchasePolicy } from '@/lib/organization/settings-config';
 import { resolveAutoCloseOptions } from '@/lib/purchase-order-auto-close-config';
@@ -127,6 +128,22 @@ export const POST = withPermission({ module: 'AP_POS', action: 'create' }, async
           taxRate: c.taxRate ?? 0,
         })),
       });
+    }
+    // Gate create-as-APPROVED through the approval engine, as the edit route
+    // does for DRAFT → APPROVED: when approval is required, hold the new PO at
+    // PENDING_APPROVAL instead of saving it approved.
+    if (created.status === 'APPROVED') {
+      const userId = req.headers.get('x-user-id');
+      if (!userId) throw new ApiError('Unauthenticated', 401);
+      const routed = await routeForApproval(tx, {
+        orgId, userId, documentType: 'PURCHASE_ORDER', documentId: created.id,
+      });
+      if (routed) {
+        await tx.purchaseOrder.update({
+          where: { id: created.id },
+          data: { status: 'PENDING_APPROVAL', updatedAt: new Date() },
+        });
+      }
     }
     return tx.purchaseOrder.findUnique({
       where: { id: created.id },
