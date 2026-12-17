@@ -212,6 +212,7 @@ const Reports: React.FC<ReportsProps> = ({
   };
 
   const closeReportTab = (reportId: ReportType) => {
+    setFailedLegacyRun((prev) => (prev?.report.id === reportId ? null : prev));
     setOpenReports((prev) => {
       const next = prev.filter((entry) => entry.report.id !== reportId);
       if (activeReportId === reportId) {
@@ -512,7 +513,7 @@ const Reports: React.FC<ReportsProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      if (failedLegacyRun) {
+      if (failedLegacyRun?.report.id === report.id) {
         await loadLegacyReport(failedLegacyRun.report, failedLegacyRun.params);
       } else {
         const data = await loadInitialReport(report, params);
