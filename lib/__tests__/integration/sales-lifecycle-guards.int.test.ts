@@ -73,7 +73,7 @@ describe('invoice edit writes only whitelisted header fields', () => {
       notes: 'edited',
       createdBy: { update: { email: 'attacker@evil.test', passwordHash: 'attacker-hash' } },
       customer: { update: { creditLimit: 999_999_999 } },
-      organization: { update: { name: 'pwned' } },
+      organization: { update: { legalName: 'pwned' } },
       deletedAt: new Date().toISOString(),
       postingTracked: true,
     }, 'PUT'), s.ctx(id));
@@ -88,7 +88,7 @@ describe('invoice edit writes only whitelisted header fields', () => {
     expect(victimAfter.email).toBe(victim.email);
     expect(victimAfter.passwordHash).toBe('original-hash');
     expect((await prisma.customer.findUniqueOrThrow({ where: { id: s.customerId } })).creditLimit.toNumber()).toBe(0);
-    expect((await prisma.organization.findUniqueOrThrow({ where: { id: s.org.orgId } })).name).toBe(orgBefore.name);
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: s.org.orgId } })).legalName).toBe(orgBefore.legalName);
 
     // Re-pointing the creator at another user is ignored too.
     const connect = await editInvoice(s.request({ notes: 'again', createdBy: { connect: { id: outsider.id } } }, 'PUT'), s.ctx(id));
