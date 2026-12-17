@@ -1926,8 +1926,10 @@ model AuditLog {
   payload        Json?
   createdAt      DateTime @default(now())
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  actor          User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  // onUpdate: Restrict — the trail is append-only (see the audit_log_append_only
+  // trigger), so a cascaded key rewrite is refused here with a clear FK error.
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  actor          User?        @relation(fields: [actorId], references: [id], onDelete: SetNull, onUpdate: Restrict)
 
   @@index([organizationId, entityType, entityId])
   @@index([createdAt])

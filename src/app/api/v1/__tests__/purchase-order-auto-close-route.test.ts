@@ -6,6 +6,7 @@ const tx = {
   organization: { findUnique: vi.fn() },
   purchaseOrder: { findFirst: vi.fn(), update: vi.fn() },
   purchaseOrderLine: { deleteMany: vi.fn(), createMany: vi.fn() },
+  auditLog: { create: vi.fn() },
 };
 vi.mock('@/lib/prisma', () => ({ prisma: { $transaction: vi.fn(async (fn) => fn(tx)) } }));
 vi.mock('@/lib/cors', () => ({ withCors: (r: Response) => r, corsPreflightResponse: () => new Response(null, { status: 204 }) }));
@@ -32,11 +33,16 @@ describe('per-order auto-close editing', () => {
       data: expect.objectContaining({ autoCloseEnabled: false, autoCloseDays: 60, expectedDate: null }),
     }));
     expect(tx.purchaseOrderLine.deleteMany).not.toHaveBeenCalled();
+    // The audit row is written inside the same transaction as the change.
+    expect(tx.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      organizationId: 'org-1', actorId: 'user-1', entityType: 'PurchaseOrder', entityId: 'po-1', action: 'UPDATE',
+    }) });
   });
   it('enforces company override restrictions at the API', async () => {
     tx.organization.findUnique.mockResolvedValue({ purchasePolicy: { allowAutoCloseOverride: false } });
     expect((await call({ autoCloseDays: 90 })).status).toBe(422);
     expect(tx.purchaseOrder.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
   it('allows metadata changes on a partially received PO without altering receipts', async () => {
     tx.purchaseOrder.findFirst.mockResolvedValue({ ...existing, status: 'PARTIAL_RECEIVED', lines: [{ itemId: 'item-1', receivedQty: 1 }] });

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { withPermission } from '@/lib/authz';
-import { ok, err, requireOrg, ApiError, logAudit } from '@/lib/api-utils';
+import { ok, err, requireOrg, ApiError, logAuditTx } from '@/lib/api-utils';
 import { corsPreflightResponse } from '@/lib/cors';
 import {
   payrollRulesSchema,
@@ -70,7 +70,7 @@ export const POST = withPermission(
             'A payroll policy already covers these dates. Policies are immutable; add a non-overlapping future policy.',
             409,
           );
-        return tx.payrollPolicy.create({
+        const policy = await tx.payrollPolicy.create({
           data: {
             organizationId: orgId,
             effectiveFrom: from,
@@ -78,17 +78,18 @@ export const POST = withPermission(
             rules: parsed.data.rules,
           },
         });
-      });
-      logAudit({
-        orgId,
-        actorId: req.headers.get('x-user-id'),
-        entityType: 'PayrollPolicy',
-        entityId: row.id,
-        action: 'CREATE',
-        payload: {
-          effectiveFrom: parsed.data.effectiveFrom,
-          validUntil: parsed.data.validUntil,
-        },
+        await logAuditTx(tx, {
+          orgId,
+          actorId: req.headers.get('x-user-id'),
+          entityType: 'PayrollPolicy',
+          entityId: policy.id,
+          action: 'CREATE',
+          payload: {
+            effectiveFrom: parsed.data.effectiveFrom,
+            validUntil: parsed.data.validUntil,
+          },
+        });
+        return policy;
       });
       return ok(row, 201);
     } catch (e) {
