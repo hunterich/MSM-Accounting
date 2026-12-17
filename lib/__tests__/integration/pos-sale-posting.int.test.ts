@@ -113,7 +113,8 @@ describe('postPosSale', () => {
       expect(receiptLines.find(line => line.accountId === org.accounts.arControl)?.credit.toFixed(2)).toBe('6.66');
       const tenders = await prisma.posTender.findMany({ where: { posSaleId: sale.posSaleId } });
       expect(tenders.reduce((sum, tender) => sum.plus(tender.amount).minus(tender.changeGiven), invoice.totalAmount.minus(invoice.totalAmount)).toFixed(2)).toBe('6.66');
-      expect(await checkout()).toEqual(sale);
+      expect(sale.replayed).toBe(false);
+      expect(await checkout()).toEqual({ ...sale, replayed: true });
     } finally {
       await cleanupOrg(org.orgId);
     }

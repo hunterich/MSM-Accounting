@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, err, logAudit, ok, requireOrg } from '@/lib/api-utils';
+import { ApiError, err, ok, requireOrg, logAuditTx } from '@/lib/api-utils';
 import { postJournalEntry, type JournalLineInput } from '@/lib/journal-posting';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { assetDisposalInputSchema } from '@/types/api';
@@ -179,16 +179,15 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
       include: { category: { select: { id: true, name: true } } },
     });
 
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'Asset',
+      entityId: id,
+      action: 'UPDATE',
+      payload: { action: 'dispose', ...parsed.data },
+    });
     return { asset: updated, gainLoss: gainLoss.toNumber(), isGain, journalEntryId };
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Asset',
-    entityId: id,
-    action: 'UPDATE',
-    payload: { action: 'dispose', ...parsed.data },
   });
 
   return ok(result);

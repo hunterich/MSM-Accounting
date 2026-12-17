@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, listResponse, logAudit, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
+import { err, listResponse, nextNumber, ok, parsePaginationParams, requireOrg, validateForeignKey, logAuditTx, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { createCreditNoteInputSchema } from '@/types/api';
@@ -79,7 +79,7 @@ export const POST = withPermission({ module: 'AR_CREDITS', action: 'create' }, a
     }
     await validateNoteRefundAccount(tx, orgId, d.settlementType, d.settlementAccountId, d.arAccountId);
     const number = await nextNumber(tx, 'CreditNote', 'number', 'CRN', orgId);
-    return tx.creditNote.create({
+    const saved = await tx.creditNote.create({
       data: {
         ...d,
         number,
@@ -90,8 +90,9 @@ export const POST = withPermission({ module: 'AR_CREDITS', action: 'create' }, a
         status: 'DRAFT',
       },
     });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'CreditNote', entityId: saved.id, action: 'CREATE', payload: { number: saved.number } });
+    return saved;
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'CreditNote', entityId: creditNote.id, action: 'CREATE', payload: { number: creditNote.number } });
   return ok(creditNote, 201);
 });

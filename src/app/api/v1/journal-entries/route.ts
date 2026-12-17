@@ -16,7 +16,7 @@ import { normalizeJournalAmounts } from '@/lib/journal-amounts';
 import {
   ok,
   err,
-  logAudit,
+  logAuditTx,
   withHandler,
   requireOrg,
   requireAuth,
@@ -225,6 +225,7 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
     });
 
     await syncAccountPostingFlags(tx, payload.organizationId, accountIds);
+    await logAuditTx(tx, { orgId, actorId: userId, entityType: 'JournalEntry', entityId: entry.id, action: 'CREATE', payload: rawPayload });
     return entry;
   });
 
@@ -236,6 +237,5 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
     status: createdEntry.status,
   });
 
-  logAudit({ orgId, actorId: userId, entityType: 'JournalEntry', entityId: createdEntry.id, action: 'CREATE', payload: rawPayload });
   return ok(responsePayload, 201);
 });

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { withHandler, requireOrg, ok, err, logAudit, ApiError } from '@/lib/api-utils';
+import { withHandler, requireOrg, ok, err, ApiError, logAuditTx } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { changeInventoryCostingMethod } from '@/lib/inventory-costing-switch';
 import { assertInventoryDefaultChangeAllowed } from '@/lib/item-inventory-account-guard';
@@ -319,17 +319,17 @@ export const PUT = withPermission({ module: 'SETTINGS', action: 'edit' }, async 
       } else if (current?.costingMethod !== parsed.data.costingMethod) await changeInventoryCostingMethod(tx, orgId, parsed.data.costingMethod,
         updateData.costingMethodEffectiveDate as Date, { overrideDateRestriction: await canOverrideTransactionDate(req) });
     }
-    return tx.organization.update({ where: { id: orgId }, data: updateData });
+    const saved = await tx.organization.update({ where: { id: orgId }, data: updateData });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: userId,
+      entityType: 'Organization',
+      entityId: saved.id,
+      action: 'UPDATE',
+      payload: updateData,
+    });
+    return saved;
   }) as unknown as OrganizationSettingsRecord;
-
-  logAudit({
-    orgId,
-    actorId: userId,
-    entityType: 'Organization',
-    entityId: updated.id,
-    action: 'UPDATE',
-    payload: updateData,
-  });
 
   return ok({
     ...updated,

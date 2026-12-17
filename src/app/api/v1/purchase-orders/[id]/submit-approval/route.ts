@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { err, ok, withHandler, logAudit } from '@/lib/api-utils';
+import { err, ok, withHandler, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 
 export const runtime = 'nodejs';
@@ -40,8 +40,8 @@ export const POST = withPermission({ module: 'AP_POS', action: 'edit' }, async f
     return ok({ success: true, approvalRequestId: existingPending.id });
   }
 
-  const [approvalRequest] = await prisma.$transaction([
-    prisma.approvalRequest.create({
+  const approvalRequest = await prisma.$transaction(async (tx) => {
+    const request = await tx.approvalRequest.create({
       data: {
         organizationId: orgId,
         documentType: 'PURCHASE_ORDER',
@@ -50,20 +50,20 @@ export const POST = withPermission({ module: 'AP_POS', action: 'edit' }, async f
         requestedAt: new Date(),
         status: 'PENDING',
       },
-    }),
-    prisma.purchaseOrder.update({
+    });
+    await tx.purchaseOrder.update({
       where: { id },
       data: { status: 'PENDING_APPROVAL', updatedAt: new Date() },
-    }),
-  ]);
-
-  logAudit({
-    orgId,
-    actorId: userId,
-    entityType: 'PurchaseOrder',
-    entityId: id,
-    action: 'UPDATE',
-    payload: { action: 'submit-approval', approvalRequestId: approvalRequest.id },
+    });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: userId,
+      entityType: 'PurchaseOrder',
+      entityId: id,
+      action: 'UPDATE',
+      payload: { action: 'submit-approval', approvalRequestId: request.id },
+    });
+    return request;
   });
 
   return ok({ success: true, approvalRequestId: approvalRequest.id });

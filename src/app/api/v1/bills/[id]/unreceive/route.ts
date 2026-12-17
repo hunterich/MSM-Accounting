@@ -4,7 +4,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, requireOrg, withHandler, logAudit } from '@/lib/api-utils';
+import { ok, requireOrg, withHandler, logAuditTx } from '@/lib/api-utils';
 import { unreceiveGoodsReceipt } from '@/lib/unreceive-goods';
 import { withPermission } from '@/lib/authz';
 
@@ -24,8 +24,8 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'edit' }, async
 
   await prisma.$transaction(async (tx) => {
     await unreceiveGoodsReceipt(tx, orgId, id, { date });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'Bill', entityId: id, action: 'DELETE', payload: { reason: 'unreceive' } });
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Bill', entityId: id, action: 'DELETE', payload: { reason: 'unreceive' } });
   return ok({ unreceived: true, billId: id });
 });

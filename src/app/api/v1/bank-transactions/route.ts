@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, err, ok, listResponse, logAudit, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
+import { requireOrg, err, ok, listResponse, parsePaginationParams, validateForeignKey, logAuditTx, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { bankTransactionInputSchema } from '@/types/api';
 import { postBankTransactionIfNeeded } from '@/lib/bank-transaction-posting';
@@ -89,9 +89,10 @@ export const POST = withPermission({ module: 'BANKING', action: 'create' }, asyn
         });
       }
     }
-    return { ...txn, cashAmount: posting.cashAmount, journalEntryId: posting.journalEntryId };
+    const saved = { ...txn, cashAmount: posting.cashAmount, journalEntryId: posting.journalEntryId };
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'BankTransaction', entityId: saved.id, action: 'CREATE', payload: { bankAccountId, type, amount } });
+    return saved;
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'BankTransaction', entityId: result.id, action: 'CREATE', payload: { bankAccountId, type, amount } });
   return ok(result, 201);
 });
