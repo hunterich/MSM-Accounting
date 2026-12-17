@@ -4,7 +4,8 @@ import { afterAll, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { POST as closePeriod } from '@/src/app/api/v1/accounting-periods/[id]/close/route';
-import { prisma, createTestOrg, cleanupOrg, disconnect } from './harness';
+import { POST as cancelSubscription } from '@/src/app/api/v1/subscriptions/[id]/cancel/route';
+import { prisma, createTestOrg, cleanupOrg, disconnect, createCustomer } from './harness';
 
 afterAll(disconnect);
 
@@ -53,6 +54,58 @@ it('still lets a deleted user and a deleted organisation cascade', async () => {
 
   await prisma.organization.delete({ where: { id: org.orgId } });
   expect(await prisma.auditLog.count({ where: { organizationId: org.orgId } })).toBe(0);
+});
+
+it('refuses to change a user or organisation id that has audit rows', async () => {
+  const org = await createTestOrg();
+  const user = await newUser();
+  try {
+    await prisma.auditLog.create({
+      data: { organizationId: org.orgId, actorId: user.id, entityType: 'Test', entityId: 'z', action: 'CREATE' },
+    });
+    // ON UPDATE RESTRICT: a foreign-key error, not a cascade into the trail.
+    await expect(prisma.$executeRaw`UPDATE "User" SET "id" = ${randomUUID()} WHERE "id" = ${user.id}`)
+      .rejects.toThrow(/foreign key|AuditLog_actorId_fkey/i);
+    await expect(prisma.$executeRaw`UPDATE "Organization" SET "id" = ${randomUUID()} WHERE "id" = ${org.orgId}`)
+      .rejects.toThrow(/foreign key|AuditLog_organizationId_fkey/i);
+    expect(await prisma.auditLog.count({ where: { organizationId: org.orgId, actorId: user.id } })).toBe(1);
+  } finally {
+    await cleanupOrg(org.orgId);
+    await prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
+  }
+});
+
+it('writes exactly one cancel audit row when two cancels race', async () => {
+  const org = await createTestOrg();
+  const user = await newUser();
+  try {
+    const customerId = await createCustomer(org.orgId);
+    const plan = await prisma.subscriptionPlan.create({
+      data: { organizationId: org.orgId, name: `Plan ${randomUUID().slice(0, 8)}`, price: 300000, interval: 'MONTHLY' },
+    });
+    const sub = await prisma.subscription.create({
+      data: {
+        organizationId: org.orgId, customerId, planId: plan.id, status: 'ACTIVE',
+        startDate: new Date('2026-12-01'), currentPeriodStart: new Date('2026-12-01'), currentPeriodEnd: new Date('2026-12-31'),
+      },
+    });
+    const headers = { 'x-org-id': org.orgId, 'x-user-id': user.id, 'x-role-type': 'ADMIN', 'content-type': 'application/json' };
+    const cancel = () => cancelSubscription(
+      new NextRequest(`http://localhost/api/v1/subscriptions/${sub.id}/cancel`, { method: 'POST', headers }),
+      { params: Promise.resolve({ id: sub.id }) },
+    );
+
+    const statuses = (await Promise.all([cancel(), cancel()])).map((res) => res.status).sort();
+    expect(statuses).toEqual([200, 422]);
+    expect((await prisma.subscription.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe('CANCELLED');
+    const rows = await prisma.auditLog.findMany({ where: { organizationId: org.orgId, entityType: 'Subscription', entityId: sub.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].actorId).toBe(user.id);
+  } finally {
+    await prisma.subscription.deleteMany({ where: { organizationId: org.orgId } });
+    await cleanupOrg(org.orgId);
+    await prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
+  }
 });
 
 it('writes the period-close audit row in the same transaction as the close', async () => {

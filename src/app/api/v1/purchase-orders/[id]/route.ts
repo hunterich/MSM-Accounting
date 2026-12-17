@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ApiError, logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { updatePurchaseOrderInputSchema } from '@/types/api';
 import { routeForApproval } from '@/lib/approval/engine';
 import { withPermission } from '@/lib/authz';
@@ -142,13 +142,14 @@ export const PUT = withPermission({ module: 'AP_POS', action: 'edit' }, async (r
           });
         }
       }
+      // This PUT can approve a draft, so its audit row commits with the change.
+      await logAuditTx(tx, { orgId, actorId: userId, entityType: 'PurchaseOrder', entityId: id, action: 'UPDATE', payload: body });
       return tx.purchaseOrder.findFirst({
         where: { id, organizationId: orgId },
         include: { vendor: true, lines: true, charges: true },
       });
     });
     if (!updated) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'PurchaseOrder', entityId: id, action: 'UPDATE', payload: body });
     return withCors(NextResponse.json(updated));
   } catch (error) {
     if (error instanceof ApiError) {
