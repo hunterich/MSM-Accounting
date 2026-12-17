@@ -23,7 +23,16 @@ import {
   parsePaginationParams,
   listResponse,
   ApiError,
+  parseSortParams,
+  type SortDirection,
 } from '@/lib/api-utils';
+
+// Period is the date's month, so sorting by period is sorting by date.
+const JOURNAL_SORTS: Record<string, (d: SortDirection) => Prisma.JournalEntryOrderByWithRelationInput> = {
+  entryNo: (d: SortDirection) => ({ entryNo: d }),
+  date: (d: SortDirection) => ({ date: d }),
+  period: (d: SortDirection) => ({ date: d }),
+};
 
 export const runtime = 'nodejs';
 
@@ -69,7 +78,7 @@ export const GET = withPermission({ module: 'GL_JOURNAL', action: 'view' }, asyn
       where,
       skip: (page - 1) * limit,
       take: limit,
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      orderBy: parseSortParams(searchParams, JOURNAL_SORTS, [{ date: 'desc' }, { id: 'desc' }]),
       include: {
         lines: {
           include: { account: { select: { code: true, name: true } } },

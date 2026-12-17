@@ -50,6 +50,22 @@ describe('live session access', () => {
     expect(await res.json()).toMatchObject({ code: 'PASSWORD_CHANGE_REQUIRED' });
     expect((await middleware(await request('/api/v1/users/me/password'))).headers.get('x-middleware-next')).toBe('1');
   });
+  it.each([
+    { orgIds: ['o1', 'o2'] },
+    { orgIds: [] },
+  ])('lets users change a temporary password before selecting a company ($orgIds)', async ({ orgIds }) => {
+    findUnique.mockResolvedValue({
+      ...activeUser(), mustChangePassword: true,
+      memberships: orgIds.map(organizationId => ({ organizationId, role: { roleType: 'ADMIN' } })),
+    });
+    const path = '/api/v1/users/me/password';
+    const res = await middleware(await request(path, { 'x-user-id': 'other-user', 'x-org-id': 'foreign', 'x-role-type': 'ADMIN' }));
+    expect(res.headers.get('x-middleware-next')).toBe('1');
+    expect(res.headers.get('x-middleware-request-x-user-id')).toBe('u1');
+    expect(res.headers.get('x-middleware-request-x-org-id')).toBeNull();
+    expect(res.headers.get('x-middleware-request-x-role-type')).toBeNull();
+    expect((await middleware(new NextRequest('http://localhost' + path))).status).toBe(401);
+  });
   it('keeps company creation available for active users without memberships', async () => {
     findUnique.mockResolvedValue({ ...activeUser(), memberships: [] });
     const res = await middleware(await request('/api/v1/organizations', { 'x-org-id': 'foreign', 'x-role-type': 'ADMIN' }));

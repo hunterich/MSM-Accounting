@@ -11,6 +11,7 @@ import ListPage from '../../components/Layout/ListPage';
 import { useAsset, useActivateAsset, useDisposeAsset } from '../../hooks/useAssets';
 import { useModulePermissions } from '../../hooks/useModulePermissions';
 import { formatIDR } from '../../utils/formatters';
+import { businessToday } from '../../utils/businessDate';
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Draft',
@@ -36,10 +37,10 @@ const AssetDetail = () => {
 
   const [showDisposeModal, setShowDisposeModal] = useState(false);
   const [showActivateModal, setShowActivateModal] = useState(false);
-  const [readyForUseDate, setReadyForUseDate] = useState(new Date().toISOString().slice(0, 10));
+  const [readyForUseDate, setReadyForUseDate] = useState(businessToday());
   const [activationError, setActivationError] = useState('');
   const [disposalForm, setDisposalForm] = useState({
-    disposalDate: new Date().toISOString().slice(0, 10),
+    disposalDate: businessToday(),
     disposalAmount: '',
     disposalMethod: 'Sale',
     notes: '',
@@ -153,7 +154,7 @@ const AssetDetail = () => {
               text="Activate"
               variant="primary"
               icon={<CheckCircle size={16} />}
-              onClick={() => { setReadyForUseDate(asset.readyForUseDate || new Date().toISOString().slice(0, 10)); setActivationError(''); setShowActivateModal(true); }}
+              onClick={() => { setReadyForUseDate(asset.readyForUseDate || businessToday()); setActivationError(''); setShowActivateModal(true); }}
             />
           )}
           {(asset.status === 'ACTIVE' || asset.status === 'FULLY_DEPRECIATED') && canEdit && (

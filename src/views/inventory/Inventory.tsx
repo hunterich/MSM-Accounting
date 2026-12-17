@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Card from '../../components/UI/Card';
-import Table, { TableColumn } from '../../components/UI/Table';
+import Table, { TableColumn, type TableSort } from '../../components/UI/Table';
 import Button from '../../components/UI/Button';
 import StatusTag from '../../components/UI/StatusTag';
 import { Plus, Search, Download } from 'lucide-react';
@@ -19,6 +19,9 @@ interface InventoryItem {
     category?: string;
     categoryId?: string;
     stock: number;
+    /** Net stock-ledger quantity, including shortages; `stock` is opening only. */
+    currentStock: number;
+    type?: string;
     cost: number;
     price: number;
     status: string;
@@ -26,6 +29,9 @@ interface InventoryItem {
 }
 
 const PAGE_SIZE = 50;
+
+/** Services carry no stock, so quantity and stock badges do not apply to them. */
+const isStockTracked = (item: Pick<InventoryItem, 'type'>): boolean => item.type !== 'SERVICE';
 
 /** Status dropdown label → /items `stockStatus` param. */
 const STOCK_STATUS_PARAM: Record<string, string> = {
@@ -45,13 +51,15 @@ const Inventory = () => {
     const [statusFilter, setStatusFilter] = useState<string>('');
     const [activationFilter, setActivationFilter] = useState<string>('true');
     const [page, setPage] = useState<number>(1);
+    // Sorted by the API across the whole catalog, not just the loaded page.
+    const [sort, setSort] = useState<TableSort | null>(null);
 
     useEffect(() => {
         const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
         return () => clearTimeout(t);
     }, [searchTerm]);
 
-    useEffect(() => { setPage(1); }, [debouncedSearch, categoryFilter, statusFilter, activationFilter]);
+    useEffect(() => { setPage(1); }, [debouncedSearch, categoryFilter, statusFilter, activationFilter, sort]);
 
     // Search, category, status, and paging all run server-side — the API pages
     // results, so filtering only the loaded page would hide most of the catalog.
@@ -61,8 +69,12 @@ const Inventory = () => {
         if (categoryFilter) f.categoryId = categoryFilter;
         if (statusFilter) f.stockStatus = STOCK_STATUS_PARAM[statusFilter];
         f.isActive = activationFilter;
+        if (sort) {
+            f.sortBy = sort.key;
+            f.sortDir = sort.direction === 'descending' ? 'desc' : 'asc';
+        }
         return f;
-    }, [debouncedSearch, categoryFilter, statusFilter, activationFilter]);
+    }, [debouncedSearch, categoryFilter, statusFilter, activationFilter, sort]);
     const { data: itemsResult, isLoading } = useItems({ ...listFilters, page, limit: PAGE_SIZE });
     const { data: itemCategories = [] } = useItemCategories();
     // API normalizer already computes stock, cost, price, and status
@@ -80,10 +92,10 @@ const Inventory = () => {
                 sku: item.sku || '',
                 name: item.name,
                 category: item.category || '',
-                stock: item.stock,
+                stock: isStockTracked(item) ? item.currentStock : '',
                 cost: item.cost,
                 price: item.price,
-                status: item.status,
+                status: isStockTracked(item) ? item.status : 'Non-stock',
             })), [
                 { label: 'SKU', key: 'sku' },
                 { label: 'Item Name', key: 'name' },
@@ -109,18 +121,25 @@ const Inventory = () => {
         { key: 'name', label: 'Item Name', sortable: true },
         { key: 'category', label: 'Category', sortable: true },
         {
-            key: 'stock',
-            label: 'Stock',
+            key: 'currentStock',
+            label: 'On Hand',
             align: 'right' as const,
-            render: (val: unknown) => {
-                const v = val as number;
-                const className = v === 0 ? 'stock-danger' : v < 5 ? 'stock-warning' : 'stock-normal';
-                return <span className={className}>{v}</span>;
+            render: (val: unknown, row: Record<string, unknown>) => {
+                if (!isStockTracked(row as unknown as InventoryItem)) return <span className="text-neutral-600">—</span>;
+                const item = row as unknown as InventoryItem;
+                const className = item.status === 'Out of Stock' ? 'stock-danger' : item.status === 'Low Stock' ? 'stock-warning' : 'stock-normal';
+                return <span className={className}>{val as number}</span>;
             },
         },
         { key: 'cost', label: 'Cost', align: 'right' as const, render: (val: unknown) => formatIDR(val as number) },
         { key: 'price', label: 'Price', align: 'right' as const, render: (val: unknown) => formatIDR(val as number) },
-        { key: 'status', label: 'Stock', render: (val: unknown) => <StatusTag status={val as string} /> },
+        {
+            key: 'status',
+            label: 'Stock Status',
+            render: (val: unknown, row: Record<string, unknown>) => (isStockTracked(row as unknown as InventoryItem)
+                ? <StatusTag status={val as string} />
+                : <StatusTag status="Non-stock" dot={false} />),
+        },
         { key: 'isActive', label: 'Item Status', render: (val: unknown) => <StatusTag status={(val as boolean) ? 'Active' : 'Inactive'} /> },
         {
             key: 'actions',
@@ -143,7 +162,7 @@ const Inventory = () => {
                 <div className="flex items-center gap-2">
                     <button
                         className="btn btn-secondary flex items-center gap-1"
-                        title="Export current page as CSV"
+                        title="Export all matching items as CSV"
                         disabled={exporting}
                         onClick={() => { void handleExport(); }}
                     >
@@ -165,7 +184,8 @@ const Inventory = () => {
                     <Search size={18} />
                     <input
                         type="text"
-                        className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
+                        aria-label="Search items"
+                        className="w-full h-10 pl-9 pr-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                         placeholder="Search SKU, name, or category..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -174,6 +194,7 @@ const Inventory = () => {
 
                 <div className="filter-bar__field">
                     <select
+                        aria-label="Item category"
                         className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                         value={categoryFilter}
                         onChange={(e) => setCategoryFilter(e.target.value)}
@@ -200,6 +221,7 @@ const Inventory = () => {
 
                 <div className="filter-bar__field">
                     <select
+                        aria-label="Stock status"
                         className="w-full h-10 px-3 rounded-md border border-neutral-300 bg-neutral-0 text-sm focus:border-primary-500 focus:outline-0"
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
@@ -214,6 +236,8 @@ const Inventory = () => {
 
             <Card padding={false}>
                 <Table
+                    sort={sort}
+                    onSortChange={setSort}
                     columns={columns as TableColumn<Record<string, unknown>>[]}
                     data={filteredItems as unknown as Record<string, unknown>[]}
                     onRowClick={(row) => openItem(row as unknown as InventoryItem, 'view')}

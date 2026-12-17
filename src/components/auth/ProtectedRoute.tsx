@@ -71,7 +71,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps): React
 
     if (!canManageCompanySetup) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-6 text-neutral-700">
+        <div className="flex min-h-screen w-full items-center justify-center bg-neutral-50 px-6 text-neutral-700">
           <div className="w-full max-w-xl rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-sm">
             <h1 className="text-xl font-semibold text-amber-900">Inventory valuation setup is still required</h1>
             <p className="mt-3 text-sm leading-6 text-amber-900/90">

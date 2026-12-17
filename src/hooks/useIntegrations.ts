@@ -223,6 +223,10 @@ export interface SettlementImportPayload {
   orders: Array<{ orderId: string; settlementDate?: string; netReleased: string | number; charges: Record<string, string | number>; refundOnly?: boolean; refundCreditNoteNumbers?: string[]; requireMappedCharges?: boolean }>;
 }
 export interface SettlementImportResult {
+  /** How this import recorded the platform's fees (#222). */
+  feeRecording?: 'automatic' | 'manual';
+  /** Manual fee recording: fees left in the settlement account for the user's journal. */
+  feesToJournal?: string;
   posted: number;
   alreadySettled: number;
   skipped: Array<{ orderId: string; netReleased: number }>;

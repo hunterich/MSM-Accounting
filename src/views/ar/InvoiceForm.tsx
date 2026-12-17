@@ -98,9 +98,10 @@ import { useExtraAction } from '../../hooks/useModulePermissions';
 import { useOrganizationSettings } from '../../hooks/useOrganizationSettings';
 import { useSalesTypes } from '../../hooks/useSalesTypes';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { businessToday } from '../../utils/businessDate';
 
 class TableErrorBoundary extends React.Component<TableErrorBoundaryProps, TableErrorBoundaryState> {
     constructor(props: TableErrorBoundaryProps) {
@@ -213,9 +214,9 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
         billingAddress: draftSeed?.billingAddress ?? '',
         shippingAddress: draftSeed?.shippingAddress ?? '',
         poNumber: draftSeed?.poNumber ?? '',
-        issueDate: draftSeed?.issueDate ?? new Date().toISOString().split('T')[0],
+        issueDate: draftSeed?.issueDate ?? businessToday(),
         dueDate: draftSeed?.dueDate ?? '',
-        shippingDate: draftSeed?.shippingDate ?? new Date().toISOString().split('T')[0],
+        shippingDate: draftSeed?.shippingDate ?? businessToday(),
         number: draftSeed?.number ?? '',
         discount: draftSeed?.discount ?? 0,
         notes: draftSeed?.notes ?? '',
@@ -456,7 +457,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
 
     // ── Workspace draft autosave + dirty mirroring (workspace mode only) ──────
     const isEditMode = Boolean(editingInvoiceId);
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const { data: chargeAccounts = [] } = useChartOfAccounts({ withControlFlags: 1 }, { enabled: formData.charges.length > 0 });
     const { data: organizationSettings } = useOrganizationSettings();
     const isPostedCorrection = isEditMode && ['Sent', 'Overdue'].includes(invoices.find(inv => inv.id === editingInvoiceId)?.status ?? '');
@@ -814,7 +815,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                     <div className="bg-neutral-0 border border-neutral-200 rounded-lg p-4 mt-4 border-t-3 border-t-primary-500 mb-4">
                         <div className="grid grid-cols-12 gap-3">
                             {/* Customer */}
-                            <div className="col-span-4">
+                            <div className="col-span-12 xl:col-span-4">
                                 <SearchableSelect
                                     label="Customer *"
                                     options={customerOptions}
@@ -827,7 +828,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                     <div className="rounded-lg border border-primary-200 bg-primary-50 p-3 -mt-2">
                                         <div className="flex items-center justify-between mb-2">
                                             <span className="text-xs font-semibold text-primary-700 uppercase tracking-wide">New Customer</span>
-                                            <button type="button" onClick={() => { setShowNewCustomer(false); setNewCustomerName(''); setNewCustomerError(''); }} className="text-neutral-400 hover:text-neutral-600"><X size={14} /></button>
+                                            <button type="button" aria-label="Cancel new customer" onClick={() => { setShowNewCustomer(false); setNewCustomerName(''); setNewCustomerError(''); }} className="text-neutral-600 hover:text-neutral-800"><X size={14} /></button>
                                         </div>
                                         <Input placeholder="Customer name *" value={newCustomerName} onChange={e => { setNewCustomerName(e.target.value); setNewCustomerError(''); }} className="mb-2" />
                                         {newCustomerError && <div className="form-feedback invalid-feedback mb-2">{newCustomerError}</div>}
@@ -836,12 +837,12 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                 )}
                             </div>
                             {/* Invoice Date */}
-                            <div className="col-span-2">
+                            <div className="col-span-6 md:col-span-3 xl:col-span-2">
                                 <label className="block mb-1.5 text-sm font-semibold text-neutral-700">Invoice Date *</label>
                                 <Input type="date" name="issueDate" value={formData.issueDate} onChange={handleChange} />
                             </div>
                             {/* Due Date */}
-                            <div className="col-span-2">
+                            <div className="col-span-6 md:col-span-3 xl:col-span-2">
                                 <label className="block mb-1.5 text-sm font-semibold text-neutral-700">Due Date</label>
                                 <Input type="date" name="dueDate" value={formData.dueDate} onChange={handleChange} />
                                 {selectedCustomerTerms !== null && (
@@ -851,7 +852,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                 )}
                             </div>
                             {/* Invoice Type */}
-                            <div className="col-span-2">
+                            <div className="col-span-6 md:col-span-3 xl:col-span-2">
                                 <label className="block mb-1.5 text-sm font-semibold text-neutral-700">Invoice Type</label>
                                 <select
                                     className="block w-full px-3 text-sm leading-normal text-neutral-900 bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0 focus:shadow-[0_0_0_3px_var(--color-primary-100)]"
@@ -862,8 +863,8 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                 </select>
                             </div>
                             {/* Tipe Penjualan (sales type) */}
-                            <div className="col-span-2">
-                                <label className="block mb-1.5 text-sm font-semibold text-neutral-700">Tipe Penjualan</label>
+                            <div className="col-span-6 md:col-span-3 xl:col-span-2">
+                                <label className="block mb-1.5 text-sm font-semibold text-neutral-700">Sales Type</label>
                                 <select
                                     className="block w-full px-3 text-sm leading-normal text-neutral-900 bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0 focus:shadow-[0_0_0_3px_var(--color-primary-100)]"
                                     value={formData.salesTypeId}
@@ -876,11 +877,12 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                 </select>
                             </div>
                             {/* Invoice # */}
-                            <div className="col-span-2">
+                            <div className="col-span-6 md:col-span-3 xl:col-span-2">
                                 <label className="block mb-1.5 text-sm font-semibold text-neutral-700">Invoice #</label>
                                 <div className="flex gap-1 items-start">
                                     <select
-                                        className="h-10 px-1.5 rounded-md border border-neutral-300 bg-neutral-0 text-xs focus:border-primary-500 focus:outline-0 w-[58px] shrink-0"
+                                        aria-label="Numbering mode"
+                                        className="h-10 px-1.5 rounded-md border border-neutral-300 bg-neutral-0 text-xs focus:border-primary-500 focus:outline-0 w-[84px] shrink-0"
                                         value={numberingMode}
                                         onChange={(e) => setNumberingMode(e.target.value as 'auto' | 'manual')}
                                     >
@@ -892,6 +894,7 @@ const InvoiceForm = ({ workspaceTabId, recordId }: InvoiceFormProps = {}) => {
                                             value={formData.number}
                                             onChange={handleChange}
                                             name="number"
+                                            aria-label="Invoice number"
                                             disabled={numberingMode === 'auto'}
                                             placeholder={numberingMode === 'auto' ? '—' : 'Invoice #'}
                                             className="block w-full px-2 text-xs leading-normal text-neutral-900 bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0 focus:shadow-[0_0_0_3px_var(--color-primary-100)] disabled:bg-neutral-100 text-right font-bold tracking-[0.5px]"

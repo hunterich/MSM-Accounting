@@ -51,3 +51,4 @@ deploy/backup-m8-ssh/
 deploy/backup-public-key/
 recovery-private.pem
 *.dump.cms
+/e2e-screenshots/

@@ -1,11 +1,18 @@
+import { Prisma } from '@prisma/client';
 import { validateEmployeePayrollFields } from '@/lib/employee-payroll-fields';
 import { lockPayroll } from '@/lib/payroll-posting';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { requireOrg, ok, err, listResponse, nextNumber, logAudit, parsePaginationParams, validateForeignKey } from '@/lib/api-utils';
+import { requireOrg, ok, err, listResponse, nextNumber, logAudit, parsePaginationParams, validateForeignKey, parseSortParams, type SortDirection } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { employeeInputSchema } from '@/types/api';
+
+const EMPLOYEE_SORTS: Record<string, (d: SortDirection) => Prisma.EmployeeOrderByWithRelationInput> = {
+  name: (d: SortDirection) => ({ name: d }),
+  department: (d: SortDirection) => ({ department: { name: d } }),
+  position: (d: SortDirection) => ({ position: { name: d } }),
+};
 
 export const runtime = 'nodejs';
 
@@ -177,7 +184,7 @@ export const GET = withPermission(
       where,
       skip: (page - 1) * limit,
       take: limit,
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      orderBy: parseSortParams(searchParams, EMPLOYEE_SORTS, [{ name: 'asc' }, { id: 'asc' }]),
       include: {
         department: { select: { id: true, name: true } },
         position: { select: { id: true, name: true } },

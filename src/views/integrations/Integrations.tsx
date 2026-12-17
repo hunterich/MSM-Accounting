@@ -144,6 +144,7 @@ const Integrations = () => {
                 isOpen={!!settlementShopId}
                 connectionId={settlementShopId ?? ''}
                 platform={shops.find((s) => s.id === settlementShopId)?.platform ?? ''}
+                mappings={shops.find((s) => s.id === settlementShopId)?.mappings ?? null}
                 onClose={() => setSettlementShopId(null)}
             />
 

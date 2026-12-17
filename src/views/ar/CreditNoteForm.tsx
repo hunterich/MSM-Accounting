@@ -4,7 +4,7 @@ import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import Button from '../../components/UI/Button';
 import Input from '../../components/UI/Input';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import StatusTag from '../../components/UI/StatusTag';
 import { MoneyDecimal, roundMoneyDecimal } from '../../../lib/money-decimal';
 
@@ -59,6 +59,7 @@ import PrintPreviewModal from '../../components/UI/PrintPreviewModal';
 import ClosedPeriodBanner from '../../components/UI/ClosedPeriodBanner';
 import NotePrintTemplate from '../../components/print/NotePrintTemplate';
 import { isAccountUsableForRole, resolveAccountDefaults, resolveBankLinkedAssetAccountId } from '../../../lib/account-defaults';
+import { businessToday } from '../../utils/businessDate';
 const buildCreditNo = (dateStr: string, seq = 1) => {
     const date = dateStr ? new Date(dateStr) : new Date();
     const yyyy = date.getFullYear();
@@ -77,7 +78,7 @@ function legacyReturnTotals(ret: Partial<CreditNoteFormData>) {
 interface CreditNoteFormProps { recordId?: string; mode?: string; workspaceTabId?: string }
 
 const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNoteFormProps = {}) => {
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const navigate = useNavigate();
     const location = useLocation();
     // In the workspace, identity comes from the owning tab (props), not router
@@ -119,7 +120,7 @@ const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNote
     const [formData, setFormData] = useState<CreditNoteFormData>({
         creditId: '',
         creditNumber: '',
-        creditDate: new Date().toISOString().split('T')[0],
+        creditDate: businessToday(),
         linkedReturnId: '',
         linkedReturnNumber: '',
         customerId: '',
@@ -480,7 +481,7 @@ const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNote
 
             <div className="module-status-strip">
                 <div className="module-status-meta">
-                    <div className="module-status-number">{formData.creditNumber || 'Otomatis'}</div>
+                    <div className="module-status-number">{formData.creditNumber || 'Auto-numbered'}</div>
                     <StatusTag status={isView ? 'Completed' : 'Draft'} label={isView ? 'Posted' : 'Draft'} />
                 </div>
                 <div className="module-status-total">{formatIDR(totals.total || formData.amount)}</div>
@@ -501,7 +502,7 @@ const CreditNoteForm = ({ recordId, mode: modeProp, workspaceTabId }: CreditNote
                         </div>
                         {numberingMode === 'auto' && (
                             <div className="numbering-preview">
-                                Nomor ditetapkan server saat disimpan
+                                Number is assigned when saved
                             </div>
                         )}
                     </div>

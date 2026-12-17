@@ -133,8 +133,8 @@ const CreditNoteListPane = (): React.ReactElement => {
                 }
             />
             <div className="invoice-tabs module-tabs module-tabs-spaced">
-                <button className={`invoice-tab ${activeCatalogTab === 'credits' ? 'active' : ''}`} onClick={() => setActiveCatalogTab('credits')}>Credit Notes</button>
-                <button className={`invoice-tab ${activeCatalogTab === 'returns' ? 'active' : ''}`} onClick={() => setActiveCatalogTab('returns')}>Sales Returns</button>
+                <button className={`invoice-tab ${activeCatalogTab === 'credits' ? 'active' : ''}`} onClick={() => { setActiveCatalogTab('credits'); paging.onSortChange(null); }}>Credit Notes</button>
+                <button className={`invoice-tab ${activeCatalogTab === 'returns' ? 'active' : ''}`} onClick={() => { setActiveCatalogTab('returns'); paging.onSortChange(null); }}>Sales Returns</button>
             </div>
             <FilterBar
                 onSearch={setSearchTerm}
@@ -145,9 +145,9 @@ const CreditNoteListPane = (): React.ReactElement => {
             />
             <Card padding={false}>
                 {activeCatalogTab === 'credits' ? (
-                    <Table error={activeCatalogTab === 'credits' ? notesError : returnsError} pagination={{ ...paging, total: activeCatalogTab === 'credits' ? cnData?.total : srData?.total, busy: activeCatalogTab === 'credits' ? notesFetching || !!notesError : returnsFetching || !!returnsError }} columns={creditColumns as TableColumn<Record<string, unknown>>[]} data={filteredCredits as unknown as Record<string, unknown>[]} onRowClick={(row) => openCredit(row['id'] as string)} showCount countLabel="credit notes" />
+                    <Table sort={paging.sort} onSortChange={paging.onSortChange} error={activeCatalogTab === 'credits' ? notesError : returnsError} pagination={{ ...paging, total: activeCatalogTab === 'credits' ? cnData?.total : srData?.total, busy: activeCatalogTab === 'credits' ? notesFetching || !!notesError : returnsFetching || !!returnsError }} columns={creditColumns as TableColumn<Record<string, unknown>>[]} data={filteredCredits as unknown as Record<string, unknown>[]} onRowClick={(row) => openCredit(row['id'] as string)} showCount countLabel="credit notes" />
                 ) : (
-                    <Table error={activeCatalogTab === 'credits' ? notesError : returnsError} pagination={{ ...paging, total: activeCatalogTab === 'credits' ? cnData?.total : srData?.total, busy: activeCatalogTab === 'credits' ? notesFetching || !!notesError : returnsFetching || !!returnsError }} columns={returnColumns as TableColumn<Record<string, unknown>>[]} data={filteredReturns as unknown as Record<string, unknown>[]} onRowClick={(row) => openReturn(row['id'] as string)} showCount countLabel="sales returns" />
+                    <Table sort={paging.sort} onSortChange={paging.onSortChange} error={activeCatalogTab === 'credits' ? notesError : returnsError} pagination={{ ...paging, total: activeCatalogTab === 'credits' ? cnData?.total : srData?.total, busy: activeCatalogTab === 'credits' ? notesFetching || !!notesError : returnsFetching || !!returnsError }} columns={returnColumns as TableColumn<Record<string, unknown>>[]} data={filteredReturns as unknown as Record<string, unknown>[]} onRowClick={(row) => openReturn(row['id'] as string)} showCount countLabel="sales returns" />
                 )}
             </Card>
 

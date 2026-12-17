@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Check, X } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 import { APP_UPDATES, parseReadUpdates, updateReadKey } from '../../lib/appUpdates';
 
 export default function AppUpdateNotifications(): React.ReactElement {
     const userId = useAuthStore(s => s.user?.id);
-    const language = useLanguageStore(s => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const t = (text: string) => translate(language, text);
     const [read, setRead] = useState<string[]>([]);
     const [loadedKey, setLoadedKey] = useState<string | null>(null);

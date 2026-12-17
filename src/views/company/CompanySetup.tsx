@@ -5,7 +5,7 @@ import Button from '../../components/UI/Button';
 import Input from '../../components/UI/Input';
 import Modal from '../../components/UI/Modal';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import StatusTag from '../../components/UI/StatusTag';
 import ListPage from '../../components/Layout/ListPage';
 import { formatDateID } from '../../utils/formatters';
@@ -16,6 +16,7 @@ import { useRecalculateCosting, type RecalculateCostingResult } from '../../hook
 import { formatIDR } from '../../utils/formatters';
 import AccountingPeriodsCard from '../../components/company/AccountingPeriodsCard';
 import FiscalYearCloseCard from '../../components/company/FiscalYearCloseCard';
+import { businessToday } from '../../utils/businessDate';
 
 const DEFAULT_FISCAL_YEAR_START = '2026-01-01';
 
@@ -46,7 +47,7 @@ interface FormErrors {
 }
 
 const CompanySetup = () => {
-    const language = useLanguageStore(state => state.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();
@@ -82,7 +83,7 @@ const CompanySetup = () => {
     const recalculateCosting = useRecalculateCosting();
     const [changeMethodModalOpen, setChangeMethodModalOpen] = useState(false);
     const [changingToMethod, setChangingToMethod] = useState<'FIFO' | 'WEIGHTED_AVERAGE'>('FIFO');
-    const [changeEffectiveDate, setChangeEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
+    const [changeEffectiveDate, setChangeEffectiveDate] = useState(businessToday());
     const [changeMethodError, setChangeMethodError] = useState('');
     const [recalcResult, setRecalcResult] = useState<RecalculateCostingResult | null>(null);
     const [recalculating, setRecalculating] = useState(false);
@@ -349,7 +350,7 @@ const CompanySetup = () => {
                                         variant="secondary"
                                         onClick={() => {
                                             setChangingToMethod(company.costingMethod === 'FIFO' ? 'WEIGHTED_AVERAGE' : 'FIFO');
-                                            setChangeEffectiveDate(new Date().toISOString().slice(0, 10));
+                                            setChangeEffectiveDate(businessToday());
                                             setChangeMethodError('');
                                             setChangeMethodModalOpen(true);
                                         }}

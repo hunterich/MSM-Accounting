@@ -18,3 +18,17 @@ export const useLanguageStore = create<LanguageStore>()(
     },
   ),
 );
+
+/**
+ * Back-office screens are only translated in a few places (login, dashboard),
+ * so offering Bahasa Indonesia there produced a half-translated app. Until the
+ * remaining screens are translated, the back office stays in English whatever
+ * the stored preference is. The POS is fully translated and keeps reading
+ * `useLanguageStore` directly.
+ */
+export const BACK_OFFICE_LANGUAGE_SWITCH_ENABLED = false;
+
+export function useBackOfficeLanguage(): AppLanguage {
+  const language = useLanguageStore((state) => state.language);
+  return BACK_OFFICE_LANGUAGE_SWITCH_ENABLED ? language ?? 'en' : 'en';
+}

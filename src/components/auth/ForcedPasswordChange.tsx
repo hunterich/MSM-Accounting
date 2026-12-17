@@ -24,7 +24,7 @@ export default function ForcedPasswordChange(): React.ReactElement {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-6">
+    <div className="flex min-h-screen w-full items-center justify-center bg-neutral-50 px-6">
       <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-semibold text-neutral-900">Set a new password</h1>
         <p className="mt-2 mb-5 text-sm leading-6 text-neutral-600">

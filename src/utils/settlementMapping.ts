@@ -66,6 +66,13 @@ export const PPN_BEARING_FEE_KEYS: ReadonlySet<SettlementFeeKey> = new Set<Settl
   'amsCommissionFee', 'dynamicCommissionFee', 'mallServiceFee', 'cashbackServiceFee',
 ]);
 
+/**
+ * Charge keys whose magnitude flows INTO the wallet (revenue / subsidy), so they
+ * credit their GL account and add to what the platform releases. Everything else
+ * is a fee/cost the platform withholds and so debits its account.
+ */
+export const SETTLEMENT_INCOME_KEYS: readonly SettlementFeeKey[] = ['buyerShipping', 'shippingRebate', 'platformRebate'];
+
 // canonical key → [ShopMappings group, field]. The actual GL account lives in mappings[group][field],
 // configured by the operator on the integration form.
 export const KEY_TO_SLOT: Record<SettlementFeeKey, ['fees' | 'shipping' | 'others', string]> = {
@@ -194,3 +201,34 @@ export function groupFeeAccount(mappings: MappingShape, key: SettlementFeeKey): 
   const id = slot && typeof slot === 'object' ? (slot as Record<string, unknown>)[field] : null;
   return typeof id === 'string' && id.length > 0 ? id : null;
 }
+
+// ── Fee recording (#222) ──────────────────────────────────────────────────
+// automatic: the settlement posts every fee to its mapped account.
+// manual: the platform's own fees (and the PPN in them) stay in the
+// settlement account; the user records them in a payment journal from the
+// platform statement. Withholding tax, discounts, vouchers, shipping and
+// rebates still post automatically.
+export type FeeRecording = 'automatic' | 'manual';
+
+/** Fees left for the user's own journal when fee recording is manual. */
+export const MANUAL_FEE_KEYS: ReadonlySet<SettlementFeeKey> = new Set<SettlementFeeKey>([
+  'commissionFee', 'serviceFee', 'orderProcessingFee', 'transactionFee', 'campaignFee',
+  'growthXtraFee', 'freeShippingXtraFee', 'otherPlatformFee', 'platformServiceFee', 'advertisingFee',
+  'amsCommissionFee', 'dynamicCommissionFee', 'mallServiceFee', 'cashbackServiceFee',
+  'affiliateAdsFee', 'logisticsServiceFee',
+]);
+
+export function feeRecordingOf(mappings: { feeRecording?: unknown } | null | undefined): FeeRecording {
+  return mappings?.feeRecording === 'manual' ? 'manual' : 'automatic';
+}
+
+/** Whether a charge is left for the user's journal under the given recording. */
+export function isManualFee(recording: FeeRecording, key: string): boolean {
+  return recording === 'manual' && MANUAL_FEE_KEYS.has(key as SettlementFeeKey);
+}
+
+/** Group mapping fields used only by fees in MANUAL_FEE_KEYS. */
+export const FEE_ONLY_ACCOUNT_FIELDS = [
+  'platformFeeAccountId', 'affiliateFeeAccountId', 'advertisingFeeAccountId',
+  'growthXtraAccountId', 'freeShippingXtraAccountId', 'otherPlatformFeeAccountId',
+] as const;

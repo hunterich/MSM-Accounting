@@ -6,7 +6,7 @@ import { moduleKeyOf, isDocumentModule, docModuleTitle, DOC_MODULES } from '../.
 import { isPinnedTab } from '../../stores/workspace/reducers';
 import { TAB_CAP, MODULE_CAP } from '../../stores/workspace/types';
 import TabContextMenu, { type TabMenuItem } from './TabContextMenu';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { translate } from '../../i18n/language';
 import { useDiscardChanges, useWarnBeforeUnload } from '../UI/DiscardChangesDialog';
 
@@ -29,7 +29,7 @@ const TwoLevelTabBar = (): React.ReactElement | null => {
     const reopenClosed = useWorkspaceStore((s) => s.reopenClosed);
     const closedStack = useWorkspaceStore((s) => s.closedStack);
     const { open } = useWorkspaceNav();
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const t = (text: string) => translate(language, text);
 
     const [menu, setMenu] = useState<{ x: number; y: number; tabId: string } | null>(null);

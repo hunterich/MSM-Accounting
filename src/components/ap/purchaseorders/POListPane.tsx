@@ -237,7 +237,7 @@ const POListPane = (): React.ReactElement => {
             />
 
             <Card padding={false}>
-                <Table error={error} pagination={{ ...paging, total: posResult?.total, busy: isFetching || !!error }} columns={columns as TableColumn<Record<string, unknown>>[]} data={filteredData as unknown as Record<string, unknown>[]} onRowClick={(row) => openForm(row['id'] as string)} showCount countLabel="orders" isLoading={isLoading} loadingLabel="Loading purchase orders..." />
+                <Table sort={paging.sort} onSortChange={paging.onSortChange} error={error} pagination={{ ...paging, total: posResult?.total, busy: isFetching || !!error }} columns={columns as TableColumn<Record<string, unknown>>[]} data={filteredData as unknown as Record<string, unknown>[]} onRowClick={(row) => openForm(row['id'] as string)} showCount countLabel="orders" isLoading={isLoading} loadingLabel="Loading purchase orders..." />
             </Card>
 
             <PrintPreviewModal isOpen={isPreviewOpen} onClose={() => setIsPreviewOpen(false)} title="Purchase Order Print Preview" documentTitle={`PurchaseOrder_${activePrintPo?.id || ''}`} defaultPaperSize={printSettings.defaultPaperSize}>

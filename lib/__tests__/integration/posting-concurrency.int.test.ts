@@ -186,7 +186,9 @@ async function seedDisposableAsset(org: TestOrg, opts: {
 }): Promise<string> {
   // Real fixed-asset accounts: disposal refuses an accumulated-depreciation
   // account that is not an Asset (contra-asset) account (SEC-04).
-  const suffix = Math.floor(Math.random() * 90 + 10);
+  // Random codes outside the seeded chart: a two-digit suffix could collide
+  // with a standard account code and fail the unique constraint.
+  const suffix = `T${Math.random().toString(36).slice(2, 8)}`;
   const fixedAsset = await prisma.account.create({
     data: {
       organizationId: org.orgId, code: `16${suffix}`, name: 'Equipment',

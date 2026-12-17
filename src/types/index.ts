@@ -416,6 +416,8 @@ export interface ShopMappings {
   feeBreakdown?: 'grouped' | 'detailed';
   /** Detailed breakdown: settlement fee key → account; blank lines use their group account. */
   feeLines?: Record<string, string | null>;
+  /** automatic: fees post to their accounts. manual: the user journals the platform's fees (#222). */
+  feeRecording?: 'automatic' | 'manual';
 }
 
 export interface RawEcommerceConnection {

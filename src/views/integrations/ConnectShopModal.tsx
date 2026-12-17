@@ -9,7 +9,7 @@ import { useBankAccounts, useCreateBankAccount } from '../../hooks/useBanking';
 import { useAccountsByType } from '../../hooks/useGL';
 import { useCreateEcommerceConnection, useUpdateEcommerceConnection } from '../../hooks/useIntegrations';
 import { shopMappingsSchema } from '../../../types/api';
-import { FEE_GROUP_LABELS, FEE_LINES, KEY_TO_SLOT, type SettlementFeeKey } from '../../utils/settlementMapping';
+import { FEE_GROUP_LABELS, FEE_LINES, KEY_TO_SLOT, MANUAL_FEE_KEYS, type SettlementFeeKey } from '../../utils/settlementMapping';
 import type {
     EcommerceConnection,
     EcommercePlatform,
@@ -180,7 +180,11 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
         if (key === 'buyerShipping' || key === 'shippingRebate' || key === 'platformRebate') return revenueOptions;
         return expenseOptions;
     };
-    const statementLines = platform === 'TikTok' ? FEE_LINES.TIKTOK : FEE_LINES.SHOPEE;
+    // Manual fee recording (#222): the platform's fees are journaled by the
+    // user, so their accounts and the Detailed rows for them are not needed.
+    const manualFees = mappings.feeRecording === 'manual';
+    const statementLines = (platform === 'TikTok' ? FEE_LINES.TIKTOK : FEE_LINES.SHOPEE)
+        .filter((line) => !manualFees || !MANUAL_FEE_KEYS.has(line.key));
     const required = <span className="text-danger-600"> *</span>;
 
     const handleQuickCreateCustomer = async () => {
@@ -371,6 +375,28 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                     {mappings.paymentMode === 'settlement_import' && (
                         <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 space-y-3">
                             <div className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Settlement fee accounts</div>
+                            <fieldset className="space-y-2">
+                                <legend className="form-label">Fee recording</legend>
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input type="radio" name="feeRecording" className="mt-0.5"
+                                        checked={!manualFees}
+                                        onChange={() => setMapping('feeRecording', 'automatic')} />
+                                    <span className="text-sm">
+                                        <strong>Record fees automatically</strong>
+                                        <span className="block text-neutral-500 text-xs">The settlement posts every platform fee to the accounts below.</span>
+                                    </span>
+                                </label>
+                                <label className="flex items-start gap-2 cursor-pointer">
+                                    <input type="radio" name="feeRecording" className="mt-0.5"
+                                        checked={manualFees}
+                                        onChange={() => setMapping('feeRecording', 'manual')} />
+                                    <span className="text-sm">
+                                        <strong>I&apos;ll journal fees myself</strong>
+                                        <span className="block text-neutral-500 text-xs">Commission, service, payment, ads, affiliate, Growth Xtra and logistics service fees, with their PPN, stay in the settlement account. Record them in a weekly payment journal from the {platform} statement. PPh 22, discounts, vouchers, shipping and rebates still post automatically.</span>
+                                    </span>
+                                </label>
+                                <p className="integrations-field-hint">Applies to settlements imported after you save. Orders already settled are never changed.</p>
+                            </fieldset>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="form-label">Additional Merchant Discount{required}</label>
@@ -381,20 +407,23 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                 <div>
                                     <label className="form-label">Additional / Deficiency Shipping Expense{required}</label>
                                     <SearchableSelect options={expenseOptions} value={mappings.fees?.shippingVarianceAccountId ?? ''} onChange={(v) => setFee('shippingVarianceAccountId', v)} placeholder="Select expense account..." />
-                                    <span className="integrations-field-hint">Shipping over/under charges{platform === 'TikTok' ? ' and the logistics service fee' : ''}.</span>
+                                    <span className="integrations-field-hint">Shipping over/under charges{platform === 'TikTok' && !manualFees ? ' and the logistics service fee' : ''}.</span>
                                     {fieldErr('fees.shippingVarianceAccountId')}
                                 </div>
+                                {!manualFees && (
                                 <div>
                                     <label className="form-label">Service and Additional Platform{required}</label>
                                     <SearchableSelect options={expenseOptions} value={mappings.fees?.platformFeeAccountId ?? ''} onChange={(v) => setFee('platformFeeAccountId', v)} placeholder="Select expense account..." />
                                     <span className="integrations-field-hint">{platform === 'TikTok' ? 'Commission, dynamic commission, Mall, cashback and other service fees, order processing and payment fees.' : 'Commission, AMS commission, order processing, transaction and campaign fees.'}</span>
                                     {fieldErr('fees.platformFeeAccountId')}
                                 </div>
+                                )}
                                 <div>
                                     <label className="form-label">Adjustment Fee{required}</label>
                                     <SearchableSelect options={expenseOptions} value={mappings.fees?.adjustmentAccountId ?? ''} onChange={(v) => setFee('adjustmentAccountId', v)} placeholder="Select expense account..." />
                                     {fieldErr('fees.adjustmentAccountId')}
                                 </div>
+                                {!manualFees && (<>
                                 <div>
                                     <label className="form-label">Affiliate Fee{required}</label>
                                     <SearchableSelect options={expenseOptions} value={mappings.fees?.affiliateFeeAccountId ?? ''} onChange={(v) => setFee('affiliateFeeAccountId', v)} placeholder="Select expense account..." />
@@ -407,12 +436,13 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     <span className="integrations-field-hint">{platform === 'TikTok' ? 'GMV Max ads and affiliate shop ads commission. ' : ''}Required when a settlement includes this fee.</span>
                                     {fieldErr('fees.advertisingFeeAccountId')}
                                 </div>
+                                </>)}
                                 <div>
                                     <label className="form-label">Withholding Tax (PPh 22){required}</label>
                                     <SearchableSelect options={taxOptions} value={mappings.others?.withholdingTaxAccountId ?? ''} onChange={(v) => setOther('withholdingTaxAccountId', v)} placeholder="Select liability/expense account..." />
                                     {fieldErr('others.withholdingTaxAccountId')}
                                 </div>
-                                {platform === 'TikTok' && (
+                                {platform === 'TikTok' && !manualFees && (
                                     <div>
                                         <label className="form-label">TikTok Growth Xtra Fee</label>
                                         <SearchableSelect options={expenseOptions} value={mappings.fees?.growthXtraAccountId ?? ''} onChange={(v) => setFee('growthXtraAccountId', v)} placeholder="Select expense account..." />
@@ -420,7 +450,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                         {fieldErr('fees.growthXtraAccountId')}
                                     </div>
                                 )}
-                                {platform === 'Shopee' && (
+                                {platform === 'Shopee' && !manualFees && (
                                     <>
                                         <div>
                                             <label className="form-label">Shopee Free Shipping XTRA Fee</label>
@@ -486,7 +516,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                     </table>
                                 )}
                             </div>
-                            <div className="border-t border-neutral-200 pt-3 space-y-2">
+                            {!manualFees && <div className="border-t border-neutral-200 pt-3 space-y-2">
                                 <label className="flex items-start gap-2 cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -527,7 +557,7 @@ const ConnectShopModal = ({ isOpen, onClose, existingShops, canCreate, editShop 
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </div>}
                         </div>
                     )}
 

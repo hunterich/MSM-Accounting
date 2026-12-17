@@ -133,6 +133,31 @@ describe('integrations route validation', () => {
     expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
   });
 
+  it('saves manual fee recording without the platform and affiliate fee accounts', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'TIKTOK', shopName: 'Shop', customerId: null, holdingAccountId: null } as never).mockResolvedValueOnce(null);
+    vi.mocked(prisma.account.findMany).mockResolvedValueOnce([{ id: 'discount' }, { id: 'shipping' }, { id: 'adjustment' }, { id: 'pph22' }] as never);
+    vi.mocked(prisma.ecommerceConnection.update).mockResolvedValueOnce({ id: 'conn-1' } as never);
+    const mappings = { paymentMode: 'settlement_import', vatInclusive: true, feeRecording: 'manual', fees: { sellerDiscountAccountId: 'discount', shippingVarianceAccountId: 'shipping', adjustmentAccountId: 'adjustment' }, others: { withholdingTaxAccountId: 'pph22' } };
+    const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings }), params('conn-1'));
+    expect(res.status).toBe(200);
+    expect(prisma.ecommerceConnection.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ mappings }) }));
+  });
+
+  it('still requires the accounts manual fee recording keeps posting', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'TIKTOK', shopName: 'Shop', customerId: null, holdingAccountId: null } as never);
+    const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings: { paymentMode: 'settlement_import', vatInclusive: true, feeRecording: 'manual', fees: { shippingVarianceAccountId: 'shipping', adjustmentAccountId: 'adjustment' }, others: { withholdingTaxAccountId: 'pph22' } } }), params('conn-1'));
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).toContain('Seller discount');
+    expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown fee recording value', async () => {
+    vi.mocked(prisma.ecommerceConnection.findFirst).mockResolvedValueOnce({ id: 'conn-1', organizationId: 'org-a', platform: 'TIKTOK', shopName: 'Shop', customerId: null, holdingAccountId: null } as never);
+    const res = await updateIntegration(makeReq('org-a', 'PUT', { mappings: { paymentMode: 'direct', feeRecording: 'never' } }), params('conn-1'));
+    expect(res.status).toBe(400);
+    expect(prisma.ecommerceConnection.update).not.toHaveBeenCalled();
+  });
+
   it('rejects a detailed fee-line account from another company when creating a shop', async () => {
     vi.mocked(prisma.account.findMany).mockResolvedValueOnce([] as never);
     const res = await createIntegration(makeReq('org-a', 'POST', {

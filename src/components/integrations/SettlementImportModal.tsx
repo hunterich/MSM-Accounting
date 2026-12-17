@@ -11,7 +11,9 @@ import { isShopeeSettlement, isTikTokSettlement } from '../../utils/marketplaceF
 import { formatIDR } from '../../utils/formatters';
 import { MoneyDecimal, roundMoneyDecimal } from '@/lib/money-decimal';
 import { readMarketplaceDecimal } from '../../utils/marketplaceMoney';
-import { TIKTOK_SETTLEMENT_CHARGE_LABELS, type SettlementFeeKey } from '../../utils/settlementMapping';
+import { TIKTOK_SETTLEMENT_CHARGE_LABELS, feeRecordingOf, type SettlementFeeKey } from '../../utils/settlementMapping';
+import { summarizeSettlement } from '../../utils/settlementPreview';
+import type { ShopMappings } from '../../types';
 
 const effectiveSettlementDate = (order: { settlementDate?: string }, fallback: string) =>
     order.settlementDate || fallback;
@@ -22,10 +24,12 @@ interface SettlementImportModalProps {
     isOpen: boolean;
     connectionId: string;
     platform: string;
+    /** The shop's saved mappings; decides how the platform's fees are recorded (#222). */
+    mappings?: ShopMappings | null;
     onClose: () => void;
 }
 
-const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, connectionId, platform, onClose }) => {
+const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, connectionId, platform, mappings, onClose }) => {
     const importMutation = useImportSettlement();
 
     const [step, setStep] = useState<WizardStep>('upload');
@@ -50,6 +54,8 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
         const adjustments = parsed.nonOrderRows.reduce((sum, row) => sum.plus(row.amount), new MoneyDecimal(0));
         return { charges, adjustments, statementTotal: adjustments.plus(parsed.totalNetReleased) };
     }, [parsed, platform]);
+    const feeRecording = feeRecordingOf(mappings);
+    const summary = useMemo(() => parsed ? summarizeSettlement(parsed.orders, feeRecording) : null, [parsed, feeRecording]);
     const previewDateCounts = new Map<string, number>();
     if (step === 'preview' && !refundOnly) {
         for (const order of parsed?.orders ?? []) {
@@ -236,6 +242,44 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
                 </div>
             </div>
 
+            {summary && !refundOnly && (
+                <section aria-labelledby="settlement-preview-summary" className="rounded-md border border-neutral-200 p-3">
+                    <h4 id="settlement-preview-summary" className="text-sm font-semibold">What this import posts</h4>
+                    <p className="mt-1 text-xs text-neutral-500">
+                        Fee recording: <strong>{feeRecording === 'manual' ? 'you journal platform fees yourself' : 'fees post automatically'}</strong>. Change it in the shop&apos;s accounting mappings.
+                    </p>
+                    <dl className="mt-2 text-sm">
+                        <div className="flex justify-between gap-4 py-1">
+                            <dt>Order amounts before deductions</dt>
+                            <dd className="tabular-nums">{formatIDR(summary.orderAmount)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 py-1">
+                            <dt>Platform fees{feeRecording === 'manual' ? ' (not posted)' : ' (to fee accounts)'}</dt>
+                            <dd className="tabular-nums">{formatIDR(summary.platformFees)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 py-1">
+                            <dt>Discounts, shipping, rebates and PPh 22 (posted automatically)</dt>
+                            <dd className="tabular-nums">{formatIDR(summary.otherCharges)}</dd>
+                        </div>
+                        {summary.refunds !== '0.00' && (
+                            <div className="flex justify-between gap-4 py-1">
+                                <dt>Refunds (linked credit notes)</dt>
+                                <dd className="tabular-nums">{formatIDR(summary.refunds)}</dd>
+                            </div>
+                        )}
+                        <div className="mt-1 flex justify-between gap-4 border-t border-neutral-200 pt-2 font-semibold">
+                            <dt>Net released for orders</dt>
+                            <dd className="tabular-nums">{formatIDR(summary.netReleased)}</dd>
+                        </div>
+                    </dl>
+                    {feeRecording === 'manual' && (
+                        <p className="mt-2 rounded-md bg-amber-50 border border-amber-200 p-2 text-xs text-amber-800">
+                            Fees to journal yourself: <strong>{formatIDR(summary.feesToJournal)}</strong>. The settlement account keeps them until your payment journal.
+                        </p>
+                    )}
+                </section>
+            )}
+
             {tiktokTotals && (
                 <section aria-labelledby="settlement-preview-fees" className="rounded-md border border-neutral-200 p-3">
                     <h4 id="settlement-preview-fees" className="text-sm font-semibold">TikTok settlement breakdown</h4>
@@ -335,6 +379,13 @@ const SettlementImportModal: React.FC<SettlementImportModalProps> = ({ isOpen, c
                             </div>
                         </div>
                     </div>
+
+                    {result.feeRecording === 'manual' && result.posted > 0 && (
+                        <div className="w-full p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
+                            <div className="font-semibold">Fees to journal: {formatIDR(result.feesToJournal ?? '0.00')}</div>
+                            <div className="mt-1 text-xs">Record this in a payment journal: debit your fee expense, credit the settlement account. Use the platform statement for the breakdown.</div>
+                        </div>
+                    )}
 
                     {result.failed.length > 0 && (
                         <div className="w-full p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">

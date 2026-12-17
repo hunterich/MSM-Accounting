@@ -12,7 +12,7 @@ import { useModulePermissions } from '../../hooks/useModulePermissions';
 import { useOrganizationSettings } from '../../hooks/useOrganizationSettings';
 import { useSaveSupplierPrice, useSupplierPriceHistory, useSupplierPriceItems, type SupplierPrice } from '../../hooks/useSupplierPrices';
 import { translate } from '../../i18n/language';
-import { useLanguageStore } from '../../stores/useLanguageStore';
+import { useBackOfficeLanguage } from '../../stores/useLanguageStore';
 import { formatIDR } from '../../utils/formatters';
 
 const inputClass = 'w-full rounded-md border border-neutral-300 bg-white px-3 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100';
@@ -28,7 +28,7 @@ type PriceForm = {
 };
 
 export default function SupplierPrices() {
-    const language = useLanguageStore((s) => s.language) ?? 'en';
+    const language = useBackOfficeLanguage() ?? 'en';
     const t = (text: string) => translate(language, text);
     const { canCreate, canEdit } = useModulePermissions('ap_vendors');
     const { data: orgSettings } = useOrganizationSettings();

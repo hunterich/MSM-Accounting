@@ -17,6 +17,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { importMarketplaceOrders, type ImportOrder } from '../../marketplace-import';
 import type { MarketplaceImportPreview } from '../../marketplace-import-preview';
 import { importSettlement } from '../../settlement-import';
+import { postJournalEntry } from '../../journal-posting';
 import { postOpeningStockIfNeeded } from '../../inventory-opening';
 import { postSalesReturnOnApproval } from '../../sales-return-posting';
 import { postCreditNoteOnApply } from '../../credit-note-posting';
@@ -1023,5 +1024,142 @@ describe('settlement reconciliation service', () => {
 
     await assertTrialBalanced(s.orgId, 'settlement idempotent');
     await cleanupOrg(s.orgId);
+  });
+});
+
+describe('manual fee recording (#222)', () => {
+  /** Switch the shop to manual fee recording, mapping PPh 22 and seller discount accounts. */
+  async function useManualFees(s: ImportedOrder, options: { dropFeeAccounts?: boolean } = {}) {
+    const pph22 = await prisma.account.create({
+      data: { organizationId: s.orgId, code: `1450-${tag()}`, name: 'Prepaid PPh 22', type: 'ASSET', normalSide: 'DEBIT', isActive: true, isPostable: true },
+      select: { id: true },
+    });
+    const discount = await createExpenseAccount(s.orgId, `6105-${tag()}`, 'Seller Discount');
+    const conn = await prisma.ecommerceConnection.findUniqueOrThrow({ where: { id: s.connectionId } });
+    const mapping = conn.mappings as Record<string, Record<string, string>>;
+    const { platformFeeAccountId, affiliateFeeAccountId, ...otherFees } = mapping.fees;
+    const fees = options.dropFeeAccounts ? otherFees : mapping.fees;
+    await prisma.ecommerceConnection.update({ where: { id: s.connectionId }, data: { mappings: {
+      ...mapping, feeRecording: 'manual',
+      fees: { ...fees, sellerDiscountAccountId: discount },
+      others: { ...mapping.others, withholdingTaxAccountId: pph22.id },
+    } as Prisma.InputJsonValue } });
+    return { pph22: pph22.id, discount, platformFee: platformFeeAccountId, affiliateFee: affiliateFeeAccountId };
+  }
+
+  const settlementLines = async (s: ImportedOrder, orderId = 'ORD1') => {
+    const invoice = await prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.orgId, poNumber: orderId }, select: { id: true } });
+    const receipt = await prisma.aRPayment.findFirstOrThrow({ where: { organizationId: s.orgId, allocations: { some: { invoiceId: invoice.id } } } });
+    const entry = receipt.settlementJournalId ? await prisma.journalEntry.findUniqueOrThrow({ where: { id: receipt.settlementJournalId }, include: { lines: true } }) : null;
+    return { receipt, entry, lines: entry?.lines ?? [] };
+  };
+
+  it('leaves platform fees in the wallet, still posts PPh 22 and discounts, and reports the fees to journal', async () => {
+    const s = await seedImportedOrder();
+    try {
+      const accounts = await useManualFees(s);
+      const charges = { commissionFee: 40_000, serviceFee: 10_000, customTax: 2_500, sellerPromotion: 5_000 };
+      const netReleased = s.gross - 57_500;
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{ orderId: 'ORD1', settlementDate: '2026-07-01', netReleased, charges, requireMappedCharges: true }] });
+      expect(result).toMatchObject({ feeRecording: 'manual', feesToJournal: '50000.00', posted: 1, failed: [] });
+
+      const { receipt, entry, lines } = await settlementLines(s);
+      expect(receipt.settledAt).toBeTruthy();
+      expect(entry?.memo).toContain('fees Rp50000.00 to journal manually');
+      expect(lines.some(line => line.accountId === accounts.platformFee || line.accountId === accounts.affiliateFee)).toBe(false);
+      expect(lines.find(line => line.accountId === accounts.pph22)?.debit.toFixed(2)).toBe('2500.00');
+      expect(lines.find(line => line.accountId === accounts.discount)?.debit.toFixed(2)).toBe('5000.00');
+      expect(lines.find(line => line.accountId === s.walletAccountId)?.credit.toFixed(2)).toBe('7500.00');
+      // The wallet keeps the payout plus the fees until the user's journal.
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBeCloseTo(netReleased + 50_000, 2);
+      expect(await accountBalance(s.orgId, accounts.platformFee)).toBe(0);
+      await assertTrialBalanced(s.orgId, 'manual fee settlement');
+
+      // The user's weekly payment journal brings the wallet to the real payout.
+      await prisma.$transaction(tx => postJournalEntry(tx, {
+        organizationId: s.orgId, date: new Date('2026-07-05T00:00:00.000Z'), memo: 'Shopee fees week 27', source: 'MANUAL',
+        lines: [
+          { accountId: accounts.platformFee, description: 'Platform fees', debit: 50_000, credit: 0 },
+          { accountId: s.walletAccountId, description: 'Platform fees', debit: 0, credit: 50_000 },
+        ],
+      }));
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBeCloseTo(netReleased, 2);
+      await assertTrialBalanced(s.orgId, 'manual fee journal');
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('still refuses a statement that does not add up', async () => {
+    const s = await seedImportedOrder();
+    try {
+      await useManualFees(s);
+      const before = await prisma.journalEntry.count({ where: { organizationId: s.orgId } });
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{
+        orderId: 'ORD1', settlementDate: '2026-07-01', netReleased: s.gross - 40_001, charges: { commissionFee: 40_000 }, requireMappedCharges: true,
+      }] });
+      expect(result.posted).toBe(0);
+      expect(result.feesToJournal).toBe('0.00');
+      expect(result.failed[0].reason).toContain('differs by Rp1.00');
+      expect(await prisma.journalEntry.count({ where: { organizationId: s.orgId } })).toBe(before);
+      expect((await settlementLines(s)).receipt.settledAt).toBeNull();
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('does not post fees again when the shop switches to automatic and the statement is re-imported', async () => {
+    const s = await seedImportedOrder();
+    try {
+      const accounts = await useManualFees(s);
+      const payload = { orders: [{ orderId: 'ORD1', settlementDate: '2026-07-01', netReleased: s.gross - 42_500, charges: { commissionFee: 40_000, customTax: 2_500 }, requireMappedCharges: true }] };
+      expect(await importSettlement(s.orgId, s.userId, s.connectionId, payload)).toMatchObject({ posted: 1, feesToJournal: '40000.00' });
+      const conn = await prisma.ecommerceConnection.findUniqueOrThrow({ where: { id: s.connectionId } });
+      await prisma.ecommerceConnection.update({ where: { id: s.connectionId }, data: { mappings: { ...(conn.mappings as Record<string, unknown>), feeRecording: 'automatic' } as Prisma.InputJsonValue } });
+      const before = await prisma.journalEntry.count({ where: { organizationId: s.orgId } });
+      const again = await importSettlement(s.orgId, s.userId, s.connectionId, payload);
+      expect(again).toMatchObject({ feeRecording: 'automatic', feesToJournal: '0.00', posted: 0, alreadySettled: 1, failed: [] });
+      expect(await prisma.journalEntry.count({ where: { organizationId: s.orgId } })).toBe(before);
+      expect(await accountBalance(s.orgId, accounts.platformFee)).toBe(0);
+      await assertTrialBalanced(s.orgId, 'manual then automatic re-import');
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('totals the fees to journal across a statement with mixed orders', async () => {
+    const s = await seedImportedOrder();
+    try {
+      const accounts = await useManualFees(s);
+      const item = await prisma.item.findFirstOrThrow({ where: { organizationId: s.orgId }, select: { id: true } });
+      const second = await importMarketplaceOrders(s.orgId, s.userId, s.connectionId, [{
+        orderNo: 'ORD2', issueDate: '2026-06-02', lines: [{ itemId: item.id, description: 'Stocked Product', sku: 'SKU-STK', quantity: 2, unitPrice: 100_000 }],
+      }], { recordPayment: true });
+      expect(second.created).toBe(1);
+      const gross2 = Number((await prisma.salesInvoice.findFirstOrThrow({ where: { organizationId: s.orgId, poNumber: 'ORD2' } })).totalAmount);
+      const walletBefore = await accountBalance(s.orgId, s.walletAccountId);
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [
+        // Fees only: nothing is posted for this order.
+        { orderId: 'ORD1', settlementDate: '2026-07-01', netReleased: s.gross - 30_000, charges: { commissionFee: 25_000, transactionFee: 5_000 }, requireMappedCharges: true },
+        // No platform fees: PPh 22 and the discount post as usual.
+        { orderId: 'ORD2', settlementDate: '2026-07-02', netReleased: gross2 - 3_000, charges: { customTax: 1_000, sellerPromotion: 2_000 }, requireMappedCharges: true },
+      ] });
+      expect(result).toMatchObject({ feeRecording: 'manual', feesToJournal: '30000.00', posted: 2, failed: [] });
+      const first = await settlementLines(s, 'ORD1');
+      expect(first.receipt.settledAt).toBeTruthy();
+      expect(first.entry).toBeNull();
+      const other = await settlementLines(s, 'ORD2');
+      expect(other.lines.find(line => line.accountId === accounts.pph22)?.debit.toFixed(2)).toBe('1000.00');
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBeCloseTo(walletBefore - 3_000, 2);
+      await assertTrialBalanced(s.orgId, 'manual fees, mixed orders');
+    } finally { await cleanupOrg(s.orgId); }
+  });
+
+  it('imports with no platform or affiliate fee accounts mapped', async () => {
+    const s = await seedImportedOrder();
+    try {
+      await useManualFees(s, { dropFeeAccounts: true });
+      const result = await importSettlement(s.orgId, s.userId, s.connectionId, { orders: [{
+        orderId: 'ORD1', settlementDate: '2026-07-01', netReleased: s.gross - 52_500,
+        charges: { commissionFee: 40_000, serviceFee: 10_000, customTax: 2_500 }, requireMappedCharges: true,
+      }] });
+      expect(result).toMatchObject({ posted: 1, feesToJournal: '50000.00', failed: [] });
+      expect(await accountBalance(s.orgId, s.walletAccountId)).toBeCloseTo(s.gross - 2_500, 2);
+      await assertTrialBalanced(s.orgId, 'manual fees without fee accounts');
+    } finally { await cleanupOrg(s.orgId); }
   });
 });
