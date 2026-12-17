@@ -1,7 +1,7 @@
 import React from 'react';
+import { formatDateLong } from '../../utils/dateText';
 import type { ControlReconciliation } from '../../../lib/control-reconciliation';
 import { formatIDR, formatDateID } from '../../utils/formatters';
-import { formatDateLong } from '../../utils/dateText';
 import {
   controlNeedsReview,
   controlReviewSummary,
