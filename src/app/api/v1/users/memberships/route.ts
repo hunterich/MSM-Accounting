@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { ok, err, requireAuth, logAudit } from '@/lib/api-utils';
+import { ok, err, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission, authActor } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
 import { roleGrantsSettingsEdit } from '@/lib/rbac/role-permissions';
@@ -60,24 +60,27 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
   });
   if (existing?.isActive) return err('User is already a member', 409);
 
-  const membership = existing
-    ? await prisma.userOrganization.update({
-        where: { id: existing.id },
-        data: { isActive: true, roleId: parsed.data.roleId },
-        select: { id: true },
-      })
-    : await prisma.userOrganization.create({
-        data: { userId: user.id, organizationId: orgId, roleId: parsed.data.roleId, isActive: true },
-        select: { id: true },
-      });
-
-  logAudit({
-    orgId,
-    actorId,
-    entityType: 'UserOrganization',
-    entityId: membership.id,
-    action: existing ? 'UPDATE' : 'CREATE',
-    payload: { userId: user.id, email, roleId: parsed.data.roleId, reactivated: Boolean(existing) },
+  const membership = await prisma.$transaction(async (tx) => {
+    const row = existing
+      ? await tx.userOrganization.update({
+          where: { id: existing.id },
+          data: { isActive: true, roleId: parsed.data.roleId },
+          select: { id: true },
+        })
+      : await tx.userOrganization.create({
+          data: { userId: user.id, organizationId: orgId, roleId: parsed.data.roleId, isActive: true },
+          select: { id: true },
+        });
+    await logAuditTx(tx, {
+      orgId,
+      actorId,
+      entityType: 'UserOrganization',
+      entityId: row.id,
+      action: existing ? 'UPDATE' : 'CREATE',
+      payload: { userId: user.id, email, roleId: parsed.data.roleId, reactivated: Boolean(existing) },
+    });
+    return row;
   });
+
   return ok({ id: membership.id, userId: user.id, roleId: parsed.data.roleId, isActive: true }, 201);
 });

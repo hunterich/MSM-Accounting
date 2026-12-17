@@ -3,7 +3,7 @@ import { billingDay, nextRecurringDate } from './billing-calendar';
 import { advisoryLockKey } from './advisory-lock';
 import { nextInvoiceNumber } from './invoice-number';
 import { prisma } from '@/lib/prisma';
-import { logAudit } from '@/lib/api-utils';
+import { logAuditTx } from '@/lib/api-utils';
 import { routeForApproval } from '@/lib/approval/engine';
 import { resolveRequesterId } from '@/lib/approval/requester';
 import { postInvoiceSend } from '@/lib/invoice-send-posting';
@@ -24,6 +24,7 @@ async function generateFromTemplate(
   userId: string,
   today: Date,
   expectedRunDate: Date,
+  actorId: string | null,
 ): Promise<GenerateResult> {
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -110,6 +111,16 @@ async function generateFromTemplate(
         },
       });
 
+      // Audit row commits with the generated document (issue #237).
+      await logAuditTx(tx, {
+        orgId,
+        actorId,
+        entityType: 'SalesInvoice',
+        entityId: invoice.id,
+        action: 'CREATE',
+        payload: { number: invoice.number, recurringInvoiceId: template.id, source: 'CRON' },
+      });
+
       return { invoiceId: invoice.id, invoiceNumber: invoice.number };
     });
 
@@ -139,7 +150,7 @@ export async function runDueRecurringInvoices(orgId: string, actorId: string | n
     if (!templates.length) break;
     requesterId ??= await resolveRequesterId(orgId, actorId, 'recurring invoices');
     for (const t of templates) results.push({ status: 'fulfilled',
-      value: await generateFromTemplate(orgId, t.id, requesterId, today, t.nextRunDate) });
+      value: await generateFromTemplate(orgId, t.id, requesterId, today, t.nextRunDate, actorId) });
     cursor = templates[templates.length - 1].id;
     if (templates.length < 100) break;
   }
@@ -155,18 +166,6 @@ export async function runDueRecurringInvoices(orgId: string, actorId: string | n
       if (r.ok) {
         generated.push(r.invoiceNumber);
         invoices.push({ invoiceId: r.invoiceId, invoiceNumber: r.invoiceNumber });
-        logAudit({
-          orgId,
-          actorId,
-          entityType: 'SalesInvoice',
-          entityId: r.invoiceId,
-          action: 'CREATE',
-          payload: {
-            number: r.invoiceNumber,
-            recurringInvoiceId: r.templateId,
-            source: 'CRON',
-          },
-        });
       } else {
         errors.push({ templateId: r.templateId, error: r.error });
       }

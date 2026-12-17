@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, requireAuth, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ApiError, requireAuth, validateForeignKey, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { nextInvoiceNumber } from '@/lib/invoice-number';
 import { calculateInvoiceTotals } from '@/lib/invoice-totals';
@@ -76,10 +76,10 @@ export const POST = withPermission({ module: 'AR_SALES_ORDERS', action: 'create'
         data:  { status: 'INVOICED', invoiceId: invoice.id },
       });
 
+      await logAuditTx(tx, { orgId, actorId: userId, entityType: 'SalesInvoice', entityId: invoice.id, action: 'CREATE', payload: { fromSO: id } });
       return invoice;
     });
 
-    logAudit({ orgId, actorId: userId, entityType: 'SalesInvoice', entityId: result.id, action: 'CREATE', payload: { fromSO: id } });
     return withCors(NextResponse.json({ invoice: result, salesOrderId: id }, { status: 201 }));
   } catch (error) {
     if (!(error instanceof ApiError)) return unexpectedErrorResponse(error);

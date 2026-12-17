@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { logAudit, ok, requireAuth } from '@/lib/api-utils';
+import { ok, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { closeAccountingPeriod } from '@/lib/period-close';
 
@@ -25,15 +25,17 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
   const { id } = await params;
   const { orgId, userId } = requireAuth(req);
 
-  const updated = await prisma.$transaction(tx => closeAccountingPeriod(tx, orgId, userId, id));
-
-  logAudit({
-    orgId,
-    actorId: userId,
-    entityType: 'AccountingPeriod',
-    entityId: id,
-    action: 'UPDATE',
-    payload: { action: 'close' },
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await closeAccountingPeriod(tx, orgId, userId, id);
+    await logAuditTx(tx, {
+      orgId,
+      actorId: userId,
+      entityType: 'AccountingPeriod',
+      entityId: id,
+      action: 'UPDATE',
+      payload: { action: 'close' },
+    });
+    return row;
   });
 
   return ok(updated);

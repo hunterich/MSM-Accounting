@@ -24,6 +24,7 @@ let putExistingEntry: { id: string; status: string; organizationId: string; line
 const putUpdates: Record<string, unknown>[] = [];
 
 const txStub = () => ({
+  auditLog: { create: vi.fn().mockResolvedValue({}) },
   $executeRaw: vi.fn().mockResolvedValue(0),
   // assertPeriodOpen's closed-fiscal-year read finds none; other reads get the
   // numbering row.

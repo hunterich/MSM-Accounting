@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ApiError, validateForeignKey, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { updateApPaymentInputSchema } from '@/types/api';
 import { postApPaymentIfNeeded } from '@/lib/payment-posting';
 import { syncApPaymentSettlement } from '@/lib/settlement-status';
@@ -114,13 +114,13 @@ export const PUT = withPermission({ module: 'AP_PAYMENTS', action: 'edit' }, asy
 
       await syncApPaymentSettlement(tx, orgId, id, previousAllocations.map((a) => a.billId));
 
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'APPayment', entityId: id, action: 'UPDATE', payload: body });
       return tx.aPPayment.findFirst({
         where: { id, organizationId: orgId },
         include: { vendor: true, allocations: true },
       });
     });
     if (!payment) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'APPayment', entityId: id, action: 'UPDATE', payload: body });
     return withCors(NextResponse.json(payment));
   } catch (error) {
     if (error instanceof ApiError) {
@@ -140,8 +140,8 @@ export const DELETE = withPermission({ module: 'AP_PAYMENTS', action: 'delete' }
       if (!existing) throw new ApiError('Not found', 404);
       if (existing.status !== 'DRAFT' || existing.journalEntryId) throw new ApiError('Only draft payments can be deleted; posted payments must be voided', 422);
       await tx.aPPayment.delete({ where: { id, organizationId: orgId } });
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'APPayment', entityId: id, action: 'DELETE', payload: null });
     });
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'APPayment', entityId: id, action: 'DELETE', payload: null });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
     if (error instanceof ApiError) return withCors(NextResponse.json({ error: error.message }, { status: error.status }));

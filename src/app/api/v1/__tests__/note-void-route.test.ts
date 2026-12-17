@@ -17,6 +17,7 @@ import { POST as voidCredit } from '../credit-notes/[id]/void/route';
 import { POST as voidDebit } from '../debit-notes/[id]/void/route';
 import { PUT as putCredit } from '../credit-notes/[id]/route';
 import { PUT as putDebit } from '../debit-notes/[id]/route';
+import { withAuditLog } from './audit-tx-stub';
 
 function post(path: string) {
   return new NextRequest(`http://localhost${path}`, { method: 'POST', headers: { 'x-org-id': 'org-a', 'x-user-id': 'u1', 'x-role-type': 'ADMIN' } });
@@ -28,7 +29,7 @@ beforeEach(() => vi.clearAllMocks());
 
 it('credit-note void route reverses and returns the note', async () => {
   const tx = { creditNote: { findFirst: vi.fn(async () => ({ id: 'cn-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
 
   const res = await voidCredit(post('/api/v1/credit-notes/cn-1/void'), cnParams);
   expect(res.status).toBe(200);
@@ -36,7 +37,7 @@ it('credit-note void route reverses and returns the note', async () => {
 });
 
 it('credit-note void route maps a guard failure to its status', async () => {
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb({ creditNote: { findFirst: vi.fn() } }));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog({ creditNote: { findFirst: vi.fn() } })));
   vi.mocked(voidCreditNote).mockRejectedValueOnce(new ApiError('credit note is already voided', 422));
   const res = await voidCredit(post('/api/v1/credit-notes/cn-1/void'), cnParams);
   expect(res.status).toBe(422);
@@ -44,7 +45,7 @@ it('credit-note void route maps a guard failure to its status', async () => {
 
 it('debit-note void route reverses and returns the note', async () => {
   const tx = { debitNote: { findFirst: vi.fn(async () => ({ id: 'dn-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
 
   const res = await voidDebit(post('/api/v1/debit-notes/dn-1/void'), dnParams);
   expect(res.status).toBe(200);

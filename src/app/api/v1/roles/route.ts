@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { ok, err, requireOrg, requireAuth, logAudit } from '@/lib/api-utils';
+import { ok, err, requireOrg, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission, authActor } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
 import { createRoleInputSchema } from '@/types/api';
@@ -49,21 +49,24 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'create' }, asy
   }
 
   try {
-    const role = await prisma.role.create({
-      data: {
-        organizationId: orgId,
-        name: d.name,
-        roleType: (d.roleType ?? 'CUSTOM') as RoleType,
-        invoiceAccessScope: (d.invoiceAccessScope ?? 'ALL') as InvoiceAccessScope,
-        isActive: d.isActive ?? true,
-        allowedDays: d.allowedDays != null ? (d.allowedDays as Prisma.InputJsonValue) : undefined,
-        startTime: d.startTime ?? null,
-        endTime: d.endTime ?? null,
-        permissions: { create: matrix.map((m) => ({ ...m, moduleKey: m.moduleKey as ModuleKey })) },
-      },
-      include: { permissions: true },
+    const role = await prisma.$transaction(async (tx) => {
+      const role = await tx.role.create({
+        data: {
+          organizationId: orgId,
+          name: d.name,
+          roleType: (d.roleType ?? 'CUSTOM') as RoleType,
+          invoiceAccessScope: (d.invoiceAccessScope ?? 'ALL') as InvoiceAccessScope,
+          isActive: d.isActive ?? true,
+          allowedDays: d.allowedDays != null ? (d.allowedDays as Prisma.InputJsonValue) : undefined,
+          startTime: d.startTime ?? null,
+          endTime: d.endTime ?? null,
+          permissions: { create: matrix.map((m) => ({ ...m, moduleKey: m.moduleKey as ModuleKey })) },
+        },
+        include: { permissions: true },
+      });
+      await logAuditTx(tx, { orgId, actorId: userId, entityType: 'Role', entityId: role.id, action: 'CREATE', payload: { name: role.name } });
+      return role;
     });
-    logAudit({ orgId, actorId: userId, entityType: 'Role', entityId: role.id, action: 'CREATE', payload: { name: role.name } });
     return ok(role, 201);
   } catch (e) {
     if (e && typeof e === 'object' && (e as { code?: string }).code === 'P2002') {

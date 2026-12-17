@@ -5,9 +5,10 @@ import {
   Search,
   X
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/apiClient';
 import Button from '../../components/UI/Button';
+import DateField from '../../components/UI/DateField';
 import ListPagination from '../../components/UI/ListPagination';
 import Modal from '../../components/UI/Modal';
 import PrintPreviewModal from '../../components/UI/PrintPreviewModal';
@@ -17,6 +18,7 @@ import { useChartOfAccounts } from '../../hooks/useGL';
 import { useItemCategories, useWarehouses } from '../../hooks/useInventory';
 import { getActiveOrgId } from '../../lib/activeOrg';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { formatDateLong } from '../../utils/dateText';
 import { exportCsvToPdf } from '../../utils/exportPdf';
 import type { PaperSize } from '../../utils/downloadPdf';
 import { formatDateID, formatIDRFixed } from '../../utils/formatters';
@@ -133,6 +135,25 @@ const Reports: React.FC<ReportsProps> = ({
   const [activeReportId, setActiveReportId] = useState<ReportType | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  // Report filter date boxes whose typed text isn't a readable date. The
+  // report must not run on the old date while one is showing an error.
+  const [invalidDates, setInvalidDates] = useState<ReadonlySet<string>>(() => new Set());
+  const dateValidityHandlers = useRef(new Map<string, (invalid: boolean) => void>());
+  const dateValidity = (fieldId: string) => {
+    let handler = dateValidityHandlers.current.get(fieldId);
+    if (!handler) {
+      handler = (invalid: boolean) => setInvalidDates((prev) => {
+        if (prev.has(fieldId) === invalid) return prev;
+        const next = new Set(prev);
+        if (invalid) next.add(fieldId); else next.delete(fieldId);
+        return next;
+      });
+      dateValidityHandlers.current.set(fieldId, handler);
+    }
+    return handler;
+  };
+  const hasInvalidDate = invalidDates.size > 0;
+  const [filterResetCount, setFilterResetCount] = useState(0);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [printPreview, setPrintPreview] = useState<{ source: OpenReportEntry; entry: OpenReportEntry; period: string; csv: string } | null>(null);
@@ -256,6 +277,7 @@ const Reports: React.FC<ReportsProps> = ({
 
   const resetModalFilters = () => {
     if (!paramModal) return;
+    setFilterResetCount((n) => n + 1); // remount the fields: clears typed-but-invalid dates too
 
     setDateFrom(fmtDate(firstOfMonth));
     setDateTo(fmtDate(today));
@@ -386,6 +408,7 @@ const Reports: React.FC<ReportsProps> = ({
   const handleRunReport = async () => {
     if (!paramModal) return;
     const reportToRun = paramModal;
+    if (hasInvalidDate) return; // the date box shows what to fix
     // Statements need a party selected before they can run.
     if (reportToRun.id === 'statement' && !selectedCustomerId) {
       setError('Pilih pelanggan terlebih dahulu.');
@@ -616,7 +639,7 @@ const Reports: React.FC<ReportsProps> = ({
     activeReport.params.topN ? `Top ${activeReport.params.topN}` : null,
     activeReport.params.sortBy === 'qty' ? 'Urut: Qty (pcs)' : null,
     activeReport.params.status ? `Status: ${activeReport.params.status}` : null,
-    activeReport.params.compareAsOfDate ? `Compare: ${formatDateID(activeReport.params.compareAsOfDate)}` : null,
+    activeReport.params.compareAsOfDate ? `Compare: ${formatDateLong(activeReport.params.compareAsOfDate)}` : null,
     activeReport.report.filterMode === 'bank-period'
       ? `Bank: ${activeReport.params.bankAccountId ? (bankAccounts.find((a) => a.id === activeReport.params.bankAccountId)?.name ?? 'Bank') : 'Semua bank'}`
       : null,
@@ -637,22 +660,22 @@ const Reports: React.FC<ReportsProps> = ({
 
   const periodLabel = activeReport
     ? activeReport.report.filterMode === 'statement'
-      ? `${(activeReport.data as StatementData)?.party?.name ?? ''} · ${formatDateID(activeReport.dateFrom ?? '')} s/d ${formatDateID(activeReport.dateTo ?? '')}`
+      ? `${(activeReport.data as StatementData)?.party?.name ?? ''} · ${formatDateLong(activeReport.dateFrom ?? '')} s/d ${formatDateLong(activeReport.dateTo ?? '')}`
       : activeReport.report.id === 'stock-valuation'
-        ? `Per ${formatDateID(activeReport.params.asOfDate ?? '')} · ${valuationFilterLabel}`
+        ? `Per ${formatDateLong(activeReport.params.asOfDate ?? '')} · ${valuationFilterLabel}`
         : activeReport.report.id === 'stock-movement'
-          ? `${formatDateID(activeReport.dateFrom ?? activeReport.params.dateFrom ?? '')} to ${formatDateID(activeReport.dateTo ?? activeReport.params.dateTo ?? '')} · ${warehouseFilterLabel}`
+          ? `${formatDateLong(activeReport.dateFrom ?? activeReport.params.dateFrom ?? '')} to ${formatDateLong(activeReport.dateTo ?? activeReport.params.dateTo ?? '')} · ${warehouseFilterLabel}`
         : activeReport.report.id === 'stock-card'
-          ? `${(activeReport.data as StockCardData)?.item?.sku ?? ''} · ${formatDateID(activeReport.dateFrom ?? activeReport.params.dateFrom ?? '')} to ${formatDateID(activeReport.dateTo ?? activeReport.params.dateTo ?? '')} · ${warehouseFilterLabel}`
+          ? `${(activeReport.data as StockCardData)?.item?.sku ?? ''} · ${formatDateLong(activeReport.dateFrom ?? activeReport.params.dateFrom ?? '')} to ${formatDateLong(activeReport.dateTo ?? activeReport.params.dateTo ?? '')} · ${warehouseFilterLabel}`
         : activeReport.report.id === 'balance-sheet-multi-period'
-          ? `${formatDateID(activeReport.asOfDate ?? '')} vs ${formatDateID(activeReport.params.compareAsOfDate ?? '')}`
+          ? `${formatDateLong(activeReport.asOfDate ?? '')} vs ${formatDateLong(activeReport.params.compareAsOfDate ?? '')}`
           : activeReport.report.filterMode === 'as-of'
             ? (activeReport.report.category === 'gl' || activeReport.report.category === 'ap')
-              ? `As of ${formatDateID(activeReport.asOfDate ?? '')}`
-              : `Per ${formatDateID(activeReport.asOfDate ?? '')}`
+              ? `As of ${formatDateLong(activeReport.asOfDate ?? '')}`
+              : `Per ${formatDateLong(activeReport.asOfDate ?? '')}`
             : (activeReport.report.category === 'gl' || activeReport.report.category === 'banking' || activeReport.report.category === 'inventory' || activeReport.report.category === 'hr')
-              ? `${formatDateID(activeReport.dateFrom ?? '')} to ${formatDateID(activeReport.dateTo ?? '')}`
-              : `${formatDateID(activeReport.dateFrom ?? '')} s/d ${formatDateID(activeReport.dateTo ?? '')}`
+              ? `${formatDateLong(activeReport.dateFrom ?? '')} to ${formatDateLong(activeReport.dateTo ?? '')}`
+              : `${formatDateLong(activeReport.dateFrom ?? '')} s/d ${formatDateLong(activeReport.dateTo ?? '')}`
     : '';
 
   const renderReportOutput = (entry: OpenReportEntry, period: string, preview = false) => {
@@ -916,7 +939,7 @@ const Reports: React.FC<ReportsProps> = ({
           title="Parameter Laporan"
           size="sm"
         >
-          <div className="space-y-4">
+          <div className="space-y-4" key={filterResetCount}>
             {paramModal.filterMode === 'statement' ? (
               <div className="space-y-4">
                 <div>
@@ -948,22 +971,12 @@ const Reports: React.FC<ReportsProps> = ({
                   <div className="text-sm font-semibold text-neutral-700 mb-3 pb-2 border-b">Periode</div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-sm text-neutral-600 mb-1">Dari</label>
-                      <input
-                        type="date"
-                        value={dateFrom}
-                        onChange={(e) => setDateFrom(e.target.value)}
-                        className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                      />
+                      <label htmlFor="report-date-from-1" className="block text-sm text-neutral-600 mb-1">Dari</label>
+                      <DateField id="report-date-from-1" onValidityChange={dateValidity("report-date-from-1")} value={dateFrom} onChange={setDateFrom} />
                     </div>
                     <div>
-                      <label className="block text-sm text-neutral-600 mb-1">s/d</label>
-                      <input
-                        type="date"
-                        value={dateTo}
-                        onChange={(e) => setDateTo(e.target.value)}
-                        className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                      />
+                      <label htmlFor="report-date-to-1" className="block text-sm text-neutral-600 mb-1">s/d</label>
+                      <DateField id="report-date-to-1" onValidityChange={dateValidity("report-date-to-1")} value={dateTo} onChange={setDateTo} />
                     </div>
                   </div>
                 </div>
@@ -973,8 +986,8 @@ const Reports: React.FC<ReportsProps> = ({
                 <div className="text-sm font-semibold text-neutral-700 mb-3 pb-2 border-b">Filter Persediaan</div>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-sm text-neutral-600 mb-1">As of Date</label>
-                    <input type="date" value={asOfDate} onChange={e => setAsOfDate(e.target.value)} className="block w-full px-3 h-10 border border-neutral-300 rounded-md" />
+                    <label htmlFor="report-as-of-date-1" className="block text-sm text-neutral-600 mb-1">As of Date</label>
+                    <DateField id="report-as-of-date-1" onValidityChange={dateValidity("report-as-of-date-1")} value={asOfDate} onChange={setAsOfDate} />
                   </div>
                   <div>
                     <label className="block text-sm text-neutral-600 mb-1">Kategori</label>
@@ -1009,22 +1022,12 @@ const Reports: React.FC<ReportsProps> = ({
                 <div className="text-sm font-semibold text-neutral-700 mb-3 pb-2 border-b">Periode &amp; Bank</div>
                 <div className="grid grid-cols-2 gap-3 mb-3">
                   <div>
-                    <label className="block text-sm text-neutral-600 mb-1">Dari</label>
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                      className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                    />
+                    <label htmlFor="report-date-from-2" className="block text-sm text-neutral-600 mb-1">Dari</label>
+                    <DateField id="report-date-from-2" onValidityChange={dateValidity("report-date-from-2")} value={dateFrom} onChange={setDateFrom} />
                   </div>
                   <div>
-                    <label className="block text-sm text-neutral-600 mb-1">s/d</label>
-                    <input
-                      type="date"
-                      value={dateTo}
-                      onChange={(e) => setDateTo(e.target.value)}
-                      className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                    />
+                    <label htmlFor="report-date-to-2" className="block text-sm text-neutral-600 mb-1">s/d</label>
+                    <DateField id="report-date-to-2" onValidityChange={dateValidity("report-date-to-2")} value={dateTo} onChange={setDateTo} />
                   </div>
                 </div>
                 <SearchableSelect
@@ -1043,26 +1046,16 @@ const Reports: React.FC<ReportsProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm text-neutral-600 mb-1">
+                    <label htmlFor="report-date-from-3" className="block text-sm text-neutral-600 mb-1">
                       {paramModal.category === 'gl' ? 'From' : 'Dari'}
                     </label>
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                      className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                    />
+                    <DateField id="report-date-from-3" onValidityChange={dateValidity("report-date-from-3")} value={dateFrom} onChange={setDateFrom} />
                   </div>
                   <div>
-                    <label className="block text-sm text-neutral-600 mb-1">
+                    <label htmlFor="report-date-to-3" className="block text-sm text-neutral-600 mb-1">
                       {paramModal.category === 'gl' ? 'To' : 's/d'}
                     </label>
-                    <input
-                      type="date"
-                      value={dateTo}
-                      onChange={(e) => setDateTo(e.target.value)}
-                      className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                    />
+                    <DateField id="report-date-to-3" onValidityChange={dateValidity("report-date-to-3")} value={dateTo} onChange={setDateTo} />
                   </div>
                 </div>
                 {paramModal.id === 'stock-card' && (
@@ -1122,22 +1115,12 @@ const Reports: React.FC<ReportsProps> = ({
                     <div className="text-sm font-semibold text-neutral-700 mb-3 pb-2 border-b">Periode Pembanding</div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-sm text-neutral-600 mb-1">From</label>
-                        <input
-                          type="date"
-                          value={compareDateFrom}
-                          onChange={(e) => setCompareDateFrom(e.target.value)}
-                          className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                        />
+                        <label htmlFor="report-compare-date-from-1" className="block text-sm text-neutral-600 mb-1">From</label>
+                        <DateField id="report-compare-date-from-1" onValidityChange={dateValidity("report-compare-date-from-1")} value={compareDateFrom} onChange={setCompareDateFrom} />
                       </div>
                       <div>
-                        <label className="block text-sm text-neutral-600 mb-1">To</label>
-                        <input
-                          type="date"
-                          value={compareDateTo}
-                          onChange={(e) => setCompareDateTo(e.target.value)}
-                          className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                        />
+                        <label htmlFor="report-compare-date-to-1" className="block text-sm text-neutral-600 mb-1">To</label>
+                        <DateField id="report-compare-date-to-1" onValidityChange={dateValidity("report-compare-date-to-1")} value={compareDateTo} onChange={setCompareDateTo} />
                       </div>
                     </div>
                   </div>
@@ -1149,14 +1132,8 @@ const Reports: React.FC<ReportsProps> = ({
                   {paramModal.category === 'gl' ? 'Report Date' : paramModal.category === 'ap' ? 'Snapshot Utang' : 'Snapshot Piutang'}
                 </div>
                 <div>
-                  <label className="block text-sm text-neutral-600 mb-1">As of Date</label>
-                  <input
-                    type="date"
-                    aria-label="Report as-of date"
-                    value={asOfDate}
-                    onChange={(e) => setAsOfDate(e.target.value)}
-                    className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                  />
+                  <label htmlFor="report-as-of-date-2" className="block text-sm text-neutral-600 mb-1">As of Date</label>
+                  <DateField id="report-as-of-date-2" onValidityChange={dateValidity("report-as-of-date-2")} aria-label="Report as-of date" value={asOfDate} onChange={setAsOfDate} />
                 </div>
                 {paramModal.id === 'ap-aging' && (
                   <label className="mt-3 block text-sm text-neutral-600">
@@ -1167,13 +1144,8 @@ const Reports: React.FC<ReportsProps> = ({
                 )}
                 {paramModal.id === 'balance-sheet-multi-period' && (
                   <div className="mt-3">
-                    <label className="block text-sm text-neutral-600 mb-1">Compare As of Date</label>
-                    <input
-                      type="date"
-                      value={compareAsOfDate}
-                      onChange={(e) => setCompareAsOfDate(e.target.value)}
-                      className="block w-full px-3 text-sm leading-normal bg-neutral-0 border border-neutral-300 rounded-md h-10 focus:border-primary-500 focus:outline-0"
-                    />
+                    <label htmlFor="report-compare-as-of-date-1" className="block text-sm text-neutral-600 mb-1">Compare As of Date</label>
+                    <DateField id="report-compare-as-of-date-1" onValidityChange={dateValidity("report-compare-as-of-date-1")} value={compareAsOfDate} onChange={setCompareAsOfDate} />
                   </div>
                 )}
               </div>
@@ -1393,17 +1365,23 @@ const Reports: React.FC<ReportsProps> = ({
               >
                 Reset Filter
               </button>
+              <div className="flex items-center gap-3">
+              {hasInvalidDate && (
+                <p role="alert" className="m-0 text-xs text-danger-600">Fix the highlighted date to run the report.</p>
+              )}
               <Button
                 text="Tampilkan"
                 variant="primary"
                 onClick={handleRunReport}
                 disabled={
+                  hasInvalidDate ||
                   (paramModal.id === 'statement' && !selectedCustomerId) ||
                   (paramModal.id === 'ap-statement' && !selectedVendorId) ||
                   (paramModal.filterMode === 'bank-period' && paramModal.bankRequired && !selectedBankAccountId) ||
                   (paramModal.id === 'stock-card' && !selectedItemId)
                 }
               />
+              </div>
             </div>
           </div>
         </Modal>

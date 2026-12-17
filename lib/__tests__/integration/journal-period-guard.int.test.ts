@@ -17,7 +17,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST as postJournal } from '@/src/app/api/v1/journal-entries/route';
 import { PUT as putJournal } from '@/src/app/api/v1/journal-entries/[id]/route';
-import { prisma, createTestOrg, cleanupOrg, disconnect, type TestOrg } from './harness';
+import { prisma, createTestOrg, cleanupOrg, disconnect, type TestOrg, TEST_ACTOR_ID } from './harness';
 
 afterAll(async () => {
   await disconnect();
@@ -31,7 +31,7 @@ function makePost(orgId: string, body: unknown): NextRequest {
     method: 'POST',
     headers: new Headers({
       'x-org-id': orgId,
-      'x-user-id': `je-poster-${randomUUID()}`,
+      'x-user-id': TEST_ACTOR_ID,
       'x-role-type': 'ADMIN',
       'content-type': 'application/json',
     }),
@@ -44,7 +44,7 @@ function makePut(orgId: string, id: string, body: unknown): NextRequest {
     method: 'PUT',
     headers: new Headers({
       'x-org-id': orgId,
-      'x-user-id': `je-editor-${randomUUID()}`,
+      'x-user-id': TEST_ACTOR_ID,
       'x-role-type': 'ADMIN',
       'content-type': 'application/json',
     }),

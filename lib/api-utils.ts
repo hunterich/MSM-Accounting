@@ -49,9 +49,12 @@ function buildAuditData(opts: AuditOpts) {
 }
 
 /**
- * Fire-and-forget audit log writer.
- * Call after successful create/update/delete operations.
- * Failures are logged but never bubble up to the caller.
+ * Fire-and-forget audit log writer, for master data only (customers, items,
+ * categories, templates...). It runs after the response, outside the business
+ * transaction, and a failure is only logged, so the row can go missing.
+ *
+ * Financial actions (post, void, approve, close, reopen, role and password
+ * changes) must use `logAuditTx` inside their transaction instead (issue #237).
  */
 export function logAudit(opts: AuditOpts): void {
   Promise.resolve().then(() => defaultPrisma.auditLog.create({ data: buildAuditData(opts) })).catch((e) => {

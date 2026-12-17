@@ -5,6 +5,7 @@ vi.mock('@/lib/period-guard', () => ({ assertPeriodOpen: vi.fn(async () => {}) }
 vi.mock('@/lib/journal-posting', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/journal-posting')>(), allocateJournalEntryNumber: vi.fn(async () => 'JE-000001') }));
 import { prisma } from '@/lib/prisma';
 import { POST } from '../assets/depreciation/run/route';
+import { withAuditLog } from './audit-tx-stub';
 
 function fixture(readyForUseDate: Date | null, over = {}) {
   const tx = { $executeRaw: vi.fn(async () => 1),
@@ -14,7 +15,7 @@ function fixture(readyForUseDate: Date | null, over = {}) {
     account: { findMany: vi.fn(async () => [{ id: 'dep', type: 'EXPENSE', isPostable: true }, { id: 'accum', type: 'ASSET', isPostable: true }]) },
     journalEntry: { create: vi.fn(async (_args: unknown) => ({ id: 'je' })) },
   };
-  vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementation(async (cb: any) => cb(withAuditLog(tx)));
   return tx;
 }
 function req(month: number) {

@@ -21,6 +21,7 @@ vi.mock('@/lib/bill-po-receipt', () => ({ applyBillPoReceipt: vi.fn(async () => 
 import { prisma } from '@/lib/prisma';
 import { postBillToLedger } from '@/lib/bill-posting';
 import { PUT as putBill } from '../bills/[id]/route';
+import { withAuditLog } from './audit-tx-stub';
 
 function req(body: unknown) {
   return new NextRequest('http://localhost/api/v1/bills/bill-1', {
@@ -49,7 +50,7 @@ it('posts to the ledger when a DRAFT bill transitions to OPEN', async () => {
     $executeRaw: vi.fn(async () => 1),
     organization: { findUnique: vi.fn(async () => ({ approvalRequirements: null })) },
   };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
 
   const res = await putBill(req({ status: 'OPEN' }), { params: Promise.resolve({ id: 'bill-1' }) });
   expect(res.status).toBe(200);
@@ -72,7 +73,7 @@ it('refuses to finalize a bill into a closed/locked period and does not post', a
     $executeRaw: vi.fn(async () => 1),
     organization: { findUnique: vi.fn(async () => ({ approvalRequirements: null })) },
   };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
 
   const res = await putBill(req({ status: 'OPEN' }), { params: Promise.resolve({ id: 'bill-1' }) });
   expect(res.status).toBe(422);

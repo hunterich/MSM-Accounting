@@ -10,6 +10,7 @@ import { voidInvoice } from '@/lib/invoice-void';
 import { ApiError } from '@/lib/errors';
 import { POST as voidRoute } from '../invoices/[id]/void/route';
 import { PUT as putInvoice } from '../invoices/[id]/route';
+import { withAuditLog } from './audit-tx-stub';
 
 const params = { params: Promise.resolve({ id: 'inv-1' }) };
 function post() {
@@ -27,14 +28,14 @@ beforeEach(() => vi.clearAllMocks());
 
 it('void route reverses and returns the invoice', async () => {
   const tx = { salesInvoice: { findFirst: vi.fn(async () => ({ id: 'inv-1', status: 'VOID' })) } };
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(tx));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog(tx)));
   const res = await voidRoute(post(), params);
   expect(res.status).toBe(200);
   expect(voidInvoice).toHaveBeenCalledWith(tx, 'org-a', 'inv-1', expect.objectContaining({ date: expect.any(Date) }));
 });
 
 it('void route maps a guard failure to its status', async () => {
-  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb({ salesInvoice: { findFirst: vi.fn() } }));
+  vi.mocked(prisma.$transaction).mockImplementationOnce(async (cb: any) => cb(withAuditLog({ salesInvoice: { findFirst: vi.fn() } })));
   vi.mocked(voidInvoice).mockRejectedValueOnce(new ApiError('Cannot void a paid invoice', 422));
   const res = await voidRoute(post(), params);
   expect(res.status).toBe(422);
