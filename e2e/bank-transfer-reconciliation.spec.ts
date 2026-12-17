@@ -20,9 +20,10 @@ test('reconciles a transfer on both statements and can unmatch just one side', a
   await page.locator('select').filter({ has: page.locator('option', { hasText: 'payout-bank.csv' }) }).selectOption(bankStatement.id)
   await expect(page.getByText('Bank payout', { exact: true })).toBeVisible()
   const saved = page.waitForResponse(r => r.url().endsWith(`/bank-statements/${bankStatement.lines[0].id}`) && r.request().method() === 'PUT')
-  const control = page.locator('div.cursor-pointer:visible', { hasText: 'Match to transaction...' }).first()
-  await control.click()
-  await control.locator('xpath=following-sibling::div[1]').locator('div.cursor-pointer', { hasText: 'Marketplace payout' }).first().click()
+  // Pick from the transaction search panel, not the bank transaction list beside it.
+  await page.getByRole('button', { name: /^Match to transaction/ }).first().click()
+  const panelId = await page.getByRole('button', { name: 'Close transaction search' }).getAttribute('aria-controls')
+  await page.locator(`[id="${panelId}"]`).getByRole('button', { name: /^Marketplace payout/ }).click()
   expect((await saved).ok()).toBeTruthy()
   await expect.poll(async () => (await db.bankStatementLine.findUniqueOrThrow({ where: { id: bankStatement.lines[0].id } })).matchedTxId).toBe(transfer.id)
   await page.getByRole('button', { name: 'Unmatch', exact: true }).click()

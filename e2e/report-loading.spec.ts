@@ -174,3 +174,60 @@ test('restored background forms wait for first visit and retain edits when switc
   await page.evaluate(() => (window as unknown as Bridge).__MSM_WORKSPACE__.activateTab('review-invoice'));
   await expect(notes).toHaveValue('Keep this unsaved edit');
 });
+
+test('profit and loss blocks stale output after a failed refresh or period change', async ({ page }) => {
+  let failedPeriod: string | null = null;
+  const requestedPeriods: Array<string | null> = [];
+  await page.route('**/api/v1/reports/gl?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('type') !== 'profit-loss') return route.fallback();
+    const from = query.get('dateFrom');
+    requestedPeriods.push(from);
+    if (from === failedPeriod) return route.fulfill({ status: 503, json: { error: 'Simulated report failure' } });
+    await route.fulfill({ json: { sections: [], summary: { totalRevenue: 0, totalExpense: 0, netIncome: 0 } } });
+  });
+
+  await openReports(page);
+  await page.locator('#main-content').getByRole('button', { name: 'General Ledger', exact: true }).click();
+  await page.getByRole('button', { name: /^Profit & Loss Shows revenue/ }).click();
+
+  const runPeriod = async (from: string, to: string) => {
+    // Cover both the native date fields and the long-date fields in PR #325.
+    const dates = page.locator('input[type=date]:not([aria-hidden=true]):visible, input[id^=report-date-from-]:visible, input[id^=report-date-to-]:visible');
+    await expect(dates).toHaveCount(2);
+    await dates.nth(0).fill(from);
+    await dates.nth(1).fill(to);
+    await page.getByRole('button', { name: 'Tampilkan', exact: true }).click();
+  };
+  const output = ['Print', 'Export CSV', 'Export PDF'].map(name => page.getByRole('button', { name, exact: true }));
+  const expectOutputAvailable = async (available: boolean) => {
+    for (const button of output) {
+      if (available) await expect(button).toBeEnabled();
+      else await expect(button).toBeDisabled();
+    }
+  };
+
+  await runPeriod('2026-11-01', '2026-11-30');
+  await expectOutputAvailable(true);
+
+  failedPeriod = '2026-11-01';
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText(/Simulated report failure/)).toBeVisible();
+  await expectOutputAvailable(false);
+
+  failedPeriod = '2026-12-01';
+  await page.getByRole('button', { name: 'Ubah Filter' }).click();
+  await runPeriod('2026-12-01', '2026-12-31');
+  await expect.poll(() => requestedPeriods.at(-1)).toBe('2026-12-01');
+  await expect(page.getByText(/Simulated report failure/)).toBeVisible();
+  await expectOutputAvailable(false);
+
+  failedPeriod = null;
+  const priorRequests = requestedPeriods.length;
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect.poll(() => requestedPeriods.slice(priorRequests)).toEqual(['2026-12-01']);
+  await expectOutputAvailable(true);
+  const download = page.waitForEvent('download');
+  await output[1].click();
+  expect((await download).suggestedFilename()).toBe('profit-loss-2026-12-01.csv');
+});
