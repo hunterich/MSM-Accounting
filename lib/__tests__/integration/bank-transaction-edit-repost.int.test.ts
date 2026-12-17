@@ -13,7 +13,6 @@
  * Drives the real bank-transactions routes against the test DB. Run with:
  *   npm run test:int -- bank-transaction-edit-repost
  */
-import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST as postBankTransaction } from '@/src/app/api/v1/bank-transactions/route';
@@ -26,6 +25,7 @@ import {
   journalEntryCount,
   cleanupOrg,
   disconnect,
+  TEST_ACTOR_ID,
 } from './harness';
 
 afterAll(async () => {
@@ -39,7 +39,7 @@ function makeTxnPost(orgId: string, body: unknown): NextRequest {
     method: 'POST',
     headers: new Headers({
       'x-org-id': orgId,
-      'x-user-id': `bank-poster-${randomUUID()}`,
+      'x-user-id': TEST_ACTOR_ID,
       'x-role-type': 'ADMIN',
       'content-type': 'application/json',
     }),
@@ -52,7 +52,7 @@ function makeTxnPut(orgId: string, id: string, body: unknown): NextRequest {
     method: 'PUT',
     headers: new Headers({
       'x-org-id': orgId,
-      'x-user-id': `bank-editor-${randomUUID()}`,
+      'x-user-id': TEST_ACTOR_ID,
       'x-role-type': 'ADMIN',
       'content-type': 'application/json',
     }),

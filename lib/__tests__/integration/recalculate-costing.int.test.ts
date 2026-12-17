@@ -4,13 +4,13 @@ import { postBillToLedger } from '@/lib/bill-posting';
 import { postInvoiceSend } from '@/lib/invoice-send-posting';
 import { POST as changeMethod } from '@/src/app/api/v1/inventory/recalculate-costing/route';
 import { prisma, createTestOrg, createItem, createVendor, createCustomer, cleanupOrg, disconnect,
-  inventoryLotValue, inventoryLedgerValue, accountBalance, assertTrialBalanced } from './harness';
+  inventoryLotValue, inventoryLedgerValue, accountBalance, assertTrialBalanced, TEST_ACTOR_ID } from './harness';
 
 afterAll(disconnect);
 const DATE = new Date('2026-09-10');
 function request(orgId: string, newMethod: string, effectiveDate = '2026-09-10') {
   return new NextRequest('http://localhost/api/v1/inventory/recalculate-costing', { method: 'POST', headers: {
-    'x-org-id': orgId, 'x-user-id': 'finance-reviewer', 'x-role-type': 'ADMIN', 'content-type': 'application/json',
+    'x-org-id': orgId, 'x-user-id': TEST_ACTOR_ID, 'x-role-type': 'ADMIN', 'content-type': 'application/json',
   }, body: JSON.stringify({ newMethod, effectiveDate }) });
 }
 async function fixture() {

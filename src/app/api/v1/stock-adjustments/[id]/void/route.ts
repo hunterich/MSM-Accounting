@@ -6,7 +6,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, requireOrg, logAudit } from '@/lib/api-utils';
+import { ok, requireOrg, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { voidStockAdjustment } from '@/lib/stock-adjustment-void';
 import { voidStockCountForAdjustment } from '@/lib/stock-count-void';
@@ -31,15 +31,15 @@ export const POST = withPermission({ module: 'INV_ADJ', action: 'delete' }, asyn
     // Cascade: a count-generated adjustment void must also void the owning count
     // (same transaction — never leave the count POSTED against a reversed GL).
     voidedCountId = await voidStockCountForAdjustment(tx, orgId, id);
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockAdjustment', entityId: id, action: 'VOID', payload: null });
+    if (voidedCountId) {
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockCount', entityId: voidedCountId, action: 'VOID', payload: { via: 'stock-adjustment-void', adjustmentId: id } });
+    }
     return tx.stockAdjustment.findFirst({
       where: { id, organizationId: orgId },
       include: { lines: { include: { item: { select: { id: true, name: true, sku: true } } } } },
     });
   });
 
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockAdjustment', entityId: id, action: 'VOID', payload: null });
-  if (voidedCountId) {
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'StockCount', entityId: voidedCountId, action: 'VOID', payload: { via: 'stock-adjustment-void', adjustmentId: id } });
-  }
   return ok(adjustment);
 });

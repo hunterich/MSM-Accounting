@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { logAudit, logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
+import { logAuditTx, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { updateDebitNoteInputSchema } from '@/types/api';
 import { postDebitNoteOnApply } from '@/lib/debit-note-posting';
@@ -159,10 +159,10 @@ export const PUT = withPermission({ module: 'AP_DEBITS', action: 'edit' }, async
         await postDebitNoteOnApply(tx, id, dateOverride);
       }
 
+      await logAuditTx(tx, { orgId, actorId: userId, entityType: 'DebitNote', entityId: id, action: 'UPDATE', payload: d });
       return updated;
     });
 
-    logAudit({ orgId, actorId: userId, entityType: 'DebitNote', entityId: id, action: 'UPDATE', payload: d });
     return withCors(NextResponse.json(dn));
   } catch (error) {
     if ((error as { status?: number }).status === undefined) return unexpectedErrorResponse(error);

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, logAudit, ok, requireAuth } from '@/lib/api-utils';
+import { ApiError, ok, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { closeFiscalYear } from '@/lib/fiscal-year-close';
 import { resolveFiscalYearStart } from '@/lib/fiscal-year-start';
@@ -32,7 +32,23 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
 
   let result;
   try {
-    result = await prisma.$transaction((tx) => closeFiscalYear(tx, orgId, fiscalYearStart, userId));
+    result = await prisma.$transaction(async (tx) => {
+      const closed = await closeFiscalYear(tx, orgId, fiscalYearStart, userId);
+      await logAuditTx(tx, {
+        orgId,
+        actorId: userId,
+        entityType: 'FiscalYearClose',
+        entityId: closed.closingEntryId,
+        action: 'CREATE',
+        payload: {
+          action: 'close-fiscal-year',
+          fiscalYear: closed.range.label,
+          entryNo: closed.entryNo,
+          netIncome: closed.netIncome,
+        },
+      });
+      return closed;
+    });
   } catch (e) {
     // Two users hitting Close at once: both build a valid entry, one loses the
     // race on FiscalYearClose's unique key. Same pattern as the note-posting
@@ -51,20 +67,6 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
     }
     throw e;
   }
-
-  logAudit({
-    orgId,
-    actorId: userId,
-    entityType: 'FiscalYearClose',
-    entityId: result.closingEntryId,
-    action: 'CREATE',
-    payload: {
-      action: 'close-fiscal-year',
-      fiscalYear: result.range.label,
-      entryNo: result.entryNo,
-      netIncome: result.netIncome,
-    },
-  });
 
   return ok({
     entryNo: result.entryNo,

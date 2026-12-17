@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, listResponse, parsePaginationParams, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ok, err, listResponse, parsePaginationParams, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { createAccountInputSchema } from '@/types/api';
@@ -131,18 +131,21 @@ export const POST = withPermission({ module: 'GL_COA', action: 'create' }, async
       return err(Object.values(errors)[0], 400);
     }
 
-    const account = await prisma.account.create({
-      data: {
-        ...nextAccount,
-        organizationId: orgId,
-        // toPrisma* helpers return plain string; cast to the generated enums.
-        type: toPrismaAccountType(nextAccount.type) as Prisma.AccountUncheckedCreateInput['type'],
-        normalSide: toPrismaNormalSide(nextAccount.normalSide) as Prisma.AccountUncheckedCreateInput['normalSide'],
-        level: getAccountLevel(nextAccount.parentId, validationAccounts),
-      },
+    const account = await prisma.$transaction(async (tx) => {
+      const account = await tx.account.create({
+        data: {
+          ...nextAccount,
+          organizationId: orgId,
+          // toPrisma* helpers return plain string; cast to the generated enums.
+          type: toPrismaAccountType(nextAccount.type) as Prisma.AccountUncheckedCreateInput['type'],
+          normalSide: toPrismaNormalSide(nextAccount.normalSide) as Prisma.AccountUncheckedCreateInput['normalSide'],
+          level: getAccountLevel(nextAccount.parentId, validationAccounts),
+        },
+      });
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'Account', entityId: account.id, action: 'CREATE', payload: body });
+      return account;
     });
 
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Account', entityId: account.id, action: 'CREATE', payload: body });
     return ok(account, 201);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

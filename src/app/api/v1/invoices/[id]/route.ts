@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
-import { ApiError, logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ApiError, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { AccessError, applyInvoiceAccessScope, getInvoiceAccessContext } from '@/lib/document-access';
@@ -308,6 +308,10 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
         }
       }
 
+      await logAuditTx(tx, {
+        orgId: orgId!, actorId: req.headers.get('x-user-id'), entityType: 'SalesInvoice', entityId: id, action: 'UPDATE',
+        payload: postedEditBefore ? { reposted: true, before: postedEditBefore, after: body } : body,
+      });
       return tx.salesInvoice.findFirst({
         where: applyInvoiceAccessScope({ id, organizationId: orgId }, access),
         include: {
@@ -320,10 +324,6 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
     });
     // For an edit-after-post, log before→after so the journal re-post is
     // attributable (who changed what); a plain draft edit logs the submitted body.
-    logAudit({
-      orgId: orgId!, actorId: req.headers.get('x-user-id'), entityType: 'SalesInvoice', entityId: id, action: 'UPDATE',
-      payload: postedEditBefore ? { reposted: true, before: postedEditBefore, after: body } : body,
-    });
     return withCors(NextResponse.json(updated));
   } catch (error) {
     if (error instanceof AccessError || error instanceof ApiError) {
@@ -357,8 +357,10 @@ export const DELETE = withPermission({ module: 'AR_INVOICES', action: 'delete' }
       return withCors(NextResponse.json({ error: 'Only DRAFT invoices can be deleted' }, { status: 403 }));
     }
 
-    await prisma.salesInvoice.update({ where: { id, organizationId: orgId }, data: { deletedAt: new Date() } });
-    logAudit({ orgId: orgId!, actorId: _req.headers.get('x-user-id'), entityType: 'SalesInvoice', entityId: id, action: 'DELETE', payload: null });
+    await prisma.$transaction(async (tx) => {
+      await tx.salesInvoice.update({ where: { id, organizationId: orgId }, data: { deletedAt: new Date() } });
+      await logAuditTx(tx, { orgId: orgId!, actorId: _req.headers.get('x-user-id'), entityType: 'SalesInvoice', entityId: id, action: 'DELETE', payload: null });
+    });
     return withCors(NextResponse.json({ deleted: true }));
   } catch (error) {
     if (error instanceof AccessError) {

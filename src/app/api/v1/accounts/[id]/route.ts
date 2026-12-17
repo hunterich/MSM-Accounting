@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { Prisma, type AccountType, type NormalSide } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, logAudit, unexpectedErrorResponse } from '@/lib/api-utils';
+import { ok, err, unexpectedErrorResponse, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { updateAccountInputSchema } from '@/types/api';
@@ -139,18 +139,21 @@ export const PUT = withPermission({ module: 'GL_COA', action: 'edit' }, async (r
       return err(Object.values(errors)[0], 400);
     }
 
-    const account = await prisma.account.update({
-      where: { id, organizationId: orgId },
-      data: {
-        ...nextAccount,
-        type: toPrismaAccountType(nextAccount.type) as AccountType,
-        normalSide: toPrismaNormalSide(nextAccount.normalSide) as NormalSide,
-        level: getAccountLevel(nextAccount.parentId, validationAccounts),
-        updatedAt: new Date(),
-      },
+    const account = await prisma.$transaction(async (tx) => {
+      const account = await tx.account.update({
+        where: { id, organizationId: orgId },
+        data: {
+          ...nextAccount,
+          type: toPrismaAccountType(nextAccount.type) as AccountType,
+          normalSide: toPrismaNormalSide(nextAccount.normalSide) as NormalSide,
+          level: getAccountLevel(nextAccount.parentId, validationAccounts),
+          updatedAt: new Date(),
+        },
+      });
+      await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'Account', entityId: id, action: 'UPDATE', payload: body });
+      return account;
     });
 
-    logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Account', entityId: id, action: 'UPDATE', payload: body });
     return ok(account);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -174,7 +177,9 @@ export const DELETE = withPermission({ module: 'GL_COA', action: 'delete' }, asy
   ]);
   if (childCount > 0) return err('Cannot delete account with sub-accounts', 400);
   if (journalLineCount > 0) return err('Cannot delete account that is referenced by journal entries', 400);
-  await prisma.account.delete({ where: { id, organizationId: orgId } });
-  logAudit({ orgId, actorId: req.headers.get('x-user-id'), entityType: 'Account', entityId: id, action: 'DELETE', payload: null });
+  await prisma.$transaction(async (tx) => {
+    await tx.account.delete({ where: { id, organizationId: orgId } });
+    await logAuditTx(tx, { orgId, actorId: req.headers.get('x-user-id'), entityType: 'Account', entityId: id, action: 'DELETE', payload: null });
+  });
   return ok({ deleted: true });
 });

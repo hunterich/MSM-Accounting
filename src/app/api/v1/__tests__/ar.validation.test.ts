@@ -31,6 +31,7 @@ vi.mock('@/lib/prisma', () => ({
       findFirst: vi.fn(),
     },
     $transaction: vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
+      auditLog: { create: vi.fn() },
       salesInvoice: { create: vi.fn() },
       organization: { findUnique: vi.fn() },
       item: { findMany: vi.fn() },
@@ -90,6 +91,7 @@ vi.mock('@/lib/account-defaults', () => ({
 
 import { prisma } from '@/lib/prisma';
 import { GET as getInvoices, POST as createInvoice } from '../invoices/route';
+import { withAuditLog } from './audit-tx-stub';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -189,7 +191,7 @@ describe('POST /api/v1/invoices — validation', () => {
     };
 
     vi.mocked(prisma.$transaction).mockImplementationOnce(
-      async (callback: (tx: any) => Promise<unknown>) => callback(mockTx),
+      async (callback: (tx: any) => Promise<unknown>) => callback(withAuditLog(mockTx)),
     );
 
     const res = await createInvoice(makeReq('/api/v1/invoices', 'org-a', 'POST', validInvoicePayload));

@@ -5,7 +5,7 @@ import {
   createInvoiceInputSchema,
   createInvoiceResponseSchema,
 } from '@/types/api';
-import { ApiError, logAudit, ok, err, requireAuth, parsePaginationParams, listResponse, validateForeignKey } from '@/lib/api-utils';
+import { ApiError, ok, err, requireAuth, parsePaginationParams, listResponse, validateForeignKey, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { toNumber } from '@/lib/money';
@@ -171,6 +171,7 @@ export const POST = withPermission({ module: 'AR_INVOICES', action: 'create' }, 
 
     // NOTE: COGS is posted when invoice transitions DRAFT → SENT (in PUT handler), not at creation time, per CPA timing requirements.
 
+    await logAuditTx(tx, { orgId, actorId: userId, entityType: 'SalesInvoice', entityId: invoice.id, action: 'CREATE', payload: { number: invoice.number } });
     return invoice;
   });
 
@@ -184,6 +185,5 @@ export const POST = withPermission({ module: 'AR_INVOICES', action: 'create' }, 
     currency: createdInvoice.currency,
   });
 
-  logAudit({ orgId, actorId: userId, entityType: 'SalesInvoice', entityId: createdInvoice.id, action: 'CREATE', payload: { number: createdInvoice.number } });
   return ok(responsePayload, 201);
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Send, Search, Package, X } from 'lucide-react';
+import { CheckCircle2, Search, Package, X } from 'lucide-react';
 
 import DocumentFormLayout from '../../documents/DocumentFormLayout';
 import LineItemsTable from '../../documents/LineItemsTable';
@@ -31,6 +31,8 @@ import { useAccountsByType, useChartOfAccounts } from '../../../hooks/useGL';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useOrganizationSettings } from '../../../hooks/useOrganizationSettings';
+import { useToastStore } from '../../../stores/useToastStore';
+import { PO_APPROVE_HINT, PO_APPROVE_LABEL, poSavedMessage } from './poFormActions';
 import type { InventoryItem } from '../../../types';
 import { DEFAULT_PURCHASE_POLICY } from '../../../../lib/organization/settings-config';
 import { autoCloseDeadline, dateInTimezone } from '../../../../lib/purchase-order-auto-close-config';
@@ -100,6 +102,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
 
     const createPO = useCreatePurchaseOrder();
     const updatePO = useUpdatePurchaseOrder();
+    const pushToast = useToastStore((s) => s.pushToast);
 
     const vendors = useMemo<Rec[]>(() => ((vendorsResult as unknown as Rec[]) || []), [vendorsResult]);
     const inventoryItems = itemsResult?.data;
@@ -320,7 +323,11 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     const validate = (): boolean => {
         if (!vendorId) { setActiveTab('items'); window.alert('Select a vendor first.'); return false; }
         if (!orderDate) { window.alert('Enter an order date.'); return false; }
-        if (waitingForPrices || priceLookupFailed) { setActiveTab('items'); return false; }
+        if (priceLookupFailed) {
+            setActiveTab('items');
+            window.alert('Could not load supplier prices for this order date. Retry, or enter a price for each new item.');
+            return false;
+        }
         if (purchaseSettingsLoading || !orgSettings) { window.alert('Purchase settings are not loaded yet. Try again after they load.'); return false; }
         if (!Number.isInteger(autoCloseDays) || autoCloseDays < 0 || autoCloseDays > 3650) {
             setActiveTab('info'); window.alert('Auto-close days must be a whole number from 0 to 3650.'); return false;
@@ -374,23 +381,27 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             })),
     });
 
-    const persist = async (status: 'Draft' | 'Approved'): Promise<boolean> => {
-        if (!validate()) return false;
+    // Resolves to the saved PO's number and status as the server stored them
+    // (approval routing can hold an "Approved" save at PENDING_APPROVAL), or
+    // null when the save failed.
+    const persist = async (status: 'Draft' | 'Approved'): Promise<{ number: string; status: string } | null> => {
+        if (!validate()) return null;
         setSaving(true);
         try {
             const payload = buildPayload(status);
             if (isEdit && editingPO) {
-                await updatePO.mutateAsync({ id: str(editingPO._id || editingPO.id), ...(isReceivedOrder ? {
+                const saved = await updatePO.mutateAsync({ id: str(editingPO._id || editingPO.id), ...(isReceivedOrder ? {
                     expectedDate: expectedDate || null,
                     ...(purchasePolicy.allowAutoCloseOverride && { autoCloseEnabled, autoCloseDays }),
                 } : payload) });
-            } else {
-                await createPO.mutateAsync(payload);
+                const row = saved as { number?: unknown; status?: unknown } | undefined;
+                return { number: firstStr(row?.number, editingPO.number), status: firstStr(row?.status) };
             }
-            return true;
+            const created = await createPO.mutateAsync(payload) as { number?: unknown; status?: unknown } | undefined;
+            return { number: firstStr(created?.number), status: firstStr(created?.status) };
         } catch (err) {
             window.alert(`Failed to save purchase order: ${err instanceof Error ? err.message : 'Unknown error'}`);
-            return false;
+            return null;
         } finally {
             setSaving(false);
         }
@@ -401,8 +412,34 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
         if (workspaceTabId) closeSavedTab(workspaceTabId);
         else goBack();
     };
-    const handleSaveDraft = async () => { if (await persist('Draft')) finishSave(); };
-    const handleConfirm = async () => { if (await persist('Approved')) finishSave(); };
+    // A save requested while supplier prices are still loading (e.g. right after
+    // the order date changes) waits for the lookup and then runs, instead of
+    // being dropped: the prices decide the line amounts that get saved.
+    const [queuedSave, setQueuedSave] = useState<'Draft' | 'Approved' | null>(null);
+    const runSave = async (status: 'Draft' | 'Approved') => {
+        const saved = await persist(status);
+        if (saved === null) return;
+        // Received-order settings keep their own label; the approve action
+        // confirms whatever status the server saved (approved or pending).
+        if (status === 'Approved' && !isReceivedOrder) pushToast(poSavedMessage(saved.number, saved.status), 'success');
+        finishSave();
+    };
+    const runSaveRef = useRef(runSave);
+    runSaveRef.current = runSave;
+    const save = (status: 'Draft' | 'Approved') => {
+        if (saving || queuedSave) return;
+        if (waitingForPrices) { setActiveTab('items'); setQueuedSave(status); return; }
+        void runSave(status);
+    };
+    useEffect(() => {
+        if (!queuedSave || waitingForPrices) return;
+        setQueuedSave(null);
+        // The ref holds this render's runSave, so it saves with the settled prices
+        // (or reports the failed lookup).
+        void runSaveRef.current(queuedSave);
+    }, [queuedSave, waitingForPrices]);
+    const handleSaveDraft = () => save('Draft');
+    const handleConfirm = () => save('Approved');
 
     // ── UI ──────────────────────────────────────────────────────────────────
     const lbl = 'block mb-1 text-[12px] font-medium text-neutral-700';
@@ -574,7 +611,9 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
 
             {activeTab === 'items' && (
                 <>
-                    {waitingForPrices && <p className="text-sm text-neutral-600" role="status">Checking supplier prices…</p>}
+                    {waitingForPrices && <p className="text-sm text-neutral-600" role="status">
+                        {queuedSave ? 'Checking supplier prices… the order will save as soon as they load.' : 'Checking supplier prices…'}
+                    </p>}
                     {priceLookupFailed && <div className="flex items-center gap-2 text-sm text-danger-700" role="alert">
                         Could not load supplier prices. Retry or enter a price for each new item.
                         <Button size="sm" variant="secondary" text="Retry" onClick={() => void supplierPrices.refetch()} />
@@ -628,17 +667,17 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             <DocumentFormLayout
                 title={isReceivedOrder ? 'Purchase Order Settings' : isEdit ? 'Edit Purchase Order' : 'New Purchase Order'}
                 dirty={dirty}
-                saving={saving}
+                saving={saving || queuedSave !== null}
                 onBack={goBack}
                 backLabel="Purchase Orders"
                 onPrint={() => setIsPrintOpen(true)}
                 printDisabled={isEdit && !editingPO}
                 onSaveDraft={isReceivedOrder ? undefined : handleSaveDraft}
-                primaryLabel={isReceivedOrder ? 'Save order settings' : 'Save & send to vendor'}
-                primaryIcon={isReceivedOrder ? undefined : <Send size={13} />}
+                primaryLabel={isReceivedOrder ? 'Save order settings' : PO_APPROVE_LABEL}
+                primaryIcon={isReceivedOrder ? undefined : <CheckCircle2 size={13} />}
                 onPrimary={handleConfirm}
                 primaryOptions={isReceivedOrder ? undefined : [
-                    { label: 'Save & send to vendor', hint: 'Approve the PO', onClick: handleConfirm },
+                    { label: PO_APPROVE_LABEL, hint: PO_APPROVE_HINT, onClick: handleConfirm },
                     { label: 'Save as draft', hint: 'Keep editable', onClick: handleSaveDraft },
                 ]}
                 main={main}

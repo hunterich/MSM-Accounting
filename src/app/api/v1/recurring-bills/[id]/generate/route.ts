@@ -1,5 +1,5 @@
 import { recurringBillAmounts } from '@/lib/recurring-document-totals';
-import { nextNumber } from '@/lib/api-utils';
+import { nextNumber, logAuditTx } from '@/lib/api-utils';
 import { advisoryLockKey } from '@/lib/advisory-lock';
 import { nextRecurringDate } from '@/lib/billing-calendar';
 import { NextRequest } from 'next/server';
@@ -132,21 +132,21 @@ export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, asy
 
     // Reflect the held status so callers don't show the bill as live (OPEN)
     // when it was actually routed for approval.
-    return {
+    const saved = {
       billId: bill.id,
       billNumber: bill.number,
       nextRunDate: newNextRunDate,
       status: heldForApproval ? 'PENDING_APPROVAL' : template.autoPost ? 'OPEN' : 'DRAFT',
     };
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Bill',
-    entityId: result.billId,
-    action: 'CREATE',
-    payload: { number: result.billNumber, recurringBillId: id, source: 'MANUAL_GENERATE' },
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'Bill',
+      entityId: saved.billId,
+      action: 'CREATE',
+      payload: { number: saved.billNumber, recurringBillId: id, source: 'MANUAL_GENERATE' },
+    });
+    return saved;
   });
 
   return ok(result, 201);

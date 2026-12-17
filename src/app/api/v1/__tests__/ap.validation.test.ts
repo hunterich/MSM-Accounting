@@ -38,6 +38,7 @@ vi.mock('@/lib/prisma', () => ({
       create: vi.fn(),
     },
     $transaction: vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
+      auditLog: { create: vi.fn() },
       bill: { create: vi.fn(), findUnique: vi.fn() },
       billLine: { createMany: vi.fn() },
       billAttachment: { create: vi.fn() },
@@ -80,6 +81,7 @@ vi.mock('@/lib/account-defaults', () => ({
 
 import { prisma } from '@/lib/prisma';
 import { GET as getBills, POST as createBill } from '../bills/route';
+import { withAuditLog } from './audit-tx-stub';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -157,7 +159,7 @@ describe('POST /api/v1/bills — validation', () => {
     };
 
     vi.mocked(prisma.$transaction).mockImplementationOnce(
-      async (callback: (tx: any) => Promise<unknown>) => callback(mockTx),
+      async (callback: (tx: any) => Promise<unknown>) => callback(withAuditLog(mockTx)),
     );
 
     const res = await createBill(makeReq('/api/v1/bills', 'org-a', 'POST', validBillPayload));

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { ApiError, ok, err, requireAuth, logAudit } from '@/lib/api-utils';
+import { ApiError, ok, err, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission, authActor } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
 import { updateRoleInputSchema } from '@/types/api';
@@ -108,8 +108,8 @@ export const PUT = withPermission({ module: 'SETTINGS', action: 'edit' }, async 
         });
       }
     }
+    await logAuditTx(tx, { orgId, actorId: userId, entityType: 'Role', entityId: id, action: 'UPDATE', payload: { name: d.name } });
   });
-  logAudit({ orgId, actorId: userId, entityType: 'Role', entityId: id, action: 'UPDATE', payload: { name: d.name } });
   const updated = await prisma.role.findUnique({ where: { id }, include: { permissions: true } });
   return ok(updated);
 });
@@ -127,7 +127,9 @@ export const DELETE = withPermission({ module: 'SETTINGS', action: 'delete' }, a
   if (!role) return err('Role not found', 404);
   if (role.roleType === 'ADMIN') return err('The Admin role cannot be deleted', 409);
   if (role._count.memberships > 0) return err('Reassign users off this role before deleting it', 409);
-  await prisma.role.delete({ where: { id } });
-  logAudit({ orgId, actorId: userId, entityType: 'Role', entityId: id, action: 'DELETE', payload: { name: role.name } });
+  await prisma.$transaction(async (tx) => {
+    await tx.role.delete({ where: { id } });
+    await logAuditTx(tx, { orgId, actorId: userId, entityType: 'Role', entityId: id, action: 'DELETE', payload: { name: role.name } });
+  });
   return ok({ id });
 });

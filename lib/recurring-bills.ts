@@ -3,7 +3,7 @@ import { nextNumber } from '@/lib/api-utils';
 import { billingDay, nextRecurringDate } from './billing-calendar';
 import { advisoryLockKey } from './advisory-lock';
 import { prisma } from '@/lib/prisma';
-import { logAudit } from '@/lib/api-utils';
+import { logAuditTx } from '@/lib/api-utils';
 import { routeForApproval } from '@/lib/approval/engine';
 import { resolveRequesterId } from '@/lib/approval/requester';
 import { postBillToLedger } from '@/lib/bill-posting';
@@ -25,6 +25,7 @@ async function generateFromTemplate(
   userId: string,
   today: Date,
   expectedRunDate: Date,
+  actorId: string | null,
 ): Promise<GenerateResult> {
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -112,6 +113,16 @@ async function generateFromTemplate(
         },
       });
 
+      // Audit row commits with the generated document (issue #237).
+      await logAuditTx(tx, {
+        orgId,
+        actorId,
+        entityType: 'Bill',
+        entityId: bill.id,
+        action: 'CREATE',
+        payload: { number: bill.number, recurringBillId: template.id, source: 'CRON' },
+      });
+
       return { billId: bill.id, billNumber: bill.number };
     });
 
@@ -141,7 +152,7 @@ export async function runDueRecurringBills(orgId: string, actorId: string | null
     if (!templates.length) break;
     requesterId ??= await resolveRequesterId(orgId, actorId, 'recurring bills');
     for (const t of templates) results.push({ status: 'fulfilled',
-      value: await generateFromTemplate(orgId, t.id, requesterId, today, t.nextRunDate) });
+      value: await generateFromTemplate(orgId, t.id, requesterId, today, t.nextRunDate, actorId) });
     cursor = templates[templates.length - 1].id;
     if (templates.length < 100) break;
   }
@@ -155,18 +166,6 @@ export async function runDueRecurringBills(orgId: string, actorId: string | null
       if (r.ok && 'skipped' in r) continue;
       if (r.ok) {
         generated.push(r.billNumber);
-        logAudit({
-          orgId,
-          actorId,
-          entityType: 'Bill',
-          entityId: r.billId,
-          action: 'CREATE',
-          payload: {
-            number: r.billNumber,
-            recurringBillId: r.templateId,
-            source: 'CRON',
-          },
-        });
       } else {
         errors.push({ templateId: r.templateId, error: r.error });
       }

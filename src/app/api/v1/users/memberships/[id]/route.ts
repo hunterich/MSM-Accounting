@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { ApiError, ok, requireAuth, logAudit } from '@/lib/api-utils';
+import { ApiError, ok, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { corsPreflightResponse } from '@/lib/cors';
 import { advisoryLockKey } from '@/lib/advisory-lock';
@@ -59,16 +59,16 @@ export const DELETE = withPermission({ module: 'SETTINGS', action: 'edit' }, asy
       where: { id: membership.id },
       data: { isActive: false },
     });
+    await logAuditTx(tx, {
+      orgId,
+      actorId,
+      entityType: 'UserOrganization',
+      entityId: membership.id,
+      action: 'DELETE',
+      payload: { userId: membership.userId },
+    });
     return { id: membership.id, userId: membership.userId };
   });
 
-  logAudit({
-    orgId,
-    actorId,
-    entityType: 'UserOrganization',
-    entityId: removed.id,
-    action: 'DELETE',
-    payload: { userId: removed.userId },
-  });
   return ok({ id: removed.id, isActive: false });
 });

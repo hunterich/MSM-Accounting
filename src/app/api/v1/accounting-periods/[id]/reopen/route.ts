@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, logAudit, ok, requireAuth } from '@/lib/api-utils';
+import { ApiError, ok, requireAuth, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 
 export const runtime = 'nodejs';
@@ -52,22 +52,21 @@ export const POST = withPermission({ module: 'SETTINGS', action: 'edit' }, async
       where: { id, organizationId: orgId },
       data: { status: 'OPEN', isLocked: false, closedAt: null, closedById: null },
     });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: userId,
+      entityType: 'AccountingPeriod',
+      entityId: id,
+      action: 'UPDATE',
+      // The stamp is cleared on the row, so record who it named before this ran —
+      // otherwise the audit trail loses who had closed the period.
+      payload: {
+        action: 'reopen',
+        previouslyClosedById: period.closedById,
+        previouslyClosedAt: period.closedAt?.toISOString() ?? null,
+      },
+    });
     return { updated: row, previousCloser: { id: period.closedById, at: period.closedAt } };
-  });
-
-  logAudit({
-    orgId,
-    actorId: userId,
-    entityType: 'AccountingPeriod',
-    entityId: id,
-    action: 'UPDATE',
-    // The stamp is cleared on the row, so record who it named before this ran —
-    // otherwise the audit trail loses who had closed the period.
-    payload: {
-      action: 'reopen',
-      previouslyClosedById: previousCloser.id,
-      previouslyClosedAt: previousCloser.at?.toISOString() ?? null,
-    },
   });
 
   return ok(updated);

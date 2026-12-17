@@ -19,8 +19,8 @@ describe('report workspace tabs', () => {
     });
 
     it('labels tabs with their period so side-by-side tabs are distinguishable', () => {
-        expect(reportTabTitle(report, october)).toBe('Sales by Customer · 01/10/2026–08/10/2026');
-        expect(reportTabTitle(report, { type: 'by-customer', asOfDate: '2026-10-08' } as ReportParams)).toBe('Sales by Customer · 08/10/2026');
+        expect(reportTabTitle(report, october)).toBe('Sales by Customer · 1 Oct 2026 – 8 Oct 2026');
+        expect(reportTabTitle(report, { type: 'by-customer', asOfDate: '2026-10-08' } as ReportParams)).toBe('Sales by Customer · 8 Oct 2026');
         expect(reportTabTitle(report, undefined)).toBe('Sales by Customer');
     });
 });

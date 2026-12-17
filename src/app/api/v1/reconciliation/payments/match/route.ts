@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ok, err, requireOrg, logAudit, ApiError } from '@/lib/api-utils';
+import { ok, err, requireOrg, ApiError, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { bankCashJournal, recordedBankCashAmount } from '@/lib/bank-amounts';
 
@@ -45,15 +45,14 @@ export const POST = withPermission({ module: 'BANKING', action: 'edit' }, async 
       where: { id: bankTransactionId, organizationId: orgId },
       data: { reference: `${paymentType}-MATCH:${paymentId}`, status: 'MATCHED' },
     });
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'PaymentReconciliation',
-    entityId: bankTransactionId,
-    action: 'UPDATE',
-    payload: { paymentType, paymentId, bankTransactionId },
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'PaymentReconciliation',
+      entityId: bankTransactionId,
+      action: 'UPDATE',
+      payload: { paymentType, paymentId, bankTransactionId },
+    });
   });
 
   return ok({ matched: true, paymentType, paymentId, bankTransactionId });

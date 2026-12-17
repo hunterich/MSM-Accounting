@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
-import { ApiError, logAudit, ok, requireOrg } from '@/lib/api-utils';
+import { ApiError, ok, requireOrg, logAuditTx } from '@/lib/api-utils';
 import { withPermission } from '@/lib/authz';
 import { lockAssetPurchases } from '@/lib/asset-purchases';
 import { z } from 'zod';
@@ -40,16 +40,16 @@ export const POST = withPermission({ module: 'GL_JOURNAL', action: 'create' }, a
       const accumulated = await tx.account.findFirst({ where: { id: asset.category.accumDepAccountId ?? '', organizationId: orgId, isActive: true, isPostable: true, type: 'ASSET' } });
       if (!expense || !accumulated) throw new ApiError('Set active depreciation-expense and accumulated-depreciation accounts on the category first.', 422);
     }
-    return tx.asset.update({ where: { id }, data: { status: 'ACTIVE', readyForUseDate }, include: { category: true } });
-  });
-
-  logAudit({
-    orgId,
-    actorId: req.headers.get('x-user-id'),
-    entityType: 'Asset',
-    entityId: id,
-    action: 'UPDATE',
-    payload: { action: 'activate', assetNo: updated.assetNo, readyForUseDate: input.data.readyForUseDate },
+    const saved = await tx.asset.update({ where: { id }, data: { status: 'ACTIVE', readyForUseDate }, include: { category: true } });
+    await logAuditTx(tx, {
+      orgId,
+      actorId: req.headers.get('x-user-id'),
+      entityType: 'Asset',
+      entityId: id,
+      action: 'UPDATE',
+      payload: { action: 'activate', assetNo: saved.assetNo, readyForUseDate: input.data.readyForUseDate },
+    });
+    return saved;
   });
 
   return ok(updated);

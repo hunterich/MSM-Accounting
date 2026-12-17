@@ -11,7 +11,7 @@ import { reverseInvoicePosting } from '@/lib/repost';
 import { postPurchaseReturnOnApproval } from '@/lib/purchase-return-posting';
 import { lockInventoryItems } from '@/lib/inventory-costing';
 import { prisma, createTestOrg, createCustomer, createVendor, createItem, cleanupOrg, disconnect,
-  accountBalance, assertInventoryReconciled, assertTrialBalanced, type TestOrg } from './harness';
+  accountBalance, assertInventoryReconciled, assertTrialBalanced, type TestOrg, TEST_ACTOR_ID } from './harness';
 
 afterAll(disconnect);
 const DATE = new Date('2026-07-10');
@@ -123,7 +123,7 @@ describe('stock adjustments share inventory transaction locks', () => {
       const settledCount = countResult.then(() => undefined, error => error);
       const blockerPid = await ready.promise;
       requestResult = createAdjustment(new NextRequest('http://localhost/api/v1/stock-adjustments', {
-        method: 'POST', headers: { 'x-org-id': org.orgId, 'x-user-id': 'stock-lock-test', 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
+        method: 'POST', headers: { 'x-org-id': org.orgId, 'x-user-id': TEST_ACTOR_ID, 'x-role-type': 'ADMIN', 'content-type': 'application/json' },
         body: JSON.stringify({ date: '2026-07-10', type: 'QUANTITY', reason: 'Concurrent count', status: 'APPROVED',
           lines: [{ itemId, oldQty: 0, newQty: 2, qtyDiff: 2, unitCost: 100 }] }),
       }));
