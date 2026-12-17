@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, Check, Plus } from 'lucide-react';
 import { rankOptions } from './searchableSelectMatch';
@@ -24,17 +24,28 @@ interface SearchableSelectProps {
      *  overflow-hidden parent (e.g. a list inside a modal) can't clip it.
      *  Opens upward when there isn't room below. */
     portal?: boolean;
+    /**
+     * Make the closed control reachable by keyboard: Tab focuses it, Enter,
+     * Space or ArrowDown opens the list, Enter in the search box picks the
+     * top match. Off by default so existing forms keep their tab order.
+     */
+    focusable?: boolean;
+    /** Accessible name for the focusable control (defaults to the placeholder). */
+    ariaLabel?: string;
+    /** Receives the control element, e.g. for a dialog's initial focus. */
+    triggerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 const MENU_MAX = 320; // px — search box + list
 
-const SearchableSelect = ({ options, value, onChange, placeholder = "Select...", label, onAddNew, footerAction, disabled = false, className = '', portal = false }: SearchableSelectProps): React.ReactElement => {
+const SearchableSelect = ({ options, value, onChange, placeholder = "Select...", label, onAddNew, footerAction, disabled = false, className = '', portal = false, focusable = false, ariaLabel, triggerRef: externalTriggerRef }: SearchableSelectProps): React.ReactElement => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const wrapperRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLDivElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+    const menuId = useId();
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -81,10 +92,46 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
 
     const selectedOption = options.find(opt => opt.value === value);
 
+    const setTriggerRef = (el: HTMLDivElement | null): void => {
+        triggerRef.current = el;
+        if (externalTriggerRef) externalTriggerRef.current = el;
+    };
+
     const handleSelect = (val: string): void => {
         onChange(val);
         setIsOpen(false);
         setSearchTerm('');
+        if (focusable) triggerRef.current?.focus();
+    };
+
+    const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+        if (disabled || isOpen) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            setIsOpen(true);
+        }
+    };
+
+    // Keyboard inside the open list's search box (focusable mode only).
+    // Enter picks the top match. Escape closes the list and returns to the
+    // control without closing a surrounding dialog. Tab closes the list and
+    // moves on from the control; Shift+Tab closes it and stays on the control.
+    const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+        if (e.key === 'Enter' && filteredOptions[0]) {
+            e.preventDefault();
+            handleSelect(filteredOptions[0].value);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsOpen(false);
+            triggerRef.current?.focus();
+        } else if (e.key === 'Tab') {
+            setIsOpen(false);
+            // A surrounding dialog already wrapped focus to its other end.
+            if (e.nativeEvent.defaultPrevented) return;
+            triggerRef.current?.focus();
+            if (e.shiftKey) e.preventDefault();
+        }
     };
 
     const handleAddNew = (): void => {
@@ -100,9 +147,19 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
             {label && <label className="block mb-2 text-sm font-semibold text-neutral-700">{label}</label>}
 
             <div
-                ref={triggerRef}
+                ref={setTriggerRef}
                 onClick={() => !disabled && setIsOpen(!isOpen)}
-                className={`border rounded-md px-3 bg-neutral-0 flex justify-between items-center cursor-pointer min-h-10 transition-all duration-200 ${isOpen ? 'shadow-[0_0_0_2px_var(--color-primary-100)] border-primary-500' : 'border-neutral-300'} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
+                {...(focusable && {
+                    tabIndex: disabled ? -1 : 0,
+                    role: 'combobox',
+                    'aria-haspopup': 'listbox' as const,
+                    'aria-expanded': isOpen,
+                    'aria-controls': isOpen ? menuId : undefined,
+                    'aria-disabled': disabled || undefined,
+                    'aria-label': ariaLabel ?? placeholder,
+                    onKeyDown: handleTriggerKeyDown,
+                })}
+                className={`border rounded-md px-3 bg-neutral-0 flex justify-between items-center cursor-pointer min-h-10 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1 ${isOpen ? 'shadow-[0_0_0_2px_var(--color-primary-100)] border-primary-500' : 'border-neutral-300'} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
             >
                 <span className={`text-[0.95rem] ${selectedOption ? 'text-neutral-800' : 'text-neutral-400'}`}>
                     {selectedOption ? selectedOption.label : placeholder}
@@ -113,6 +170,10 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
             {isOpen && !disabled && (() => { const menu = (
                 <div
                     ref={menuRef}
+                    id={focusable ? menuId : undefined}
+                    // Tells an enclosing focus-trapping dialog that this open list
+                    // handles its own Tab and Escape (it may be portaled outside).
+                    data-modal-popup={focusable ? '' : undefined}
                     style={portal ? menuStyle : undefined}
                     className={`${portal ? 'z-[1100]' : 'absolute top-full left-0 right-0 mt-1 z-[100]'} bg-neutral-0 border border-neutral-300 rounded-md shadow-lg`}
                 >
@@ -124,6 +185,7 @@ const SearchableSelect = ({ options, value, onChange, placeholder = "Select...",
                                 placeholder="Search..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
+                                onKeyDown={focusable ? handleSearchKeyDown : undefined}
                                 autoFocus
                                 className="w-full py-1.5 px-2 pl-7 border border-neutral-300 rounded text-[0.9rem] outline-none focus:border-primary-500"
                             />
