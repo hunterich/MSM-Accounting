@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/apiClient';
+import DataLoadError from '../../components/UI/DataLoadError';
 import Card from '../../components/UI/Card';
 import Table, { TableColumn } from '../../components/UI/Table';
 import Button from '../../components/UI/Button';
@@ -15,7 +16,7 @@ interface ReconciliationData {
 }
 
 const BankReconciliation: React.FC = () => {
-  const { data, isLoading } = useQuery<ReconciliationData>({
+  const { data, isError, isFetching, isLoading, refetch } = useQuery<ReconciliationData>({
     queryKey: ['reports', 'bank-reconciliation'],
     queryFn: () => api.get('/api/v1/reports/banking', { type: 'reconciliation-summary' }),
   });
@@ -124,33 +125,41 @@ const BankReconciliation: React.FC = () => {
           <h1 className="text-xl font-semibold text-neutral-900">Bank Reconciliation</h1>
           <p className="text-sm text-neutral-500 mt-0.5">Book balance vs statement balance per bank account</p>
         </div>
-        <Button variant="secondary" size="sm" onClick={handleExport} disabled={!rows.length}>
+        <Button variant="secondary" size="sm" onClick={handleExport} disabled={isError || isLoading || !rows.length}>
           <Download size={14} className="mr-1" /> Export CSV
         </Button>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <Card className="p-4">
-          <div className="text-sm text-neutral-500">Bank Accounts</div>
-          <div className="text-2xl font-bold mt-1">{summary.totalAccounts}</div>
-        </Card>
-        <Card className="p-4 border-amber-200 bg-amber-50">
-          <div className="text-sm text-amber-600">Unmatched Lines</div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">{summary.totalUnmatched}</div>
-        </Card>
-        <Card className="p-4 border-amber-200 bg-amber-50">
-          <div className="text-sm text-amber-600">Unmatched Amount</div>
-          <div className="text-2xl font-bold text-amber-700 mt-1">{formatIDR(summary.totalUnmatchedAmount)}</div>
-        </Card>
-      </div>
+      {isError ? (
+        <DataLoadError resource="bank reconciliation report" retry={() => { void refetch(); }} retrying={isFetching} />
+      ) : (
+        <>
+          {!isLoading && (
+            <div className="grid grid-cols-3 gap-4">
+              <Card className="p-4">
+                <div className="text-sm text-neutral-500">Bank Accounts</div>
+                <div className="text-2xl font-bold mt-1">{summary.totalAccounts}</div>
+              </Card>
+              <Card className="p-4 border-amber-200 bg-amber-50">
+                <div className="text-sm text-amber-600">Unmatched Lines</div>
+                <div className="text-2xl font-bold text-amber-700 mt-1">{summary.totalUnmatched}</div>
+              </Card>
+              <Card className="p-4 border-amber-200 bg-amber-50">
+                <div className="text-sm text-amber-600">Unmatched Amount</div>
+                <div className="text-2xl font-bold text-amber-700 mt-1">{formatIDR(summary.totalUnmatchedAmount)}</div>
+              </Card>
+            </div>
+          )}
 
-      <Card>
-        <Table<BankReconciliationRow>
-          columns={columns}
-          data={rows}
-          isLoading={isLoading}
-        />
-      </Card>
+          <Card>
+            <Table<BankReconciliationRow>
+              columns={columns}
+              data={rows}
+              isLoading={isLoading}
+            />
+          </Card>
+        </>
+      )}
     </div>
   );
 };

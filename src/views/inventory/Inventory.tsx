@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import DataLoadError from '../../components/UI/DataLoadError';
 import Card from '../../components/UI/Card';
 import Table, { TableColumn, type TableSort } from '../../components/UI/Table';
 import Button from '../../components/UI/Button';
@@ -75,7 +76,7 @@ const Inventory = () => {
         }
         return f;
     }, [debouncedSearch, categoryFilter, statusFilter, activationFilter, sort]);
-    const { data: itemsResult, isLoading } = useItems({ ...listFilters, page, limit: PAGE_SIZE });
+    const { data: itemsResult, isError, isFetching, isLoading, refetch } = useItems({ ...listFilters, page, limit: PAGE_SIZE });
     const { data: itemCategories = [] } = useItemCategories();
     // API normalizer already computes stock, cost, price, and status
     const filteredItems = (itemsResult?.data ?? []) as InventoryItem[];
@@ -163,7 +164,7 @@ const Inventory = () => {
                     <button
                         className="btn btn-secondary flex items-center gap-1"
                         title="Export all matching items as CSV"
-                        disabled={exporting}
+                        disabled={exporting || isError || isLoading}
                         onClick={() => { void handleExport(); }}
                     >
                         <Download size={16} />
@@ -235,18 +236,22 @@ const Inventory = () => {
             </div>
 
             <Card padding={false}>
-                <Table
-                    sort={sort}
-                    onSortChange={setSort}
-                    columns={columns as TableColumn<Record<string, unknown>>[]}
-                    data={filteredItems as unknown as Record<string, unknown>[]}
-                    onRowClick={(row) => openItem(row as unknown as InventoryItem, 'view')}
-                    showCount
-                    countLabel="items"
-                    isLoading={isLoading}
-                    loadingLabel="Loading inventory items..."
-                />
-                {totalPages > 1 && (
+                {isError ? (
+                    <DataLoadError resource="inventory items" retry={() => { void refetch(); }} retrying={isFetching} />
+                ) : (
+                    <Table
+                        sort={sort}
+                        onSortChange={setSort}
+                        columns={columns as TableColumn<Record<string, unknown>>[]}
+                        data={filteredItems as unknown as Record<string, unknown>[]}
+                        onRowClick={(row) => openItem(row as unknown as InventoryItem, 'view')}
+                        showCount
+                        countLabel="items"
+                        isLoading={isLoading}
+                        loadingLabel="Loading inventory items..."
+                    />
+                )}
+                {!isError && !isLoading && totalPages > 1 && (
                     <div className="flex items-center justify-between px-4 py-2 border-t border-neutral-200 text-sm">
                         <span className="text-neutral-500">{total.toLocaleString()} items total</span>
                         <div className="flex gap-2">
