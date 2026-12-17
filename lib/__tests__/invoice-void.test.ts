@@ -1,7 +1,7 @@
 /**
  * voidInvoice reverses the invoice's AR + COGS journal entries (resolved by
  * memo), un-consumes the sold stock, and marks the invoice VOID. Refuses
- * unposted, already-void, paid, or receipt-allocated invoices, and non-zero
+ * unposted, already-void, paid, receipt-allocated or returned invoices, and non-zero
  * invoices that have no sales posting of their own to reverse.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -26,6 +26,7 @@ function makeTx(invoice: any, entries: any[] = []) {
       updateMany: vi.fn(async () => ({ count: 1 })),
     },
     journalEntry: { findMany: vi.fn(async () => entries) },
+    salesOrder: { updateMany: vi.fn(async () => ({ count: 0 })) },
   };
 }
 const sent = (over: any = {}) => ({ id: 'inv-1', number: 'INV-0001', status: 'SENT', totalAmount: 1000, paymentAllocations: [], ...over });
@@ -52,6 +53,19 @@ describe('voidInvoice', () => {
       where: expect.objectContaining({ status: { not: 'VOID' } }),
       data: { status: 'VOID' },
     });
+    // A sales order converted into this invoice is handed back for re-invoicing.
+    expect(tx.salesOrder.updateMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-a', invoiceId: 'inv-1', status: 'INVOICED' },
+      data: { status: 'CONFIRMED', invoiceId: null },
+    });
+  });
+
+  it('refuses an invoice with a sales return — void or delete the return first', async () => {
+    const tx = makeTx(sent({ salesReturns: [{ id: 'srn-1' }] }), [{ id: 'je-ar', memo: 'Sales recognition: INV-0001' }]);
+    await expect(voidInvoice(tx as never, 'org-a', 'inv-1', { date: DATE })).rejects.toThrow(/sales returns/i);
+    expect(tx.salesInvoice.updateMany).not.toHaveBeenCalled();
+    expect(restoreConsumedLayers).not.toHaveBeenCalled();
+    expect(reverseJournalEntry).not.toHaveBeenCalled();
   });
 
   it('throws 404 when the invoice does not exist', async () => {

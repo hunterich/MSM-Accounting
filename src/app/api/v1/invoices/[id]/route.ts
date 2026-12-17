@@ -6,6 +6,7 @@ import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { AccessError, applyInvoiceAccessScope, getInvoiceAccessContext } from '@/lib/document-access';
 import { postInvoiceSend } from '@/lib/invoice-send-posting';
+import { releaseInvoicedSalesOrders } from '@/lib/invoice-void';
 import { assertStoredDocumentOffsets } from '@/lib/document-offset-accounts';
 import { assertInvoiceSalesPosting, findInvoicePostingEntries } from '@/lib/invoice-posting-entries';
 import { reverseInvoicePosting } from '@/lib/repost';
@@ -15,7 +16,7 @@ import { assertItemsActive } from '@/lib/item-availability';
 import { lockInventoryItems, assertCorrectedSalesValue } from '@/lib/inventory-costing';
 import { calculateInvoiceTotals, sameInvoiceLinePricing } from '@/lib/invoice-totals';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
-import { createInvoiceInputSchema, updateInvoiceAmountsSchema } from '@/types/api';
+import { createInvoiceInputSchema, updateInvoiceAmountsSchema, updateInvoiceHeaderSchema, type UpdateInvoiceHeader } from '@/types/api';
 import { requireMultipleWarehouses, requireWarehouse } from '@/lib/warehouse-access';
 
 export const runtime = 'nodejs';
@@ -73,29 +74,35 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
     }
 
     const body = await req.json();
-    const {
-      lines: _lines, charges: _charges, discountPct: _discountPct,
-      taxEnabled: _taxEnabled, taxInclusive: _taxInclusive, taxRate: _taxRate,
-      subtotal, discountAmount, taxAmount, totalAmount, warehouseId, warehouse: _warehouse, ...header
-    } = body;
-    delete header.organizationId;
-    delete header.createdById;
-    delete header.postingTracked;
-    delete header.postingJournalIds;
-    const warehouseInput = createInvoiceInputSchema.shape.warehouseId.safeParse(warehouseId);
-    if (!warehouseInput.success) throw new ApiError('Select a valid warehouse.', 400);
-    if (warehouseInput.data !== undefined) header.warehouseId = warehouseInput.data;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError('Invalid invoice payload', 400);
+    const { subtotal, discountAmount, taxAmount, totalAmount, warehouseId } = body;
 
     // Voiding a posted invoice must reverse its journal entries and restore the
     // sold stock — that only happens through the dedicated endpoint. A bare
     // status flip here would leave the GL + inventory wrong (the bug this guards).
     // Checked before any DB work so a rejected void is a cheap 422.
-    if (String(header.status ?? '').toUpperCase() === 'VOID') {
+    if (String(body.status ?? '').toUpperCase() === 'VOID') {
       return withCors(NextResponse.json(
         { error: 'Void a posted invoice through POST /api/v1/invoices/:id/void' },
         { status: 422 },
       ));
     }
+
+    // Only whitelisted header columns reach the update: the body is never spread
+    // into Prisma, so it cannot carry nested relation writes (createdBy, customer,
+    // organization …) or bookkeeping columns.
+    const headerParsed = updateInvoiceHeaderSchema.safeParse(body);
+    if (!headerParsed.success) throw new ApiError(headerParsed.error.issues[0]?.message || 'Invalid invoice payload', 400);
+    const header: UpdateInvoiceHeader & { warehouseId?: string } = headerParsed.data;
+    const warehouseInput = createInvoiceInputSchema.shape.warehouseId.safeParse(warehouseId);
+    if (!warehouseInput.success) throw new ApiError('Select a valid warehouse.', 400);
+    if (warehouseInput.data !== undefined) header.warehouseId = warehouseInput.data;
+    const headerData = {
+      ...header,
+      ...(header.issueDate !== undefined && { issueDate: new Date(header.issueDate) }),
+      ...(header.dueDate !== undefined && { dueDate: header.dueDate ? new Date(header.dueDate) : null }),
+      ...(header.shippingDate !== undefined && { shippingDate: header.shippingDate ? new Date(header.shippingDate) : null }),
+    };
 
     const parsed = updateInvoiceAmountsSchema.safeParse(body);
     if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message || 'Invalid invoice amounts', 400);
@@ -127,7 +134,10 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
         throw new AccessError('Invoice not found', 404);
       }
 
-      if (isStatusOnlyUpdate && header.status !== existing.status && !(existing.status === 'DRAFT' && header.status === 'SENT')) {
+      // Status changes here are limited to the DRAFT → SENT send, whatever else
+      // the request carries; PAID/OVERDUE/VOID/approval states belong to their
+      // own actions (an unposted DRAFT must never become an open receivable).
+      if (header.status && header.status !== existing.status && !(existing.status === 'DRAFT' && header.status === 'SENT')) {
         throw new AccessError('Invoice status is managed by sending, settlement or voiding; use the corresponding action.', 422);
       }
       if (header.customerId && !await tx.customer.findFirst({ where: { id: header.customerId, organizationId: orgId }, select: { id: true } })) {
@@ -240,7 +250,7 @@ export const PUT = withPermission({ module: 'AR_INVOICES', action: 'edit' }, asy
       await tx.salesInvoice.update({
         where: { id },
         data: {
-          ...(isNotesOnlyUpdate ? { notes: header.notes } : header),
+          ...(isNotesOnlyUpdate ? { notes: header.notes } : headerData),
           ...(amounts && {
             subtotal: amounts.subtotal, discountPct: amounts.discountPct, discountAmount: amounts.discountAmount,
             taxEnabled: amounts.taxEnabled, taxInclusive: amounts.taxInclusive, taxRate: amounts.taxRate,
@@ -359,6 +369,7 @@ export const DELETE = withPermission({ module: 'AR_INVOICES', action: 'delete' }
 
     await prisma.$transaction(async (tx) => {
       await tx.salesInvoice.update({ where: { id, organizationId: orgId }, data: { deletedAt: new Date() } });
+      await releaseInvoicedSalesOrders(tx, orgId, id);
       await logAuditTx(tx, { orgId: orgId!, actorId: _req.headers.get('x-user-id'), entityType: 'SalesInvoice', entityId: id, action: 'DELETE', payload: null });
     });
     return withCors(NextResponse.json({ deleted: true }));
