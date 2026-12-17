@@ -323,7 +323,11 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     const validate = (): boolean => {
         if (!vendorId) { setActiveTab('items'); window.alert('Select a vendor first.'); return false; }
         if (!orderDate) { window.alert('Enter an order date.'); return false; }
-        if (waitingForPrices || priceLookupFailed) { setActiveTab('items'); return false; }
+        if (priceLookupFailed) {
+            setActiveTab('items');
+            window.alert('Could not load supplier prices for this order date. Retry, or enter a price for each new item.');
+            return false;
+        }
         if (purchaseSettingsLoading || !orgSettings) { window.alert('Purchase settings are not loaded yet. Try again after they load.'); return false; }
         if (!Number.isInteger(autoCloseDays) || autoCloseDays < 0 || autoCloseDays > 3650) {
             setActiveTab('info'); window.alert('Auto-close days must be a whole number from 0 to 3650.'); return false;
@@ -408,15 +412,34 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
         if (workspaceTabId) closeSavedTab(workspaceTabId);
         else goBack();
     };
-    const handleSaveDraft = async () => { if (await persist('Draft') !== null) finishSave(); };
-    const handleConfirm = async () => {
-        const saved = await persist('Approved');
+    // A save requested while supplier prices are still loading (e.g. right after
+    // the order date changes) waits for the lookup and then runs, instead of
+    // being dropped: the prices decide the line amounts that get saved.
+    const [queuedSave, setQueuedSave] = useState<'Draft' | 'Approved' | null>(null);
+    const runSave = async (status: 'Draft' | 'Approved') => {
+        const saved = await persist(status);
         if (saved === null) return;
         // Received-order settings keep their own label; the approve action
         // confirms whatever status the server saved (approved or pending).
-        if (!isReceivedOrder) pushToast(poSavedMessage(saved.number, saved.status), 'success');
+        if (status === 'Approved' && !isReceivedOrder) pushToast(poSavedMessage(saved.number, saved.status), 'success');
         finishSave();
     };
+    const runSaveRef = useRef(runSave);
+    runSaveRef.current = runSave;
+    const save = (status: 'Draft' | 'Approved') => {
+        if (saving || queuedSave) return;
+        if (waitingForPrices) { setActiveTab('items'); setQueuedSave(status); return; }
+        void runSave(status);
+    };
+    useEffect(() => {
+        if (!queuedSave || waitingForPrices) return;
+        setQueuedSave(null);
+        // The ref holds this render's runSave, so it saves with the settled prices
+        // (or reports the failed lookup).
+        void runSaveRef.current(queuedSave);
+    }, [queuedSave, waitingForPrices]);
+    const handleSaveDraft = () => save('Draft');
+    const handleConfirm = () => save('Approved');
 
     // ── UI ──────────────────────────────────────────────────────────────────
     const lbl = 'block mb-1 text-[12px] font-medium text-neutral-700';
@@ -588,7 +611,9 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
 
             {activeTab === 'items' && (
                 <>
-                    {waitingForPrices && <p className="text-sm text-neutral-600" role="status">Checking supplier prices…</p>}
+                    {waitingForPrices && <p className="text-sm text-neutral-600" role="status">
+                        {queuedSave ? 'Checking supplier prices… the order will save as soon as they load.' : 'Checking supplier prices…'}
+                    </p>}
                     {priceLookupFailed && <div className="flex items-center gap-2 text-sm text-danger-700" role="alert">
                         Could not load supplier prices. Retry or enter a price for each new item.
                         <Button size="sm" variant="secondary" text="Retry" onClick={() => void supplierPrices.refetch()} />
@@ -642,7 +667,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             <DocumentFormLayout
                 title={isReceivedOrder ? 'Purchase Order Settings' : isEdit ? 'Edit Purchase Order' : 'New Purchase Order'}
                 dirty={dirty}
-                saving={saving}
+                saving={saving || queuedSave !== null}
                 onBack={goBack}
                 backLabel="Purchase Orders"
                 onPrint={() => setIsPrintOpen(true)}
