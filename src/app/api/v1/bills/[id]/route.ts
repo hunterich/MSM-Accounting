@@ -16,6 +16,8 @@ import { assertItemsActive } from '@/lib/item-availability';
 import { prepareAssetLines, lockAssetPurchases } from '@/lib/asset-purchases';
 import { calculateBillAmounts, normalizeBillLineAmounts } from '@/lib/bill-totals';
 import { roundMoneyDecimal } from '@/lib/money-decimal';
+import { toAccountingDate } from '@/lib/accounting-date';
+import { deriveBillStatus } from '@/lib/bill-overdue';
 
 function isFakturDuplicate(error: unknown): boolean {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') return false;
@@ -40,7 +42,7 @@ export const GET = withPermission(readScope('bills'), async function GET(req: Ne
       include: { vendor: true, lines: { include: { asset: true } }, charges: true, attachments: true },
     });
     if (!bill) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
-    return withCors(NextResponse.json(bill));
+    return withCors(NextResponse.json({ ...bill, status: deriveBillStatus(bill, toAccountingDate()) }));
   } catch (error) {
     return unexpectedErrorResponse(error);
   }

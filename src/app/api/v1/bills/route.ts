@@ -3,7 +3,7 @@
 // BillLine fields: billId, lineNo, description, quantity, unit, price, lineTotal
 // Unique: @@unique([organizationId, number])
 import { NextRequest } from 'next/server';
-import { Prisma } from '@prisma/client';
+import { Prisma, type BillStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse } from '@/lib/cors';
 import { ApiError, err, listResponse, logAudit, ok, parsePaginationParams, requireOrg, parseSortParams, type SortDirection } from '@/lib/api-utils';
@@ -16,6 +16,8 @@ import { routeForApproval } from '@/lib/approval/engine';
 import { withPermission, canOverrideTransactionDate } from '@/lib/authz';
 import { readScope } from '@/lib/authz-read-scopes';
 import { assertItemsActive } from '@/lib/item-availability';
+import { toAccountingDate } from '@/lib/accounting-date';
+import { billStatusWhere, deriveBillStatus } from '@/lib/bill-overdue';
 
 const BILL_SORTS: Record<string, (d: SortDirection) => Prisma.BillOrderByWithRelationInput> = {
   id: (d: SortDirection) => ({ number: d }),
@@ -44,14 +46,15 @@ export async function OPTIONS() {
 export const GET = withPermission(readScope('bills'), async function GET(req: NextRequest) {
   const orgId = requireOrg(req);
   const { searchParams, page, limit } = parsePaginationParams(req, { limit: 20, maxLimit: 100 });
-  const status = searchParams.get('status');
+  const status = searchParams.get('status') as BillStatus | null;
   const search = searchParams.get('search');
   const dateFrom = searchParams.get('dateFrom');
   const dateTo = searchParams.get('dateTo');
   const vendorId = searchParams.get('vendorId');
 
-  const where: any = { organizationId: orgId, deletedAt: null };
-  if (status) where.status = status;
+  const today = toAccountingDate();
+  const where: Prisma.BillWhereInput = { organizationId: orgId, deletedAt: null };
+  if (status) where.AND = [billStatusWhere(status, today)];
   if (search) where.OR = [
     { number: { contains: search, mode: 'insensitive' } },
     { vendor: { name: { contains: search, mode: 'insensitive' } } },
@@ -73,7 +76,7 @@ export const GET = withPermission(readScope('bills'), async function GET(req: Ne
     prisma.bill.count({ where }),
   ]);
 
-  return listResponse(data, total, page, limit);
+  return listResponse(data.map((bill) => ({ ...bill, status: deriveBillStatus(bill, today) })), total, page, limit);
 });
 
 export const POST = withPermission({ module: 'AP_BILLS', action: 'create' }, async function POST(req: NextRequest) {
