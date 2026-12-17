@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatIDR, formatDateID, formatNumber, numberToWordsID, terbilang, humanizeLabel } from '../formatters';
+import { formatIDR, formatIDRFixed, formatDateID, formatNumber, numberToWordsID, terbilang, humanizeLabel } from '../formatters';
 
 describe('formatIDR', () => {
     it('formats a positive integer', () => {
@@ -41,6 +41,25 @@ describe('formatIDR', () => {
     it('handles NaN-coercible input gracefully', () => {
         const result: string = formatIDR('not-a-number');
         expect(result).toContain('0');
+    });
+
+    it('drops ",00" from whole amounts but never hides real cents', () => {
+        const norm = (value: string) => value.replace(/\s/g, ' ');
+        expect(norm(formatIDR(555000))).toBe('Rp 555.000');
+        expect(norm(formatIDR(0))).toBe('Rp 0');
+        expect(norm(formatIDR(300000.5))).toBe('Rp 300.000,50');
+        expect(norm(formatIDR(-0.25))).toBe('-Rp 0,25');
+        // Floating-point noise below a cent is not a cent.
+        expect(norm(formatIDR(0.1 + 0.2 + 99.7))).toBe('Rp 100');
+    });
+});
+
+describe('formatIDRFixed', () => {
+    it('always shows two decimals, for documents and reports', () => {
+        const norm = (value: string) => value.replace(/\s/g, ' ');
+        expect(norm(formatIDRFixed(555000))).toBe('Rp 555.000,00');
+        expect(norm(formatIDRFixed('1234.5'))).toBe('Rp 1.234,50');
+        expect(norm(formatIDRFixed(null))).toBe('Rp 0,00');
     });
 });
 

@@ -281,7 +281,10 @@ for (const kind of ['ar', 'ap'] as const) {
           .toEqual({ status: 'REJECTED', note: 'Wrong discount' });
         expect(await prisma.journalEntry.count({ where: { organizationId: f.org.orgId } })).toBe(entriesBefore);
         expect(await documentStatus(f, doc)).toBe(openStatus);
-        expect(await settlement(f, doc)).toEqual({ paid: 0, owing: 500_000, state: 'OUTSTANDING' });
+        // An unpaid invoice reads as overdue once its due date (30 Sep 2026) has
+        // passed; bills keep their stored status.
+        const unpaidState = kind === 'ar' && Date.now() >= Date.parse('2026-09-30T17:00:00Z') ? 'OVERDUE' : 'OUTSTANDING';
+        expect(await settlement(f, doc)).toEqual({ paid: 0, owing: 500_000, state: unpaidState });
         expect((await aging(f, '2026-09-30')).total).toBe(500_000);
         expect(await ledger(f, '2026-09-30')).toEqual({ control: 500_000, discount: 0, penalty: 0, cash: 0 });
 

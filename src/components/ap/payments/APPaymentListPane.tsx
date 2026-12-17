@@ -19,7 +19,7 @@ import { useModulePermissions } from '../../../hooks/useModulePermissions';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 
 const APPaymentListPane = (): React.ReactElement => {
-    const { canCreate, canEdit, canDelete } = useModulePermissions('ap_payments');
+    const { canEdit, canDelete } = useModulePermissions('ap_payments');
     const { open } = useWorkspaceNav();
     const [searchTerm, setSearchTerm] = useState('');
     const [status, setStatus] = useState('');
@@ -37,7 +37,6 @@ const APPaymentListPane = (): React.ReactElement => {
 
     const openView = (id: string) => open({ kind: 'doc-view', target: { module: 'ap', entity: 'payment', recordId: id, mode: 'view' }, title: id, path: `/ap/payments?paymentId=${id}` });
     const openEdit = (id: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'payment', recordId: id, mode: 'edit' }, title: `Edit ${id}`, path: `/ap/payments/edit?paymentId=${id}` });
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'ap', entity: 'payment', recordId: null, mode: 'create' }, title: 'Pay bills', path: '/ap/payments/new', unique: true });
 
     const handleVoid = (id: string) => { if (!window.confirm('Void this payment? Its journal entry will be reversed and its allocations removed. This cannot be undone.')) return; voidAPPayment.mutate(id, { onError: (e: unknown) => window.alert(e instanceof Error ? e.message : 'Failed to void payment') }); };
 
@@ -78,7 +77,6 @@ const APPaymentListPane = (): React.ReactElement => {
                 actions={
                     <div className="flex gap-2">
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="Pay Bills" size="small" onClick={openNew} />}
                     </div>
                 }
             />

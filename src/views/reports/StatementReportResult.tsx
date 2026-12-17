@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import { type ReportResultProps } from './reportResultHelpers';
 import type { StatementData } from './reportTypes';
 
@@ -33,25 +33,25 @@ export default function StatementReportResult({ activeReport }: ReportResultProp
           <tbody>
             <tr className="bg-neutral-50">
               <td className="p-3 border border-neutral-200 text-neutral-500 italic" colSpan={5}>Saldo Awal</td>
-              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(stmt.openingBalance)}</td>
+              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(stmt.openingBalance)}</td>
             </tr>
             {stmt.rows.map((row, i) => (
               <tr key={i} className="hover:bg-neutral-50">
                 <td className="p-3 border border-neutral-200">{formatDateID(row.date)}</td>
                 <td className="p-3 border border-neutral-200">{row.type}</td>
                 <td className="p-3 border border-neutral-200 font-mono text-xs">{row.number}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.debit ? formatIDR(row.debit) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right">{row.credit ? formatIDR(row.credit) : '—'}</td>
-                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.runningBalance)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.debit ? formatIDRFixed(row.debit) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right">{row.credit ? formatIDRFixed(row.credit) : '—'}</td>
+                <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.runningBalance)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-neutral-50 font-semibold">
               <td className="p-3 border border-neutral-300 text-right" colSpan={3}>Total</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(stmt.summary.totalDebits)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(stmt.summary.totalCredits)}</td>
-              <td className="p-3 border border-neutral-300 text-right text-primary-700">{formatIDR(stmt.summary.closingBalance)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(stmt.summary.totalDebits)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(stmt.summary.totalCredits)}</td>
+              <td className="p-3 border border-neutral-300 text-right text-primary-700">{formatIDRFixed(stmt.summary.closingBalance)}</td>
             </tr>
           </tfoot>
         </table>
@@ -70,11 +70,11 @@ export default function StatementReportResult({ activeReport }: ReportResultProp
             </thead>
             <tbody>
               <tr>
-                <td className="p-2 border border-neutral-200 text-right">{formatIDR(ag.current)}</td>
-                <td className="p-2 border border-neutral-200 text-right">{formatIDR(ag.d1To30)}</td>
-                <td className="p-2 border border-neutral-200 text-right">{formatIDR(ag.d31To60)}</td>
-                <td className="p-2 border border-neutral-200 text-right">{formatIDR(ag.d61To90)}</td>
-                <td className="p-2 border border-neutral-200 text-right">{formatIDR(ag.d90Plus)}</td>
+                <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(ag.current)}</td>
+                <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(ag.d1To30)}</td>
+                <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(ag.d31To60)}</td>
+                <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(ag.d61To90)}</td>
+                <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(ag.d90Plus)}</td>
               </tr>
             </tbody>
           </table>

@@ -21,7 +21,7 @@ import { useModulePermissions } from '../../../hooks/useModulePermissions';
 interface CustomerFilters { category: string; status: string }
 
 const CustomerListPane = (): React.ReactElement => {
-    const { canCreate, canEdit } = useModulePermissions('ar_customers');
+    const { canEdit } = useModulePermissions('ar_customers');
     const { open } = useWorkspaceNav();
     const [searchTerm, setSearchTerm] = useState('');
     const [filters, setFilters] = useState<CustomerFilters>({ category: '', status: '' });
@@ -45,13 +45,6 @@ const CustomerListPane = (): React.ReactElement => {
         title: `Edit ${labelFor(id)}`,
         path: `/ar/customers/edit?id=${id}&mode=edit`,
     });
-    const openNew = () => open({
-        kind: 'doc-form',
-        target: { module: 'ar', entity: 'customer', recordId: null, mode: 'create' },
-        title: 'New customer',
-        path: '/ar/customers/new',
-        unique: true,
-    });
 
     const filterOptions = [
         { key: 'category', label: 'Filter by Category', options: [
@@ -65,7 +58,7 @@ const CustomerListPane = (): React.ReactElement => {
         { key: 'name', label: 'Company Name', sortable: true },
         { key: 'category', label: 'Category', sortable: true },
         { key: 'defaultDiscount', label: 'Discount', align: 'right' as const, render: (val: unknown) => `${val}%` },
-        { key: 'paymentTerms', label: 'Terms', align: 'right' as const, render: (val: unknown) => (val === 0 ? 'Due on Receipt' : `Net ${val}`) },
+        { key: 'paymentTerms', label: 'Terms', render: (val: unknown) => (val === 0 ? 'Due on Receipt' : `Net ${val}`) },
         { key: 'balance', label: 'Open Balance', align: 'right' as const, render: (val: unknown) => formatIDR(val as number) },
         { key: 'status', label: 'Status', render: (val: unknown) => <StatusTag status={val as string} /> },
         { key: 'actions', label: '', render: (_: unknown, row: Record<string, unknown>) => <Button text="Edit" size="small" variant="tertiary" disabled={!canEdit} onClick={(e: React.MouseEvent) => { e.stopPropagation(); openEdit(row['id'] as string); }} /> },
@@ -93,7 +86,6 @@ const CustomerListPane = (): React.ReactElement => {
                 actions={
                     <div className="flex gap-2">
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="New Customer" size="small" onClick={openNew} />}
                     </div>
                 }
             />

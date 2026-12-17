@@ -32,12 +32,17 @@ const filters: Record<string, Record<string, string[]>> = {
   subscriptions: { status: values($Enums.SubscriptionStatus) },
 };
 
+/** Filters whose route accepts a comma-separated list (`status=APPROVED,PARTIAL_RECEIVED`). */
+const multiValue = new Set(['purchase-orders:status']);
+
 /** Validate only known list filters; document/report routes have their own contracts. */
 export function validateListFilters(url: URL): void {
   const catalog = url.pathname.match(/^\/api\/v1\/([^/]+)\/?$/)?.[1];
   if (!catalog) return;
   for (const [key, allowed] of Object.entries(filters[catalog] ?? {})) {
     const value = url.searchParams.get(key);
-    if (value && !allowed.includes(value)) throw new ApiError(`Invalid ${key} filter`, 400);
+    if (!value) continue;
+    const parts = multiValue.has(`${catalog}:${key}`) ? value.split(',') : [value];
+    if (parts.some((part) => !allowed.includes(part))) throw new ApiError(`Invalid ${key} filter`, 400);
   }
 }

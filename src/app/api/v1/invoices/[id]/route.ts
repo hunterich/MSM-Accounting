@@ -17,6 +17,7 @@ import { calculateInvoiceTotals, sameInvoiceLinePricing } from '@/lib/invoice-to
 import { roundMoneyDecimal } from '@/lib/money-decimal';
 import { createInvoiceInputSchema, updateInvoiceAmountsSchema } from '@/types/api';
 import { requireMultipleWarehouses, requireWarehouse } from '@/lib/warehouse-access';
+import { withDerivedInvoiceStatus } from '@/lib/invoice-overdue';
 
 export const runtime = 'nodejs';
 
@@ -28,7 +29,6 @@ function sameInvoiceHeaderValue(submitted: unknown, saved: unknown) {
 export async function OPTIONS() {
   return corsPreflightResponse();
 }
-
 export const GET = withPermission(readScope('invoices'), async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
@@ -49,7 +49,7 @@ export const GET = withPermission(readScope('invoices'), async function GET(_req
       },
     });
     if (!invoice) return withCors(NextResponse.json({ error: 'Not found' }, { status: 404 }));
-    return withCors(NextResponse.json(invoice));
+    return withCors(NextResponse.json(withDerivedInvoiceStatus(invoice)));
   } catch (error) {
     if (error instanceof AccessError) {
       return withCors(NextResponse.json({ error: error.message }, { status: error.status }));

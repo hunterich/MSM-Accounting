@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatIDR } from '../../utils/formatters';
+import { formatIDRFixed } from '../../utils/formatters';
 import {
     CompanyBlock, Letterhead, DocumentFooter, SignatureBlock,
     pageStyle, cellStyle, cellRightStyle, titleStyle, tableHeadCellStyle, totalAccent,
@@ -154,9 +154,9 @@ const SalesOrderPrintTemplate: React.FC<SalesOrderPrintTemplateProps> = ({ sales
                             <td style={cellStyle(options)}>{row.description}</td>
                             <td data-print-number={row.qty} style={cellRightStyle(options)}>{row.qty}</td>
                             {showUnit ? <td style={cellStyle(options)}>{row.unit}</td> : null}
-                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
+                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDRFixed(row.price)}</td>
                             {showDiscount ? <td data-print-number={row.discount || undefined} style={cellRightStyle(options)}>{row.discount ? `${row.discount}%` : '-'}</td> : null}
-                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
+                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDRFixed(row.total)}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -165,7 +165,7 @@ const SalesOrderPrintTemplate: React.FC<SalesOrderPrintTemplateProps> = ({ sales
             <div style={{ marginLeft: 'auto', width: '320px', marginBottom: '14px' }}>
                 <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
                     <span>TOTAL</span>
-                    <strong data-print-number={totalAmount}>{formatIDR(totalAmount)}</strong>
+                    <strong data-print-number={totalAmount}>{formatIDRFixed(totalAmount)}</strong>
                 </div>
             </div>
 

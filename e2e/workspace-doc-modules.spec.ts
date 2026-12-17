@@ -28,11 +28,15 @@ const docViewEntities = (page: import('@playwright/test').Page) =>
         .filter((t: any) => t.kind === 'doc-view')
         .map((t: any) => t.target.entity));
 
-// Each migrated module shows the document-module second row (the "New" button).
+// Each migrated module shows the document-module second row. Its list button is
+// always there; the "New" button is not on Banking (its header offers Payment,
+// Receive and Transfer) or for users without create rights.
 for (const path of ['/ar/customers', '/ar/payments', '/inventory/counts', '/ar/credits', '/banking', '/ap/pos', '/ap/bills', '/ap/payments', '/ap/vendors', '/ar/delivery-notes', '/ap/debits']) {
-    test(`${path} renders as a document module (second-row New button)`, async ({ page }) => {
+    test(`${path} renders as a document module (second row)`, async ({ page }) => {
         await page.goto(path);
-        await expect(page.locator('.workbench-doc-tab-new')).toBeVisible();
+        await expect(page.locator('.workbench-doc-tab-catalog')).toBeVisible();
+        if (path === '/banking') await expect(page.locator('.workbench-doc-tab-new')).toHaveCount(0);
+        else await expect(page.locator('.workbench-doc-tab-new')).toBeVisible();
     });
 }
 
@@ -50,7 +54,7 @@ test('clicking a customer row opens it as a doc-view tab', async ({ page }) => {
 
 test('clicking a bank transaction row opens it as a doc-view tab', async ({ page }) => {
     await page.goto('/banking');
-    await expect(page.locator('.workbench-doc-tab-new')).toBeVisible();
+    await expect(page.locator('.workbench-doc-tab-catalog')).toBeVisible();
     await firstDataRow(page).click();
     await page.waitForFunction(() => (window as unknown as Bridge).__MSM_WORKSPACE__.tabs.some((t: any) => t.kind === 'doc-view' && t.target.entity === 'transaction'));
     expect(await docViewEntities(page)).toContain('transaction');

@@ -33,7 +33,7 @@ const getReturnTotal = (r: Record<string, unknown>) => {
 };
 
 const APDebitNoteListPane = (): React.ReactElement => {
-    const { canCreate, canEdit } = useModulePermissions('ap_debits');
+    const { canEdit } = useModulePermissions('ap_debits');
     const { open } = useWorkspaceNav();
     const voidDebitNote = useVoidDebitNote();
     const voidPurchaseReturn = useVoidPurchaseReturn();
@@ -58,7 +58,6 @@ const APDebitNoteListPane = (): React.ReactElement => {
     const openDebit = (id: string) => open({ kind: 'doc-view', target: { module: 'ap', entity: 'debit-note', recordId: `debit:${id}`, mode: 'view' }, title: id, path: `/ap/debits?docKey=debit:${id}` });
     const openReturn = (id: string) => open({ kind: 'doc-view', target: { module: 'ap', entity: 'debit-note', recordId: `return:${id}`, mode: 'view' }, title: id, path: `/ap/debits?docKey=return:${id}` });
     const editDebit = (id: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'debit-note', recordId: `debit:${id}`, mode: 'edit' }, title: `Edit ${id}`, path: `/ap/debits/edit?debitId=${id}` });
-    const newReturn = () => open({ kind: 'doc-form', target: { module: 'ap', entity: 'debit-note', recordId: null, mode: 'create' }, title: 'New purchase return', path: '/ap/returns/new', unique: true });
 
     const queuePrintDebit = async (id: string) => {
         const debit = debitNotes.find((d) => d.id === id); if (!debit) return;
@@ -128,7 +127,6 @@ const APDebitNoteListPane = (): React.ReactElement => {
                 actions={
                     <div className="flex gap-2">
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="New Purchase Return" size="small" onClick={newReturn} />}
                     </div>
                 }
             />

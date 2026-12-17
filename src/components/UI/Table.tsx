@@ -10,6 +10,8 @@ export interface TableColumn<T = Record<string, unknown>> {
     key: string;
     label: string;
     align?: 'left' | 'right' | 'center';
+    /** Column width (any CSS width, e.g. '8rem' or '15%'). Unset columns share the rest. */
+    width?: string;
     sortable?: boolean;
     render?: (value: unknown, row: T) => React.ReactNode;
 }
@@ -44,6 +46,18 @@ interface TableProps<T = Record<string, unknown>> {
     sort?: TableSort | null;
     onSortChange?: (sort: TableSort) => void;
 }
+
+// Left is the grid default (header cells included), so it needs no class.
+const alignClass = (align?: 'left' | 'right' | 'center'): string =>
+    align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : '';
+
+const WIDE_KEYS = /name|description|memo|notes?|vendor|customer|employee|account|title|reference|item/i;
+const columnWeight = (column: TableColumn<never>): number => {
+    if (!column.label.trim()) return 2; // row actions
+    if (column.align === 'right' || column.align === 'center') return 1.2;
+    if (WIDE_KEYS.test(column.key) || WIDE_KEYS.test(column.label)) return 2.5;
+    return 1.2;
+};
 
 const Table = <T extends Record<string, unknown>>({
     error,
@@ -114,16 +128,24 @@ const Table = <T extends Record<string, unknown>>({
         else setLocalSort({ key, direction });
     };
 
-    const renderColGroup = (): React.ReactElement => {
-        const width = `${100 / Math.max(columns.length, 1)}%`;
-        return (
-            <colgroup>
-                {columns.map((_, index) => (
-                    <col key={index} style={{ width }} />
-                ))}
-            </colgroup>
-        );
-    };
+    // The virtualized grid is fixed-layout (header and rows are separate tables
+    // that must line up), so its columns cannot size to content. Rather than an
+    // equal share each, weight them: names and descriptions take the room,
+    // amounts, codes and dates less. An explicit `width` always wins.
+    const columnWidths = useMemo(() => {
+        const weights = columns.map(columnWeight);
+        const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+        return columns.map((column, index) => column.width ?? `${((weights[index] / total) * 100).toFixed(2)}%`);
+    }, [columns]);
+    const hasExplicitWidths = columns.some((column) => column.width);
+
+    const renderColGroup = (): React.ReactElement => (
+        <colgroup>
+            {columns.map((_, index) => (
+                <col key={index} style={{ width: columnWidths[index] }} />
+            ))}
+        </colgroup>
+    );
 
     const renderHeaderCells = (): React.ReactElement => (
         <tr>
@@ -133,7 +155,8 @@ const Table = <T extends Record<string, unknown>>({
                 <th
                     key={index}
                     scope="col"
-                    className={col.sortable ? 'sortable' : ''}
+                    // Headers line up with their column: text left, numbers right.
+                    className={`${col.sortable ? 'sortable' : ''} ${alignClass(col.align)}`.trim()}
                     onClick={() => (col.sortable ? requestSort(col.key) : null)}
                     // Sortable headers were mouse-only: reachable by Tab, operable
                     // with Enter/Space, and announced with their current order.
@@ -170,7 +193,7 @@ const Table = <T extends Record<string, unknown>>({
             className={`${onRowClick ? 'cursor-pointer' : ''} ${rowClassName}`}
         >
             {columns.map((col, colIndex) => (
-                <td key={colIndex} className={col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : ''}>
+                <td key={colIndex} className={alignClass(col.align)}>
                     {col.render ? col.render(row?.[col.key], row) : (row?.[col.key] as React.ReactNode)}
                 </td>
             ))}
@@ -204,6 +227,7 @@ const Table = <T extends Record<string, unknown>>({
             <div className={`acc-grid-wrap ${className}`}>
                 <div ref={scrollElementRef} tabIndex={0} aria-label={`${countLabel} table`} className="w-full overflow-auto" style={{ maxHeight }}>
                     <table className="acc-grid">
+                        {hasExplicitWidths ? renderColGroup() : null}
                         <thead>
                             {renderHeaderCells()}
                         </thead>
@@ -272,7 +296,7 @@ const Table = <T extends Record<string, unknown>>({
                                         className={`${onRowClick ? 'cursor-pointer' : ''} hover:bg-neutral-50`}
                                     >
                                         {columns.map((col, colIndex) => (
-                                            <td key={colIndex} className={`py-3 px-4 text-neutral-900 border-b border-neutral-200 ${col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : ''}`}>
+                                            <td key={colIndex} className={`py-3 px-4 text-neutral-900 border-b border-neutral-200 ${alignClass(col.align)}`}>
                                                 {col.render ? col.render(row?.[col.key], row) : (row?.[col.key] as React.ReactNode)}
                                             </td>
                                         ))}

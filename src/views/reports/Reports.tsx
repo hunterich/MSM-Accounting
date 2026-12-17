@@ -21,7 +21,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { formatDateLong } from '../../utils/dateText';
 import { exportCsvToPdf } from '../../utils/exportPdf';
 import type { PaperSize } from '../../utils/downloadPdf';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import ReportCard from './ReportCard';
 import ReportEntitySelect from './ReportEntitySelect';
 import ReportResult from './ReportResult';
@@ -710,8 +710,8 @@ const Reports: React.FC<ReportsProps> = ({
         <div className="overflow-x-auto print:overflow-visible">
           {Number(credits) > 0 && (
             <p className="p-3 mb-4 border border-neutral-300">
-              Unapplied credits / credit balances: {formatIDR(credits)}.
-              {' '}Net balance: {formatIDR(entry.data?.summary?.netOutstanding)}.
+              Unapplied credits / credit balances: {formatIDRFixed(credits)}.
+              {' '}Net balance: {formatIDRFixed(entry.data?.summary?.netOutstanding)}.
             </p>
           )}
           {Array.isArray(entry.data?.warnings) && entry.data.warnings.length > 0 && (

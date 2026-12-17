@@ -40,7 +40,6 @@ const BillListPane = (): React.ReactElement => {
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
     const openForm = (id: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'bill', recordId: id, mode: 'edit' }, title: id, path: `/ap/bills/new?billId=${id}&mode=view` });
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'ap', entity: 'bill', recordId: null, mode: 'create' }, title: 'New bill', path: '/ap/bills/new', unique: true });
     const payBill = (billId: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'payment', recordId: `bill:${billId}`, mode: 'create' }, title: 'Pay bill', path: '/ap/payments/new', unique: true });
 
     const handleApprove = (billId: string) => updateBill.mutate({ id: billId, status: 'Unpaid' });
@@ -94,7 +93,6 @@ const BillListPane = (): React.ReactElement => {
                     <div className="flex gap-2">
                         <Button text="Import PDF" size="small" variant="secondary" icon={<FileUp size={16} />} onClick={() => navigate('/ap/bills/import')} disabled={!canCreate} />
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="New Bill" size="small" onClick={openNew} />}
                     </div>
                 }
             />

@@ -19,7 +19,7 @@ import { useModulePermissions } from '../../../hooks/useModulePermissions';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 
 const PaymentListPane = (): React.ReactElement => {
-    const { canCreate, canEdit, canDelete } = useModulePermissions('ar_payments');
+    const { canEdit, canDelete } = useModulePermissions('ar_payments');
     const { open } = useWorkspaceNav();
     const [searchTerm, setSearchTerm] = useState('');
     const [status, setStatus] = useState('');
@@ -45,7 +45,6 @@ const PaymentListPane = (): React.ReactElement => {
 
     const openView = (id: string) => open({ kind: 'doc-view', target: { module: 'ar', entity: 'payment', recordId: id, mode: 'view' }, title: id, path: `/ar/payments?paymentId=${id}` });
     const openEdit = (id: string) => open({ kind: 'doc-form', target: { module: 'ar', entity: 'payment', recordId: id, mode: 'edit' }, title: `Edit ${id}`, path: `/ar/payments/edit?paymentId=${id}` });
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'ar', entity: 'payment', recordId: null, mode: 'create' }, title: 'Record payment', path: '/ar/payments/new', unique: true });
 
     const filteredData = payments;
 
@@ -84,7 +83,6 @@ const PaymentListPane = (): React.ReactElement => {
                 actions={
                     <div className="flex gap-2">
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="Record Payment" size="small" onClick={openNew} />}
                     </div>
                 }
             />

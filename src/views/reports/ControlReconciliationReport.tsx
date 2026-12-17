@@ -1,7 +1,7 @@
 import React from 'react';
 import { formatDateLong } from '../../utils/dateText';
 import type { ControlReconciliation } from '../../../lib/control-reconciliation';
-import { formatIDR, formatDateID } from '../../utils/formatters';
+import { formatIDRFixed, formatDateID } from '../../utils/formatters';
 import {
   controlNeedsReview,
   controlReviewSummary,
@@ -64,13 +64,13 @@ export default function ControlReconciliationReport({
                   )}
                 </td>
                 <td className="p-2 border-b tabular-nums">
-                  {formatIDR(row.glBalance)}
+                  {formatIDRFixed(row.glBalance)}
                 </td>
                 <td className="p-2 border-b tabular-nums">
-                  {formatIDR(row.subledgerBalance)}
+                  {formatIDRFixed(row.subledgerBalance)}
                 </td>
                 <td className="p-2 border-b tabular-nums">
-                  {formatIDR(row.difference)}
+                  {formatIDRFixed(row.difference)}
                 </td>
                 <td className="p-2 border-b">
                   {controlNeedsReview(row)
@@ -83,9 +83,9 @@ export default function ControlReconciliationReport({
           <tfoot>
             <tr className="font-semibold">
               <td className="p-2">Company totals</td>
-              <td className="p-2">{formatIDR(data.totals.glBalance)}</td>
-              <td className="p-2">{formatIDR(data.totals.subledgerBalance)}</td>
-              <td className="p-2">{formatIDR(data.totals.difference)}</td>
+              <td className="p-2">{formatIDRFixed(data.totals.glBalance)}</td>
+              <td className="p-2">{formatIDRFixed(data.totals.subledgerBalance)}</td>
+              <td className="p-2">{formatIDRFixed(data.totals.difference)}</td>
               <td className="p-2">Review each account above</td>
             </tr>
           </tfoot>
@@ -110,7 +110,7 @@ export default function ControlReconciliationReport({
             ].map(([label, amount]) => (
               <div key={String(label)}>
                 <dt className="text-neutral-600">{label}</dt>
-                <dd className="font-medium">{formatIDR(Number(amount))}</dd>
+                <dd className="font-medium">{formatIDRFixed(Number(amount))}</dd>
               </div>
             ))}
           </dl>
@@ -120,7 +120,7 @@ export default function ControlReconciliationReport({
                 <li key={index} className="border-t pt-2">
                   <span className="font-semibold">
                     {item.category} · {item.reference} ·{' '}
-                    {formatIDR(item.amount)}
+                    {formatIDRFixed(item.amount)}
                   </span>
                   <div>
                     {[

@@ -33,7 +33,7 @@ const getReturnTotal = (r: Record<string, unknown>) => {
 };
 
 const CreditNoteListPane = (): React.ReactElement => {
-    const { canCreate, canEdit } = useModulePermissions('ar_credits');
+    const { canEdit } = useModulePermissions('ar_credits');
     const { open } = useWorkspaceNav();
     const voidCreditNote = useVoidCreditNote();
     const voidSalesReturn = useVoidSalesReturn();
@@ -58,7 +58,6 @@ const CreditNoteListPane = (): React.ReactElement => {
     const openCredit = (id: string) => open({ kind: 'doc-view', target: { module: 'ar', entity: 'credit-note', recordId: `credit:${id}`, mode: 'view' }, title: id, path: `/ar/credits?docKey=credit:${id}` });
     const openReturn = (id: string) => open({ kind: 'doc-view', target: { module: 'ar', entity: 'credit-note', recordId: `return:${id}`, mode: 'view' }, title: id, path: `/ar/credits?docKey=return:${id}` });
     const editCredit = (id: string) => open({ kind: 'doc-form', target: { module: 'ar', entity: 'credit-note', recordId: `credit:${id}`, mode: 'edit' }, title: `Edit ${id}`, path: `/ar/credits/edit?creditId=${id}` });
-    const newReturn = () => open({ kind: 'doc-form', target: { module: 'ar', entity: 'credit-note', recordId: null, mode: 'create' }, title: 'New sales return', path: '/ar/returns/new', unique: true });
 
     const queuePrintCredit = async (id: string) => {
         const credit = creditNotes.find((c) => c.id === id); if (!credit) return;
@@ -128,7 +127,6 @@ const CreditNoteListPane = (): React.ReactElement => {
                 actions={
                     <div className="flex gap-2">
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="New Sales Return" size="small" onClick={newReturn} />}
                     </div>
                 }
             />

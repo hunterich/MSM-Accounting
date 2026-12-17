@@ -11,11 +11,9 @@ import FilterBar from '../../UI/FilterBar';
 import { formatDateID } from '../../../utils/formatters';
 import { useStockCounts, useItemCategories, useWarehouses, type StockCount } from '../../../hooks/useInventory';
 import { useWorkspaceNav } from '../../../hooks/useWorkspaceNav';
-import { useModulePermissions } from '../../../hooks/useModulePermissions';
 import { countStatusTag } from './stockCountStatus';
 
 const StockCountListPane = (): React.ReactElement => {
-    const { canCreate } = useModulePermissions('inv_adj');
     const { open } = useWorkspaceNav();
     const { data: categories = [] } = useItemCategories();
     const { data: warehouses = [] } = useWarehouses();
@@ -34,7 +32,6 @@ const StockCountListPane = (): React.ReactElement => {
 
     const openView = (id: string) => { const c = counts.find((x) => x.id === id); open({ kind: 'doc-view', target: { module: 'stock-count', entity: 'count', recordId: id, mode: 'view' }, title: c?.number ?? id, path: `/inventory/counts?countId=${id}` }); };
     const openWorksheet = (id: string) => { const c = counts.find((x) => x.id === id); open({ kind: 'doc-form', target: { module: 'stock-count', entity: 'count', recordId: id, mode: 'edit' }, title: `Worksheet ${c?.number ?? id}`, path: `/inventory/counts/edit?id=${id}` }); };
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'stock-count', entity: 'count', recordId: null, mode: 'create' }, title: 'New count', path: '/inventory/counts/new', unique: true });
 
     const filteredCounts = counts;
 
@@ -57,7 +54,6 @@ const StockCountListPane = (): React.ReactElement => {
             <PageHeader
                 title="Stock Counts"
                 subtitle="Count physical stock and post the variances."
-                actions={canCreate ? <Button text="New count" size="small" onClick={openNew} /> : undefined}
             />
             <FilterBar
                 onSearch={setSearchTerm}

@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import React, { Fragment, useState } from 'react';
 import { api } from '../../api/apiClient';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import { getStatusPillClass, type ReportResultProps } from './reportResultHelpers';
 import type {
   CustomerDayRow,
@@ -23,8 +23,8 @@ const ShareBreakdown: React.FC<{
 }> = ({ rows: inputRows, grandTotal }) => {
   if (inputRows.some(row => row.total < 0)) {
     return <div className="space-y-2 text-sm"><p>Nilai negatif ditampilkan dalam tabel karena tidak dapat digambarkan sebagai bagian diagram lingkaran.</p>
-      {inputRows.map((row, index) => <div key={index} className="flex justify-between gap-4 border-b py-1"><span>{row.label}</span><span>{formatIDR(row.total)}</span></div>)}
-      <div className="flex justify-between font-semibold"><span>Total neto</span><span>{formatIDR(grandTotal)}</span></div></div>;
+      {inputRows.map((row, index) => <div key={index} className="flex justify-between gap-4 border-b py-1"><span>{row.label}</span><span>{formatIDRFixed(row.total)}</span></div>)}
+      <div className="flex justify-between font-semibold"><span>Total neto</span><span>{formatIDRFixed(grandTotal)}</span></div></div>;
   }
   const rows = inputRows.filter((r) => r.total > 0);
   if (rows.length === 0 || grandTotal <= 0) {
@@ -53,7 +53,7 @@ const ShareBreakdown: React.FC<{
       <svg viewBox={`${-R - 4} ${-R - 4} ${R * 2 + 8} ${R * 2 + 8}`} className="w-[260px] h-[260px] shrink-0" role="img" aria-label="Diagram porsi penjualan">
         {paths.map((sl) => (
           sl.d
-            ? <path key={sl.label} d={sl.d} fill={sl.color} stroke="#fff" strokeWidth={1.5}><title>{`${sl.label}: ${formatIDR(sl.total)} (${sl.pct.toFixed(1)}%)`}</title></path>
+            ? <path key={sl.label} d={sl.d} fill={sl.color} stroke="#fff" strokeWidth={1.5}><title>{`${sl.label}: ${formatIDRFixed(sl.total)} (${sl.pct.toFixed(1)}%)`}</title></path>
             : <circle key={sl.label} r={R} fill={sl.color} />
         ))}
       </svg>
@@ -64,7 +64,7 @@ const ShareBreakdown: React.FC<{
               <tr key={sl.label} className="border-b border-neutral-200">
                 <td className="py-2 pr-2 w-4"><span className="block w-3 h-3 rounded-full print:[print-color-adjust:exact]" style={{ background: sl.color }} /></td>
                 <td className="py-2 pr-3">{sl.label}</td>
-                <td className="py-2 pr-3 text-right whitespace-nowrap">{formatIDR(sl.total)}</td>
+                <td className="py-2 pr-3 text-right whitespace-nowrap">{formatIDRFixed(sl.total)}</td>
                 <td className="py-2 text-right w-16 text-neutral-600">{sl.pct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</td>
               </tr>
             ))}
@@ -73,7 +73,7 @@ const ShareBreakdown: React.FC<{
             <tr className="font-bold">
               <td />
               <td className="py-2">Total</td>
-              <td className="py-2 text-right whitespace-nowrap">{formatIDR(grandTotal)}</td>
+              <td className="py-2 text-right whitespace-nowrap">{formatIDRFixed(grandTotal)}</td>
               <td className="py-2 text-right">100%</td>
             </tr>
           </tfoot>
@@ -148,10 +148,10 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
                   <td className="p-3 border border-neutral-200">{row.customerName}</td>
                   <td className="p-3 border border-neutral-200 text-right">{fmtInt(row.invoiceCount)}</td>
                   <td className="p-3 border border-neutral-200 text-right text-neutral-600">
-                    {formatIDR(row.invoiceCount > 0 ? row.total / row.invoiceCount : 0)}
+                    {formatIDRFixed(row.invoiceCount > 0 ? row.total / row.invoiceCount : 0)}
                   </td>
-                  <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.gross)}</td>
-                  <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.returns)}</td>
+                  <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.gross)}</td>
+                  <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.returns)}</td>
                   <td className="p-3 border border-neutral-200 text-right font-medium">
                     {row.customerId ? (
                       <button
@@ -161,9 +161,9 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
                         className="inline-flex items-center gap-1 text-primary-700 hover:underline print:no-underline print:text-inherit"
                       >
                         <ChevronRight size={14} className={`print:hidden transition-transform ${detail?.open ? 'rotate-90' : ''}`} />
-                        {formatIDR(row.total)}
+                        {formatIDRFixed(row.total)}
                       </button>
-                    ) : formatIDR(row.total)}
+                    ) : formatIDRFixed(row.total)}
                   </td>
                   <td className="p-3 border border-neutral-200">
                     <div className="flex items-center gap-2">
@@ -191,7 +191,7 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
                                   {new Date(`${d.date}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
                                 </td>
                                 <td className="py-1.5 text-right w-[110px] text-neutral-600">{fmtInt(d.invoiceCount)} order</td>
-                                <td className="py-1.5 text-right w-[170px] font-medium">{formatIDR(d.total)}</td>
+                                <td className="py-1.5 text-right w-[170px] font-medium">{formatIDRFixed(d.total)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -212,11 +212,11 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
             </td>
             <td className="p-3 border border-neutral-300 text-right">{fmtInt(totalInvoices)}</td>
             <td className="p-3 border border-neutral-300 text-right">
-              {formatIDR(totalInvoices > 0 ? rows.grandTotal / totalInvoices : 0)}
+              {formatIDRFixed(totalInvoices > 0 ? rows.grandTotal / totalInvoices : 0)}
             </td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.rows.reduce((sum, row) => sum + row.gross, 0))}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.rows.reduce((sum, row) => sum + row.returns, 0))}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.grandTotal)}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.rows.reduce((sum, row) => sum + row.gross, 0))}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.rows.reduce((sum, row) => sum + row.returns, 0))}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.grandTotal)}</td>
             <td className="p-3 border border-neutral-300 text-right text-xs">100%</td>
           </tr>
         </tfoot>
@@ -246,9 +246,9 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
               <td className="p-3 border border-neutral-200 text-right">{row.grossQty.toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
               <td className="p-3 border border-neutral-200 text-right">{row.returnedQty.toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
               <td className="p-3 border border-neutral-200 text-right">{row.qty.toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
-              <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.gross)}</td>
-              <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.returns)}</td>
-              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.total)}</td>
+              <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.gross)}</td>
+              <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.returns)}</td>
+              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.total)}</td>
             </tr>
           ))}
         </tbody>
@@ -258,9 +258,9 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
             <td className="p-3 border border-neutral-300 text-right">{rows.rows.reduce((sum, row) => sum + row.grossQty, 0).toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
             <td className="p-3 border border-neutral-300 text-right">{rows.rows.reduce((sum, row) => sum + row.returnedQty, 0).toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
             <td className="p-3 border border-neutral-300 text-right">{rows.rows.reduce((sum, row) => sum + row.qty, 0).toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.rows.reduce((sum, row) => sum + row.gross, 0))}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.rows.reduce((sum, row) => sum + row.returns, 0))}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.grandTotal)}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.rows.reduce((sum, row) => sum + row.gross, 0))}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.rows.reduce((sum, row) => sum + row.returns, 0))}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.grandTotal)}</td>
           </tr>
         </tfoot>
       </table>
@@ -291,16 +291,16 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
               <td className="p-3 border border-neutral-200 text-right">{row.grossQty.toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
               <td className="p-3 border border-neutral-200 text-right">{row.returnedQty.toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
               <td className="p-3 border border-neutral-200 text-right">{row.qty.toLocaleString('id-ID', { maximumFractionDigits: 4 })}</td>
-              <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.gross)}</td>
-              <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.returns)}</td>
-              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.total)}</td>
+              <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.gross)}</td>
+              <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.returns)}</td>
+              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.total)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="bg-blue-50 font-bold">
             <td colSpan={7} className="p-3 border border-neutral-300">Total</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.grandTotal)}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.grandTotal)}</td>
           </tr>
         </tfoot>
       </table>
@@ -333,18 +333,18 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
                   {row.status}
                 </span>
               </td>
-              <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.kind === 'invoice' ? row.totalAmount : 0)}</td>
-              <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.kind === 'credit' ? -row.totalAmount : 0)}</td>
-              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.totalAmount)}</td>
+              <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.kind === 'invoice' ? row.totalAmount : 0)}</td>
+              <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.kind === 'credit' ? -row.totalAmount : 0)}</td>
+              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.totalAmount)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="bg-blue-50 font-bold">
             <td colSpan={4} className="p-3 border border-neutral-300">Total ({rows.rows.length} transaksi)</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.rows.reduce((s, r) => s + (r.kind === 'invoice' ? r.totalAmount : 0), 0))}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.rows.reduce((s, r) => s + (r.kind === 'credit' ? -r.totalAmount : 0), 0))}</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.grandTotal)}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.rows.reduce((s, r) => s + (r.kind === 'invoice' ? r.totalAmount : 0), 0))}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.rows.reduce((s, r) => s + (r.kind === 'credit' ? -r.totalAmount : 0), 0))}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.grandTotal)}</td>
           </tr>
         </tfoot>
       </table>
@@ -380,14 +380,14 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
                   {row.status.replace(/_/g, ' ')}
                 </span>
               </td>
-              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDR(row.totalAmount)}</td>
+              <td className="p-3 border border-neutral-200 text-right font-medium">{formatIDRFixed(row.totalAmount)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="bg-blue-50 font-bold">
             <td colSpan={5} className="p-3 border border-neutral-300">Total ({rows.rows.length.toLocaleString('id-ID')} retur)</td>
-            <td className="p-3 border border-neutral-300 text-right">{formatIDR(rows.grandTotal)}</td>
+            <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(rows.grandTotal)}</td>
           </tr>
         </tfoot>
       </table>
@@ -398,8 +398,8 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
     const chartData = data as { rows: SalesMonthlyRow[]; grandTotal: number };
     if (chartData.rows.some(row => row.total < 0)) {
       return <div className="space-y-2 text-sm"><p>Periode dengan penjualan neto negatif ditampilkan dalam tabel.</p>
-        {chartData.rows.map(row => <div key={row.month} className="flex justify-between gap-4 border-b py-1"><span>{row.month}</span><span>{formatIDR(row.total)}</span></div>)}
-        <div className="flex justify-between font-semibold"><span>Total neto</span><span>{formatIDR(chartData.grandTotal)}</span></div></div>;
+        {chartData.rows.map(row => <div key={row.month} className="flex justify-between gap-4 border-b py-1"><span>{row.month}</span><span>{formatIDRFixed(row.total)}</span></div>)}
+        <div className="flex justify-between font-semibold"><span>Total neto</span><span>{formatIDRFixed(chartData.grandTotal)}</span></div></div>;
     }
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -445,9 +445,9 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
       <div>
         <div className="grid grid-cols-3 gap-3 mb-6">
           {[
-            { label: 'Total Penjualan', value: formatIDR(chartData.grandTotal) },
-            { label: 'Rata-rata / Bulan', value: formatIDR(avg) },
-            { label: 'Bulan Tertinggi', value: `${monthLabel(best.month)} · ${formatIDR(best.total)}` },
+            { label: 'Total Penjualan', value: formatIDRFixed(chartData.grandTotal) },
+            { label: 'Rata-rata / Bulan', value: formatIDRFixed(avg) },
+            { label: 'Bulan Tertinggi', value: `${monthLabel(best.month)} · ${formatIDRFixed(best.total)}` },
           ].map((s) => (
             <div key={s.label} className="rounded-md border border-neutral-200 px-4 py-3">
               <div className="text-xs text-neutral-500">{s.label}</div>
@@ -471,7 +471,7 @@ export default function SalesReportResult({ activeReport }: ReportResultProps): 
               ))}
               <div className="absolute inset-0 flex items-end gap-2 px-2">
                 {months.map((m) => (
-                  <div key={m.month} className="flex-1 h-full flex flex-col justify-end items-center min-w-0" title={`${monthLabel(m.month)}: ${formatIDR(m.total)}`}>
+                  <div key={m.month} className="flex-1 h-full flex flex-col justify-end items-center min-w-0" title={`${monthLabel(m.month)}: ${formatIDRFixed(m.total)}`}>
                     {m.total > 0 && (
                       <div className="text-[10px] font-medium text-neutral-700 tabular-nums mb-1 whitespace-nowrap">
                         {months.length > 9 ? compact(m.total) : m.total.toLocaleString('id-ID')}

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Card from '../../components/UI/Card';
-import { formatIDR } from '../../utils/formatters';
+import { formatIDRFixed } from '../../utils/formatters';
 import { useSalesByType } from '../../hooks/useSalesTypes';
 
 /** First day of the current month (WIB), as YYYY-MM-DD. */
@@ -68,15 +68,15 @@ const SalesByType = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <div className="text-xs uppercase tracking-wide text-gray-500">Online</div>
-          <div className="text-lg font-semibold">{formatIDR(totals.online)}</div>
+          <div className="text-lg font-semibold">{formatIDRFixed(totals.online)}</div>
         </Card>
         <Card>
           <div className="text-xs uppercase tracking-wide text-gray-500">Offline</div>
-          <div className="text-lg font-semibold">{formatIDR(totals.offline)}</div>
+          <div className="text-lg font-semibold">{formatIDRFixed(totals.offline)}</div>
         </Card>
         <Card>
           <div className="text-xs uppercase tracking-wide text-gray-500">Total gross</div>
-          <div className="text-lg font-semibold">{formatIDR(totals.gross)}</div>
+          <div className="text-lg font-semibold">{formatIDRFixed(totals.gross)}</div>
         </Card>
       </div>
 
@@ -103,8 +103,8 @@ const SalesByType = () => {
                     <td className="py-2 px-3">{r.name}</td>
                     <td className="py-2 px-3">{r.channel ? (CHANNEL_LABEL[r.channel] ?? r.channel) : '—'}</td>
                     <td className="py-2 px-3 text-right">{r.count}</td>
-                    <td className="py-2 px-3 text-right">{formatIDR(r.gross)}</td>
-                    <td className="py-2 px-3 text-right">{formatIDR(r.netPreTax)}</td>
+                    <td className="py-2 px-3 text-right">{formatIDRFixed(r.gross)}</td>
+                    <td className="py-2 px-3 text-right">{formatIDRFixed(r.netPreTax)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -113,9 +113,9 @@ const SalesByType = () => {
                   <td className="py-2 px-3">Total</td>
                   <td className="py-2 px-3" />
                   <td className="py-2 px-3 text-right">{totals.count}</td>
-                  <td className="py-2 px-3 text-right">{formatIDR(totals.gross)}</td>
+                  <td className="py-2 px-3 text-right">{formatIDRFixed(totals.gross)}</td>
                   <td className="py-2 px-3 text-right">
-                    {formatIDR(rows.reduce((s, r) => s + r.netPreTax, 0))}
+                    {formatIDRFixed(rows.reduce((s, r) => s + r.netPreTax, 0))}
                   </td>
                 </tr>
               </tfoot>

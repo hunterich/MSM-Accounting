@@ -14,4 +14,9 @@ describe('catalog enum validation', () => {
     expect(() => validateListFilters(new URL('https://example.test/api/v1/reports/gl?type=trial-balance'))).not.toThrow();
     expect(() => validateListFilters(new URL('https://example.test/api/v1/items?type=NOPE'))).toThrow('Invalid type filter');
   });
+  it('accepts a status list only where the route supports one', () => {
+    expect(() => validateListFilters(new URL('https://example.test/api/v1/purchase-orders?status=APPROVED,PARTIAL_RECEIVED'))).not.toThrow();
+    expect(() => validateListFilters(new URL('https://example.test/api/v1/purchase-orders?status=APPROVED,NOPE'))).toThrow('Invalid status filter');
+    expect(() => validateListFilters(new URL('https://example.test/api/v1/bills?status=OPEN,PAID'))).toThrow('Invalid status filter');
+  });
 });

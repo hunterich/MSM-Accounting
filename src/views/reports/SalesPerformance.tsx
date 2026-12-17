@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Card from '../../components/UI/Card';
-import { formatIDR } from '../../utils/formatters';
+import { formatIDRFixed } from '../../utils/formatters';
 import { api } from '../../api/apiClient';
 import { useSalesPerformance, usePosTargets, useSavePosTargets, type TargetsResponse } from '../../hooks/usePosReports';
 
@@ -70,9 +70,9 @@ const SalesPerformance = () => {
                     <span className={`inline-block w-2 h-2 rounded-full mr-2 ${r.status ? STATUS_COLOR[r.status] : 'bg-gray-300'}`} />
                     {r.name}
                   </td>
-                  <td className="py-2 px-3 text-right">{r.hasTarget ? formatIDR(r.target) : '—'}</td>
-                  <td className="py-2 px-3 text-right">{formatIDR(r.sold)}</td>
-                  <td className="py-2 px-3 text-right">{r.hasTarget ? formatIDR(r.remaining) : '—'}</td>
+                  <td className="py-2 px-3 text-right">{r.hasTarget ? formatIDRFixed(r.target) : '—'}</td>
+                  <td className="py-2 px-3 text-right">{formatIDRFixed(r.sold)}</td>
+                  <td className="py-2 px-3 text-right">{r.hasTarget ? formatIDRFixed(r.remaining) : '—'}</td>
                   <td className="py-2 px-3 text-right">{r.pct == null ? '—' : `${r.pct}%`}</td>
                   <td className="py-2 px-3">
                     <div className="h-2 bg-gray-200 rounded">
@@ -88,8 +88,8 @@ const SalesPerformance = () => {
             <tfoot>
               <tr className="font-semibold">
                 <td className="py-2 px-3">Team total</td>
-                <td className="py-2 px-3 text-right">{formatIDR(totals.target)}</td>
-                <td className="py-2 px-3 text-right">{formatIDR(totals.sold)}</td>
+                <td className="py-2 px-3 text-right">{formatIDRFixed(totals.target)}</td>
+                <td className="py-2 px-3 text-right">{formatIDRFixed(totals.sold)}</td>
                 <td colSpan={3} />
               </tr>
             </tfoot>

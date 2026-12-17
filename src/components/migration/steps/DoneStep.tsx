@@ -5,7 +5,7 @@ import Card from '../../UI/Card';
 import Table, { type TableColumn } from '../../UI/Table';
 import { api } from '../../../api/apiClient';
 import { useBatch, useRollbackBatch } from '../../../hooks/useMigration';
-import { formatIDR, formatDateID, humanizeLabel } from '../../../utils/formatters';
+import { formatIDRFixed, formatDateID, humanizeLabel } from '../../../utils/formatters';
 import { useToastStore } from '../../../stores/useToastStore';
 
 export interface DoneStepProps {
@@ -91,13 +91,13 @@ const DoneStep: React.FC<DoneStepProps> = ({ batch, onRolledBack }) => {
       key: 'endingDebit',
       label: 'Debit',
       align: 'right',
-      render: (value) => formatIDR(value as number),
+      render: (value) => formatIDRFixed(value as number),
     },
     {
       key: 'endingCredit',
       label: 'Credit',
       align: 'right',
-      render: (value) => formatIDR(value as number),
+      render: (value) => formatIDRFixed(value as number),
     },
   ];
 

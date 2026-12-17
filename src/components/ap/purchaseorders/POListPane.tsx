@@ -56,7 +56,6 @@ const POListPane = (): React.ReactElement => {
         line.qtyReceived <= Math.max(0, Number(receivePoData?.lines?.[idx]?.quantity ?? 0) - Number(receivePoData?.lines?.[idx]?.receivedQty ?? 0)));
 
     const openForm = (id: string) => open({ kind: 'doc-form', target: { module: 'ap', entity: 'purchase-order', recordId: id, mode: 'edit' }, title: id, path: `/ap/pos/edit?poId=${id}&mode=view` });
-    const openNew = () => open({ kind: 'doc-form', target: { module: 'ap', entity: 'purchase-order', recordId: null, mode: 'create' }, title: 'New PO', path: '/ap/pos/new', unique: true });
 
     const filteredData = purchaseOrders;
 
@@ -198,7 +197,6 @@ const POListPane = (): React.ReactElement => {
                 actions={
                     <div className="flex gap-2">
                         <Button text="Export page CSV" size="small" variant="secondary" icon={<Download size={16} />} onClick={handleExportCsv} />
-                        {canCreate && <Button text="New PO" size="small" onClick={openNew} />}
                     </div>
                 }
             />

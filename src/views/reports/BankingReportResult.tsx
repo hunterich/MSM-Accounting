@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatDateID, formatIDR } from '../../utils/formatters';
+import { formatDateID, formatIDRFixed } from '../../utils/formatters';
 import { renderEmptyReport, type ReportResultProps } from './reportResultHelpers';
 import type {
   BankHistoryData,
@@ -47,10 +47,10 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
               <tr key={i} className="hover:bg-neutral-50">
                 <td className="p-3 border border-neutral-200">{row.bankAccountName}</td>
                 <td className="p-3 border border-neutral-200">{formatDateID(row.date)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.inflow)}</td>
-                <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.outflow)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.inflow)}</td>
+                <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.outflow)}</td>
                 <td className={`p-3 border border-neutral-200 text-right font-medium ${row.net >= 0 ? 'text-success-700' : 'text-danger-600'}`}>
-                  {formatIDR(row.net)}
+                  {formatIDRFixed(row.net)}
                 </td>
               </tr>
             ))}
@@ -58,9 +58,9 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
           <tfoot>
             <tr className="bg-blue-50 font-bold">
               <td colSpan={2} className="p-3 border border-neutral-300">Total</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(cfSummary.totalInflow || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(cfSummary.totalOutflow || 0)}</td>
-              <td className="p-3 border border-neutral-300 text-right">{formatIDR(cfSummary.totalNet || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(cfSummary.totalInflow || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(cfSummary.totalOutflow || 0)}</td>
+              <td className="p-3 border border-neutral-300 text-right">{formatIDRFixed(cfSummary.totalNet || 0)}</td>
             </tr>
           </tfoot>
         </table>
@@ -93,7 +93,7 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
               <tbody>
                 <tr className="bg-neutral-50">
                   <td colSpan={5} className="p-2 border border-neutral-200 text-neutral-500">Saldo Awal</td>
-                  <td className="p-2 border border-neutral-200 text-right text-neutral-600">{formatIDR(bank.openingBalance)}</td>
+                  <td className="p-2 border border-neutral-200 text-right text-neutral-600">{formatIDRFixed(bank.openingBalance)}</td>
                 </tr>
                 {bank.rows.map((row) => (
                   <tr key={row.bankTransactionId} className="hover:bg-neutral-50">
@@ -102,18 +102,18 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
                     <td className="p-2 border border-neutral-200">
                       {row.description}{row.counterparty ? <span className="text-neutral-500"> — {row.counterparty}</span> : null}
                     </td>
-                    <td className="p-2 border border-neutral-200 text-right text-success-700">{row.moneyIn ? formatIDR(row.moneyIn) : ''}</td>
-                    <td className="p-2 border border-neutral-200 text-right text-danger-600">{row.moneyOut ? formatIDR(row.moneyOut) : ''}</td>
-                    <td className="p-2 border border-neutral-200 text-right">{formatIDR(row.runningBalance)}</td>
+                    <td className="p-2 border border-neutral-200 text-right text-success-700">{row.moneyIn ? formatIDRFixed(row.moneyIn) : ''}</td>
+                    <td className="p-2 border border-neutral-200 text-right text-danger-600">{row.moneyOut ? formatIDRFixed(row.moneyOut) : ''}</td>
+                    <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(row.runningBalance)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="bg-blue-50 font-bold">
                   <td colSpan={3} className="p-2 border border-neutral-300">Saldo Akhir &amp; Total</td>
-                  <td className="p-2 border border-neutral-300 text-right text-success-700">{formatIDR(bank.totalIn)}</td>
-                  <td className="p-2 border border-neutral-300 text-right text-danger-600">{formatIDR(bank.totalOut)}</td>
-                  <td className="p-2 border border-neutral-300 text-right">{formatIDR(bank.closingBalance)}</td>
+                  <td className="p-2 border border-neutral-300 text-right text-success-700">{formatIDRFixed(bank.totalIn)}</td>
+                  <td className="p-2 border border-neutral-300 text-right text-danger-600">{formatIDRFixed(bank.totalOut)}</td>
+                  <td className="p-2 border border-neutral-300 text-right">{formatIDRFixed(bank.closingBalance)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -150,14 +150,14 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
                 <td className="p-2 border border-neutral-200">{journalLink(row)}</td>
                 <td className="p-2 border border-neutral-200">{isReceived ? row.from : row.payee}</td>
                 <td className="p-2 border border-neutral-200">{row.description}</td>
-                <td className="p-2 border border-neutral-200 text-right">{formatIDR(row.amount)}</td>
+                <td className="p-2 border border-neutral-200 text-right">{formatIDRFixed(row.amount)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="bg-blue-50 font-bold">
               <td colSpan={4} className="p-2 border border-neutral-300">Total ({rows.length} transaksi)</td>
-              <td className="p-2 border border-neutral-300 text-right">{formatIDR(total)}</td>
+              <td className="p-2 border border-neutral-300 text-right">{formatIDRFixed(total)}</td>
             </tr>
           </tfoot>
         </table>
@@ -183,7 +183,7 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
           </div>
           <div className="bg-amber-50 border border-amber-200 rounded px-3 py-2">
             <span className="text-neutral-500">Unmatched Amount: </span>
-            <span className="font-semibold text-amber-700">{formatIDR(reconSummary.totalUnmatchedAmount ?? 0)}</span>
+            <span className="font-semibold text-amber-700">{formatIDRFixed(reconSummary.totalUnmatchedAmount ?? 0)}</span>
           </div>
         </div>
         <table className="w-full border-collapse text-sm">
@@ -209,16 +209,16 @@ export default function BankingReportResult({ activeReport }: ReportResultProps)
                     {row.accountCode && <div className="text-xs text-neutral-400">{row.accountCode}</div>}
                   </td>
                   <td className="p-3 border border-neutral-200 text-neutral-500">{row.bankName ?? '—'}</td>
-                  <td className="p-3 border border-neutral-200 text-right">{formatIDR(row.bookBalance)}</td>
+                  <td className="p-3 border border-neutral-200 text-right">{formatIDRFixed(row.bookBalance)}</td>
                   <td className="p-3 border border-neutral-200 text-right">
-                    {row.statementEndBalance != null ? formatIDR(row.statementEndBalance) : <span className="text-neutral-400 text-xs">No statement</span>}
+                    {row.statementEndBalance != null ? formatIDRFixed(row.statementEndBalance) : <span className="text-neutral-400 text-xs">No statement</span>}
                   </td>
                   <td className={`p-3 border border-neutral-200 text-right font-medium ${hasVariance ? 'text-danger-600' : 'text-success-700'}`}>
-                    {row.variance != null ? formatIDR(row.variance) : '—'}
+                    {row.variance != null ? formatIDRFixed(row.variance) : '—'}
                   </td>
                   <td className="p-3 border border-neutral-200 text-right text-success-700">{row.matchedCount}</td>
                   <td className={`p-3 border border-neutral-200 text-right ${row.unmatchedCount > 0 ? 'text-amber-600 font-semibold' : ''}`}>
-                    {row.unmatchedCount > 0 ? `${row.unmatchedCount} (${formatIDR(row.unmatchedAmount)})` : row.unmatchedCount}
+                    {row.unmatchedCount > 0 ? `${row.unmatchedCount} (${formatIDRFixed(row.unmatchedAmount)})` : row.unmatchedCount}
                   </td>
                   <td className="p-3 border border-neutral-200 text-sm text-neutral-500">
                     {row.lastStatementDate ? formatDateID(row.lastStatementDate) : '—'}

@@ -14,6 +14,7 @@ import { nextInvoiceNumber } from '@/lib/invoice-number';
 import { enforceCustomerCreditLimit } from '@/lib/credit-limit';
 import { getInvoiceAccessContext } from '@/lib/document-access';
 import { invoiceListWhere } from '@/lib/invoice-list-filter';
+import { withDerivedInvoiceStatus } from '@/lib/invoice-overdue';
 import { assertItemsActive } from '@/lib/item-availability';
 import { assertDocumentOffsetAccounts } from '@/lib/document-offset-accounts';
 import { requireMultipleWarehouses, requireWarehouse } from '@/lib/warehouse-access';
@@ -44,7 +45,8 @@ export const GET = withPermission(readScope('invoices'), async (req: NextRequest
     prisma.salesInvoice.count({ where }),
   ]);
 
-  return listResponse(data, total, page, limit);
+  const now = new Date();
+  return listResponse(data.map((invoice) => withDerivedInvoiceStatus(invoice, now)), total, page, limit);
 });
 
 const parseIsoDate = (value: string): Date => {

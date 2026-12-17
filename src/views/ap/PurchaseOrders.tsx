@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import Card from '../../components/UI/Card';
@@ -13,10 +13,14 @@ import PageHeader from '../../components/Layout/PageHeader';
 import { exportToCsv } from '../../utils/exportCsv';
 import { formatDateID, formatIDR } from '../../utils/formatters';
 import { usePurchaseOrders, AP_KEYS } from '../../hooks/useAP';
+import { useCatalogPagination, catalogStatus } from '../../hooks/useCatalogPagination';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import WarehouseSelect from '../../components/UI/WarehouseSelect';
 import { useModulePermissions } from '../../hooks/useModulePermissions';
 import { api } from '../../api/apiClient';
+
+/** Approved, and partly received ("Billed") — the POs that can still be received. */
+const RECEIVABLE_STATUSES = 'APPROVED,PARTIAL_RECEIVED';
 
 interface POFilters {
     status: string;
@@ -41,8 +45,6 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { canCreate, canEdit, canApprove } = useModulePermissions('ap_pos');
-    const { data: posResult, isLoading } = usePurchaseOrders();
-    const purchaseOrders = posResult?.data ?? [];
     const company = useSettingsStore((s) => s.companyInfo);
     const printSettings = useSettingsStore((s) => s.printSettings);
     const multiWarehouse = useSettingsStore((s) => s.features.multiWarehouse);
@@ -50,6 +52,14 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
     const [searchTerm, setSearchTerm] = useState<string>('');
     const [filters, setFilters] = useState<POFilters>({ status: '' });
     const [dateRange, setDateRange] = useState<DateRange>({ from: '', to: '' });
+    // Filtered and paged by the API: filtering in the browser only ever saw the
+    // first page, so receivable POs past the first 20 never appeared here.
+    const statusQuery = filters.status
+        ? catalogStatus(filters.status)
+        : (receivingMode ? RECEIVABLE_STATUSES : '');
+    const paging = useCatalogPagination({ search: searchTerm.trim(), status: statusQuery, dateFrom: dateRange.from, dateTo: dateRange.to });
+    const { data: posResult, isLoading, isFetching, error } = usePurchaseOrders(paging.query);
+    const filteredData = posResult?.data ?? [];
 
     const [printPoId, setPrintPoId] = useState<string>('');
     const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
@@ -75,29 +85,8 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
         Number.isFinite(line.qtyReceived) && line.qtyReceived >= 0 &&
         line.qtyReceived <= Math.max(0, Number(receivePoData?.lines?.[idx]?.quantity ?? 0) - Number(receivePoData?.lines?.[idx]?.receivedQty ?? 0)));
 
-    const filteredData = useMemo(() => {
-        return purchaseOrders.filter((item) => {
-            const keyword = searchTerm.toLowerCase();
-            const matchesSearch =
-                (item.id || '').toLowerCase().includes(keyword) ||
-                (item.vendorName || '').toLowerCase().includes(keyword);
-            const matchesStatus = filters.status ? item.status === filters.status : true;
-            // In receiving mode, only show POs that can actually be received.
-            const matchesReceivable = receivingMode
-                ? (item.status === 'Approved' || item.status === 'Billed')
-                : true;
 
-            let matchesDate = true;
-            if (dateRange.from) matchesDate = matchesDate && new Date(item.date) >= new Date(dateRange.from);
-            if (dateRange.to)   matchesDate = matchesDate && new Date(item.date) <= new Date(dateRange.to);
-
-            return matchesSearch && matchesStatus && matchesReceivable && matchesDate;
-        });
-    }, [purchaseOrders, searchTerm, filters.status, dateRange.from, dateRange.to, receivingMode]);
-
-    const activePrintPo = filteredData.find((po) => po.id === printPoId)
-        || purchaseOrders.find((po) => po.id === printPoId)
-        || null;
+    const activePrintPo = filteredData.find((po) => po.id === printPoId) || null;
     const activeVendorName = activePrintPo?.vendorName || '-';
     // The purchase orders list already includes its lines, so the printout is
     // the real document. This used to read a local fixture keyed by PO id,
@@ -360,7 +349,7 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
                 actions={
                     <div className="flex gap-2">
                         <Button
-                            text="Export CSV"
+                            text="Export page CSV"
                             size="small"
                             variant="secondary"
                             icon={<Download size={16} />}
@@ -378,7 +367,11 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
                 filters={[{
                     key: 'status',
                     label: 'Status',
-                    options: [
+                    // Receiving lists only receivable POs, so offer only those statuses.
+                    options: receivingMode ? [
+                        { value: 'Approved', label: 'Approved' },
+                        { value: 'Billed', label: 'Billed' },
+                    ] : [
                         { value: 'Draft', label: 'Draft' },
                         { value: 'Pending Approval', label: 'Pending Approval' },
                         { value: 'Approved', label: 'Approved' },
@@ -410,6 +403,10 @@ const PurchaseOrders = ({ receivingMode = false }: PurchaseOrdersProps) => {
                 <Table
                     columns={columns as TableColumn<Record<string, unknown>>[]}
                     data={filteredData as unknown as Record<string, unknown>[]}
+                    sort={paging.sort}
+                    onSortChange={paging.onSortChange}
+                    error={error}
+                    pagination={{ ...paging, total: posResult?.total, busy: isFetching || !!error }}
                     onRowClick={(row) => navigate(`/ap/pos/edit?poId=${row['id'] as string}&mode=view`)}
                     showCount
                     countLabel="orders"

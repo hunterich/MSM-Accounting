@@ -330,7 +330,9 @@ const ChartOfAccounts = () => {
                 return `${parent.code} ${parent.name}`;
             }
         },
-        { key: 'level', label: 'Level' },
+        // The stored `level` is never maintained (always 0); the tree depth is
+        // the real hierarchy level, counted from 1 for a top-level account.
+        { key: 'depth', label: 'Level', align: 'right', render: (_: unknown, account: Account) => account.depth + 1 },
         {
             key: 'reportGroup',
             label: 'Report Group',

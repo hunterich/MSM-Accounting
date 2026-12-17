@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatIDR } from '../../utils/formatters';
+import { formatIDRFixed } from '../../utils/formatters';
 import {
     CompanyBlock, Letterhead, DocumentFooter, SignatureBlock,
     pageStyle, cellStyle, cellRightStyle, titleStyle, tableHeadCellStyle, totalAccent,
@@ -163,8 +163,8 @@ const NotePrintTemplate: React.FC<NotePrintTemplateProps> = ({
                             <td style={cellStyle(options)}>{row.description}</td>
                             <td data-print-number={row.qty} style={cellRightStyle(options)}>{row.qty}</td>
                             {showUnit ? <td style={cellStyle(options)}>{row.unit}</td> : null}
-                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDR(row.price)}</td>
-                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDR(row.total)}</td>
+                            <td data-print-number={row.price} style={cellRightStyle(options)}>{formatIDRFixed(row.price)}</td>
+                            <td data-print-number={row.total} style={cellRightStyle(options)}>{formatIDRFixed(row.total)}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -173,15 +173,15 @@ const NotePrintTemplate: React.FC<NotePrintTemplateProps> = ({
             <div style={{ marginLeft: 'auto', width: '320px', marginBottom: '14px' }}>
                 <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                     <span>Subtotal</span>
-                    <strong data-print-number={resolvedSubtotal}>{formatIDR(resolvedSubtotal)}</strong>
+                    <strong data-print-number={resolvedSubtotal}>{formatIDRFixed(resolvedSubtotal)}</strong>
                 </div>
                 <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                     <span>PPN</span>
-                    <strong data-print-number={resolvedTax}>{formatIDR(resolvedTax)}</strong>
+                    <strong data-print-number={resolvedTax}>{formatIDRFixed(resolvedTax)}</strong>
                 </div>
                 <div data-print-row style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: `2px solid ${totalAccent(options)}`, fontSize: '14px', color: totalAccent(options) }}>
                     <span>TOTAL</span>
-                    <strong data-print-number={resolvedTotal}>{formatIDR(resolvedTotal)}</strong>
+                    <strong data-print-number={resolvedTotal}>{formatIDRFixed(resolvedTotal)}</strong>
                 </div>
             </div>
 

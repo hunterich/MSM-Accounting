@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatIDR, terbilang, humanizeLabel } from '../../utils/formatters';
+import { formatIDRFixed, terbilang, humanizeLabel } from '../../utils/formatters';
 import {
     CompanyBlock, Letterhead, DocumentFooter,
     pageStyle, titleStyle, totalAccent,
@@ -102,7 +102,7 @@ const PaymentReceiptPrintTemplate: React.FC<PaymentReceiptPrintTemplateProps> = 
 
             <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '32px' }}>
                 <div data-print-number={amount} style={{ border: `2px solid ${accent}`, borderRadius: '6px', padding: '12px 20px', fontSize: '20px', fontWeight: 700, color: accent }}>
-                    {formatIDR(amount)}
+                    {formatIDRFixed(amount)}
                 </div>
             </div>
 
