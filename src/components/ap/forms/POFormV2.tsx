@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Send, Search, Package, X } from 'lucide-react';
+import { CheckCircle2, Search, Package, X } from 'lucide-react';
 
 import DocumentFormLayout from '../../documents/DocumentFormLayout';
 import LineItemsTable from '../../documents/LineItemsTable';
@@ -31,6 +31,8 @@ import { useAccountsByType, useChartOfAccounts } from '../../../hooks/useGL';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useOrganizationSettings } from '../../../hooks/useOrganizationSettings';
+import { useToastStore } from '../../../stores/useToastStore';
+import { PO_APPROVE_HINT, PO_APPROVE_LABEL, poSavedMessage } from './poFormActions';
 import type { InventoryItem } from '../../../types';
 import { DEFAULT_PURCHASE_POLICY } from '../../../../lib/organization/settings-config';
 import { autoCloseDeadline, dateInTimezone } from '../../../../lib/purchase-order-auto-close-config';
@@ -100,6 +102,7 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
 
     const createPO = useCreatePurchaseOrder();
     const updatePO = useUpdatePurchaseOrder();
+    const pushToast = useToastStore((s) => s.pushToast);
 
     const vendors = useMemo<Rec[]>(() => ((vendorsResult as unknown as Rec[]) || []), [vendorsResult]);
     const inventoryItems = itemsResult?.data;
@@ -378,23 +381,27 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
             })),
     });
 
-    const persist = async (status: 'Draft' | 'Approved'): Promise<boolean> => {
-        if (!validate()) return false;
+    // Resolves to the saved PO's number and status as the server stored them
+    // (approval routing can hold an "Approved" save at PENDING_APPROVAL), or
+    // null when the save failed.
+    const persist = async (status: 'Draft' | 'Approved'): Promise<{ number: string; status: string } | null> => {
+        if (!validate()) return null;
         setSaving(true);
         try {
             const payload = buildPayload(status);
             if (isEdit && editingPO) {
-                await updatePO.mutateAsync({ id: str(editingPO._id || editingPO.id), ...(isReceivedOrder ? {
+                const saved = await updatePO.mutateAsync({ id: str(editingPO._id || editingPO.id), ...(isReceivedOrder ? {
                     expectedDate: expectedDate || null,
                     ...(purchasePolicy.allowAutoCloseOverride && { autoCloseEnabled, autoCloseDays }),
                 } : payload) });
-            } else {
-                await createPO.mutateAsync(payload);
+                const row = saved as { number?: unknown; status?: unknown } | undefined;
+                return { number: firstStr(row?.number, editingPO.number), status: firstStr(row?.status) };
             }
-            return true;
+            const created = await createPO.mutateAsync(payload) as { number?: unknown; status?: unknown } | undefined;
+            return { number: firstStr(created?.number), status: firstStr(created?.status) };
         } catch (err) {
             window.alert(`Failed to save purchase order: ${err instanceof Error ? err.message : 'Unknown error'}`);
-            return false;
+            return null;
         } finally {
             setSaving(false);
         }
@@ -409,7 +416,14 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
     // the order date changes) waits for the lookup and then runs, instead of
     // being dropped: the prices decide the line amounts that get saved.
     const [queuedSave, setQueuedSave] = useState<'Draft' | 'Approved' | null>(null);
-    const runSave = async (status: 'Draft' | 'Approved') => { if (await persist(status)) finishSave(); };
+    const runSave = async (status: 'Draft' | 'Approved') => {
+        const saved = await persist(status);
+        if (saved === null) return;
+        // Received-order settings keep their own label; the approve action
+        // confirms whatever status the server saved (approved or pending).
+        if (status === 'Approved' && !isReceivedOrder) pushToast(poSavedMessage(saved.number, saved.status), 'success');
+        finishSave();
+    };
     const runSaveRef = useRef(runSave);
     runSaveRef.current = runSave;
     const save = (status: 'Draft' | 'Approved') => {
@@ -659,11 +673,11 @@ const POFormV2: React.FC<POFormV2Props> = ({ mode = 'create', recordId, workspac
                 onPrint={() => setIsPrintOpen(true)}
                 printDisabled={isEdit && !editingPO}
                 onSaveDraft={isReceivedOrder ? undefined : handleSaveDraft}
-                primaryLabel={isReceivedOrder ? 'Save order settings' : 'Save & send to vendor'}
-                primaryIcon={isReceivedOrder ? undefined : <Send size={13} />}
+                primaryLabel={isReceivedOrder ? 'Save order settings' : PO_APPROVE_LABEL}
+                primaryIcon={isReceivedOrder ? undefined : <CheckCircle2 size={13} />}
                 onPrimary={handleConfirm}
                 primaryOptions={isReceivedOrder ? undefined : [
-                    { label: 'Save & send to vendor', hint: 'Approve the PO', onClick: handleConfirm },
+                    { label: PO_APPROVE_LABEL, hint: PO_APPROVE_HINT, onClick: handleConfirm },
                     { label: 'Save as draft', hint: 'Keep editable', onClick: handleSaveDraft },
                 ]}
                 main={main}
