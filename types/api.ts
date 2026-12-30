@@ -110,6 +110,39 @@ export const updateInvoiceAmountsSchema = z.object({
   taxRate: invoicePercentInput.optional(),
 });
 
+// A calendar date (YYYY-MM-DD) or a full ISO-8601 timestamp, as the invoice
+// form sends `toISOString()` for changed dates.
+const isoDateOrTimestamp = z.string().trim().refine(
+  value => /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(value) && !Number.isNaN(Date.parse(value)),
+  'Expected an ISO date',
+);
+const optionalText = z.string().trim().nullish();
+
+/**
+ * Header fields an invoice edit may write. Anything else in the body (relation
+ * writes such as `customer`/`createdBy`/`organization`, bookkeeping columns such
+ * as `deletedAt`/`postingTracked`) is stripped so it never reaches Prisma.
+ * Amount fields are parsed separately by `updateInvoiceAmountsSchema`.
+ */
+export const updateInvoiceHeaderSchema = z.object({
+  customerId: z.string().trim().min(1).optional(),
+  number: z.string().trim().min(1).max(64).optional(),
+  invoiceType: z.string().trim().min(1).optional(),
+  salesTypeId: z.string().trim().min(1).nullish(),
+  issueDate: isoDateOrTimestamp.optional(),
+  dueDate: isoDateOrTimestamp.nullish(),
+  shippingDate: isoDateOrTimestamp.nullish(),
+  poNumber: optionalText,
+  email: z.string().trim().email().or(z.literal('')).nullish(),
+  billingAddress: optionalText,
+  shippingAddress: optionalText,
+  shippingCarrier: optionalText,
+  trackingNumber: optionalText,
+  currency: z.string().trim().min(1).optional(),
+  notes: optionalText,
+  status: z.enum(['DRAFT', 'SENT', 'PAID', 'OVERDUE', 'VOID', 'PENDING_APPROVAL']).optional(),
+});
+
 export const createInvoiceResponseSchema = z.object({
   id: z.string(),
   number: z.string(),
@@ -737,11 +770,15 @@ export const salesOrderInputSchema = z.object({
   expiryDate: isoDateString.optional(),
   number: z.string().trim().optional(),
   notes: z.string().trim().optional(),
-  status: z.enum(['DRAFT', 'CONFIRMED', 'INVOICED', 'CANCELLED']).default('DRAFT'),
+  // INVOICED is set only by converting to an invoice, PENDING_APPROVAL only by
+  // the approval engine; a client cannot claim either.
+  status: z.enum(['DRAFT', 'CONFIRMED']).default('DRAFT'),
   items: z.array(salesOrderItemInputSchema).default([]),
 });
 
-export const updateSalesOrderInputSchema = partialInput(salesOrderInputSchema.omit({ organizationId: true }));
+export const updateSalesOrderInputSchema = partialInput(salesOrderInputSchema.omit({ organizationId: true }).extend({
+  status: z.enum(['DRAFT', 'CONFIRMED', 'CANCELLED']).default('DRAFT'),
+}));
 
 export const stockAdjustmentLineInputSchema = z.object({
   lineNo: z.number().int().positive().optional(),
@@ -1035,6 +1072,7 @@ export type ApPaymentInput = z.infer<typeof apPaymentInputSchema>;
 export type UpdateApPaymentInput = z.infer<typeof updateApPaymentInputSchema>;
 export type SalesOrderInput = z.infer<typeof salesOrderInputSchema>;
 export type UpdateSalesOrderInput = z.infer<typeof updateSalesOrderInputSchema>;
+export type UpdateInvoiceHeader = z.infer<typeof updateInvoiceHeaderSchema>;
 export type StockAdjustmentInput = z.infer<typeof stockAdjustmentInputSchema>;
 export type UpdateStockAdjustmentInput = z.infer<typeof updateStockAdjustmentInputSchema>;
 export type BankTransactionInput = z.infer<typeof bankTransactionInputSchema>;

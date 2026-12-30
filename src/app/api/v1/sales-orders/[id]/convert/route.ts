@@ -27,6 +27,9 @@ export const POST = withPermission({ module: 'AR_SALES_ORDERS', action: 'create'
       if (!so) throw new ApiError('Sales order not found', 404);
       if (so.status === 'INVOICED' || so.invoiceId) throw new ApiError('Sales order already invoiced', 400);
       if (so.status === 'CANCELLED') throw new ApiError('Cannot convert a cancelled sales order', 400);
+      if (so.status === 'PENDING_APPROVAL') throw new ApiError('Sales order is awaiting approval', 422);
+      // Only a confirmed (and, where required, approved) order becomes an invoice.
+      if (so.status !== 'CONFIRMED') throw new ApiError('Confirm the sales order before converting it to an invoice', 422);
       if (!so.customerId) throw new ApiError('Sales order must have a customer to convert', 400);
       await validateForeignKey(tx.customer, { id: so.customerId, organizationId: orgId }, 'Customer not found in organization');
       const defaults = await tx.organization.findUniqueOrThrow({

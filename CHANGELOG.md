@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Security — invoice edits accept only invoice fields (#330)
+- Editing an invoice no longer passes the request body straight to the database. Only the invoice's own header fields are written; anything else in the body, including writes to linked records such as the customer or the invoice's creator, is ignored. Previously anyone with invoice edit rights could change data outside that permission. Operator action: deploy promptly.
+- Edit dates may now be sent as `YYYY-MM-DD` as well as full timestamps.
+
+### Fixed — sales invoice and sales order lifecycle (#330)
+- An invoice edit can change status only from Draft to Sent (the send, which posts). A draft can no longer become Overdue or Paid, or count as an open receivable, without a journal entry.
+- An invoice with a sales return (posted, draft or pending) can't be voided until the return is voided or deleted. Voiding on top of a posted return used to put the returned stock back twice and drive COGS negative.
+- Sales orders follow Draft → Confirmed → Invoiced. Only confirmed orders convert to an invoice, so approval can no longer be skipped. Invoiced and awaiting-approval orders can't be edited, a cancelled order can only be reopened as a draft, and a client can no longer set Invoiced or Pending Approval directly.
+- Deleting a draft invoice or voiding a posted one hands its sales order back as Confirmed, so it can be invoiced again instead of staying stuck as Invoiced.
+
 ### Added — supplier prices on purchase orders (#309)
 - Purchases → **Supplier Prices**: record a price per supplier and item with an effective date; corrections are audited. A purchase order fills in the price effective on its order date (the latest one on or before it), falling back to the item's recorded cost. Prices typed by hand and prices on saved order lines are never replaced.
 - Operator action: apply migration `20261203110000_supplier_prices` with the deployment. Finance should confirm that orders dated before and on an effective date pick the expected price.

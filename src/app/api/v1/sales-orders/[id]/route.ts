@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { corsPreflightResponse, withCors } from '@/lib/cors';
 import { ApiError, logAudit, validateForeignKey, unexpectedErrorResponse } from '@/lib/api-utils';
@@ -56,6 +55,18 @@ export const PUT = withPermission({ module: 'AR_SALES_ORDERS', action: 'edit' },
         include: { items: { select: { productId: true } } },
       });
       if (!existing) return null;
+      // INVOICED is released only by voiding/deleting its invoice; a pending
+      // order is decided by the approval engine; a cancelled one may only be
+      // reopened as a draft. CONFIRMED is reached only via DRAFT (approval-routed).
+      if (existing.status === 'INVOICED') {
+        throw new ApiError('An invoiced sales order cannot be edited; void or delete its invoice first', 422);
+      }
+      if (existing.status === 'PENDING_APPROVAL') {
+        throw new ApiError('Sales order is awaiting approval; approve or reject it first', 422);
+      }
+      if (existing.status === 'CANCELLED' && status !== 'DRAFT') {
+        throw new ApiError('A cancelled sales order can only be reopened as a draft', 422);
+      }
       if (items) {
         await assertItemsActive(tx, orgId, items.map((item) => item.productId), {
           allowItemIds: existing.items.flatMap((item) => item.productId ? [item.productId] : []),
@@ -76,7 +87,7 @@ export const PUT = withPermission({ module: 'AR_SALES_ORDERS', action: 'edit' },
         }
       }
 
-      const nextStatus = status !== undefined ? status.toUpperCase() : undefined;
+      const nextStatus = status;
 
       const result = await tx.salesOrder.update({
         where: { id },
@@ -87,7 +98,7 @@ export const PUT = withPermission({ module: 'AR_SALES_ORDERS', action: 'edit' },
           ...(expiryDate  !== undefined && { expiryDate: expiryDate ? new Date(expiryDate) : null }),
           ...(number      !== undefined && { number }),
           ...(notes       !== undefined && { notes }),
-          ...(nextStatus  !== undefined && { status: nextStatus as Prisma.SalesOrderUpdateInput['status'] }),
+          ...(nextStatus  !== undefined && { status: nextStatus }),
           ...(items       !== undefined && {
             items: {
               deleteMany: {},

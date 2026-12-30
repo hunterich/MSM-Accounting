@@ -11,6 +11,18 @@ type Tx = Prisma.TransactionClient;
 const VOIDABLE_STATUSES = new Set(['SENT', 'OVERDUE']);
 
 /**
+ * Hand a sales order back when the invoice it was converted into is voided or
+ * deleted: INVOICED → CONFIRMED with the link cleared, so it can be invoiced
+ * again instead of staying stuck on a dead invoice.
+ */
+export async function releaseInvoicedSalesOrders(tx: Tx, orgId: string, invoiceId: string): Promise<void> {
+  await tx.salesOrder.updateMany({
+    where: { organizationId: orgId, invoiceId, status: 'INVOICED' },
+    data: { status: 'CONFIRMED', invoiceId: null },
+  });
+}
+
+/**
  * Void a posted sales invoice: reverse its AR-recognition and COGS journal
  * entries, put the sold stock back, and mark it VOID.
  *
@@ -24,7 +36,8 @@ const VOIDABLE_STATUSES = new Set(['SENT', 'OVERDUE']);
  * amount, so the two stay reconciled without any new balancing post.
  *
  * Refuses draft/pending (not posted — delete instead), already-void, paid, and
- * receipt-allocated invoices (unallocate the receipts first), and non-zero
+ * receipt-allocated invoices (unallocate the receipts first), invoices with a
+ * non-void sales return (void or delete the return first), and non-zero
  * invoices without a sales posting to reverse (e.g. migrated opening balances).
  */
 export async function voidInvoice(
@@ -45,6 +58,7 @@ export async function voidInvoice(
       postingJournalIds: true,
       paymentAllocations: { where: { payment: { status: { not: 'VOID' } } }, select: { id: true } },
       creditNotes: { where: { status: 'APPLIED', settlementType: 'APPLY_TO_INVOICE' }, select: { id: true } },
+      salesReturns: { where: { status: { not: 'VOID' } }, select: { id: true } },
     },
   });
 
@@ -64,6 +78,10 @@ export async function voidInvoice(
     throw new ApiError('Cannot void an invoice with receipts applied — unallocate them first', 422);
   }
   if (inv.creditNotes?.length) throw new ApiError('Void the applied credit notes before voiding this invoice', 422);
+  // A posted return has already restocked its goods and reversed their COGS;
+  // reversing the full sale on top would restore that stock a second time.
+  // Drafts and pending returns would be left pointing at a void invoice.
+  if (inv.salesReturns?.length) throw new ApiError('Void or delete the sales returns on this invoice before voiding it', 422);
   if (!VOIDABLE_STATUSES.has(inv.status)) {
     throw new ApiError(`Cannot void an invoice in status ${inv.status}`, 422);
   }
@@ -96,5 +114,6 @@ export async function voidInvoice(
   for (const entry of entries) {
     await reverseJournalEntry(tx, entry.id, { date: opts.date, memo: `Void invoice: ${inv.number}` });
   }
+  await releaseInvoicedSalesOrders(tx, orgId, inv.id);
 
 }
